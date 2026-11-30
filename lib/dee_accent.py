@@ -51,6 +51,7 @@ default orange in place.
 import json
 import math
 import os
+import time
 
 import clr
 clr.AddReference("System.Drawing")
@@ -626,15 +627,49 @@ def _deeforce_icon(bundle_dir):
 
 
 # ---------------- startup ----------------
+# The swap must happen ONCE. It used to rely on the handler unsubscribing
+# itself (`sender.Idling -= _on_idling`), and when that did not take
+# (IronPython keeps the subscription per event owner, and Revit's `sender`
+# is not always the object `+=` was called on) the handler stayed attached:
+# on EVERY idle tick it re-read ~120 icon files and re-assigned every
+# ribbon image, which kept Revit's UI thread ~65% busy doing nothing
+# (clicks took seconds). So "done" lives in this flag, not in the
+# subscription: a handler that is still attached costs one dict lookup.
+_STARTUP_TRIES = 15        # idle passes allowed while the ribbon is still empty
+_STARTUP_GAP = 1.0         # seconds between those passes
+_startup = {"done": False, "tries": 0, "last": 0.0, "uiapp": None}
+
+
+def _detach(*owners):
+    """Best-effort unsubscribe from every object that might hold it."""
+    for owner in owners:
+        if owner is None:
+            continue
+        try:
+            owner.Idling -= _on_idling
+        except Exception:
+            pass
+
+
 def _on_idling(sender, args):
+    st = _startup
+    if st["done"]:
+        return
+    now = time.time()
+    if now - st["last"] < _STARTUP_GAP:
+        return
+    st["last"] = now
+    st["tries"] += 1
+    count = 0
     try:
-        sender.Idling -= _on_idling
+        count = apply_to_ribbon(st["uiapp"] or sender)
     except Exception:
-        pass
-    try:
-        apply_to_ribbon(sender)
-    except Exception:
-        pass
+        count = 0
+    # Done once the buttons took the icons - or after a few empty passes
+    # (no DeePack tab to recolour), so it can never poll forever.
+    if count or st["tries"] >= _STARTUP_TRIES:
+        st["done"] = True
+        _detach(st["uiapp"], sender)
 
 
 def apply_on_startup(uiapp):
@@ -644,10 +679,8 @@ def apply_on_startup(uiapp):
     try:
         if all_default(load_accent(), load_line(), load_style()):
             return
-        try:
-            uiapp.Idling -= _on_idling
-        except Exception:
-            pass
+        _detach(uiapp)
+        _startup.update({"done": False, "tries": 0, "last": 0.0, "uiapp": uiapp})
         uiapp.Idling += _on_idling
     except Exception:
         pass

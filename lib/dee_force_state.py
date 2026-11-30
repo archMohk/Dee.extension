@@ -79,11 +79,28 @@ def load_interval_minutes():
 
 
 def save_interval_minutes(minutes):
+    _interval_cache["seconds"] = None
     try:
         with open(_CONFIG_PATH, "w") as f:
             json.dump({"interval_minutes": minutes}, f)
     except Exception:
         pass
+
+
+# The Idling handler runs many times a second while DeeForce is ON; it
+# must not open the config file (a OneDrive folder, behind the virus
+# scanner) on every tick. It re-reads at most every _INTERVAL_REREAD s.
+_INTERVAL_REREAD = 30.0
+_interval_cache = {"seconds": None, "read_at": 0.0}
+
+
+def _interval_seconds():
+    now = time.time()
+    if (_interval_cache["seconds"] is None
+            or now - _interval_cache["read_at"] > _INTERVAL_REREAD):
+        _interval_cache["seconds"] = load_interval_minutes() * 60.0
+        _interval_cache["read_at"] = now
+    return _interval_cache["seconds"]
 
 
 def is_active():
@@ -329,7 +346,7 @@ def _on_idling(sender, args):
     except Exception:
         pass
     try:
-        interval_seconds = load_interval_minutes() * 60.0
+        interval_seconds = _interval_seconds()
         if _last_sync_time is None:
             _last_sync_time = time.time()
             return
