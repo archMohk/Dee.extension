@@ -60,7 +60,7 @@ EXPORT_FORMAT = "DeeSchedule_ExportV1"
 
 # The export tools, in ribbon order. Only these can be scheduled, and only
 # these are accepted from an imported file.
-TOOLS = ["DeePrinter", "DeeNWCs", "Dee3D", "DeeScheduleXL", "DeeTransmit"]
+TOOLS = ["DeePrinter", "DeeNWCs", "DeeIFC", "Dee3D", "DeeScheduleXL", "DeeTransmit"]
 
 ACTIVE, PAUSED, STOPPED, FINISHED = "active", "paused", "stopped", "finished"
 STATES = (ACTIVE, PAUSED, STOPPED, FINISHED)

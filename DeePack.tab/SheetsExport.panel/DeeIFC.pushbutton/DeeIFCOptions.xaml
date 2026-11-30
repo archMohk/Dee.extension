@@ -1,0 +1,232 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeeIFC — Export Options"
+        ShowInTaskbar="False"
+        MinHeight="560" MinWidth="720" Height="760" Width="760"
+        WindowStartupLocation="CenterScreen">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="12">
+            <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"
+                       Text="Batch-export models to IFC - pick where the Revit file(s) come from, what to export, how the IFC exporter should behave and what to do with the linked models, mirrored ones included. Settings are remembered for next time."/>
+
+            <GroupBox Header="Source" Margin="0,0,0,10">
+                <StackPanel Margin="5">
+                    <RadioButton x:Name="source_local_rb" Content="Local - export the currently open document(s)"
+                                 GroupName="source" Margin="0,2,0,4"/>
+                    <RadioButton x:Name="source_acc_rb" Content="ACC / BIM360 - browse a cloud project and batch-open files"
+                                 GroupName="source" Margin="0,2,0,2"/>
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="Output" Margin="0,0,0,10">
+                <StackPanel Margin="5">
+                    <RadioButton x:Name="output_local_rb" Content="Local folder - save the IFC files on this PC or the network"
+                                 GroupName="output" Margin="0,2,0,4"/>
+                    <RadioButton x:Name="output_acc_rb" Content="ACC / BIM360 - save the IFC files in a cloud project folder"
+                                 GroupName="output" Margin="0,2,0,2"
+                                 ToolTip="You pick the ACC folder after CONTINUE, and can add a new folder there. A file that is already in the folder gets a new version."/>
+                    <TextBlock x:Name="output_acc_tb" FontSize="11" Foreground="#555" Margin="20,0,0,2"
+                               TextWrapping="Wrap" Text="You pick the folder after CONTINUE, and can add a new folder there."/>
+                    <CheckBox x:Name="open_folder_cb" Margin="0,6,0,0" IsChecked="True"
+                              Content="Open the output folder when the export is done (local folder only)"/>
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="Run by" Margin="0,0,0,10">
+                <StackPanel Margin="5">
+                    <RadioButton x:Name="run_session_rb" Content="This Revit session - the models are opened here, one after the other"
+                                 GroupName="runby" Margin="0,2,0,4"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
+                        <RadioButton x:Name="run_bg_rb" Content="More than one Revit - export in background Revits, at the same time:"
+                                     GroupName="runby" VerticalAlignment="Center"
+                                     ToolTip="Second Revits are started for you and close themselves when done. Each opens its models detached (nothing is synchronized or saved) and answers Revit's open dialogs itself. Each needs its own memory - 2 or 3 is usual."/>
+                        <ComboBox x:Name="run_instances_cb" Width="50" Height="24" Margin="8,0,0,0" SelectedIndex="0">
+                            <ComboBoxItem Content="2"/><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/>
+                            <ComboBoxItem Content="6"/><ComboBoxItem Content="8"/>
+                        </ComboBox>
+                    </StackPanel>
+                    <TextBlock FontSize="11" Foreground="#555" Margin="20,2,0,0" TextWrapping="Wrap"
+                               Text="A model that is open here is exported from its saved/cloud version, not as it is on screen. Not used by Schedule."/>
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="What to export" Margin="0,0,0,10">
+                <StackPanel Margin="5">
+                    <RadioButton x:Name="scope_model_rb" Content="The whole model - one IFC file per model"
+                                 GroupName="scope" Margin="0,2,0,4"/>
+                    <RadioButton x:Name="scope_views_rb" GroupName="scope" Margin="0,2,0,4"
+                                 Content="Only what a view shows - one IFC file per view whose name contains:"
+                                 ToolTip="The exporter's 'export only elements visible in view'. Hidden elements, hidden categories and hidden links stay out of the file."/>
+                    <TextBox x:Name="view_contains_tb" MinHeight="24" MaxHeight="96" Margin="20,0,0,0" Text="NAVIS"
+                             AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                             ToolTip="One or more texts. A view is exported when its name contains any of them. Separate them with ; or put each on its own line."/>
+                    <CheckBox x:Name="view_all_cb" Margin="20,6,0,0" IsChecked="True">
+                        <TextBlock TextWrapping="Wrap"
+                                   Text="If several views match, export all of them. Untick to export only the first match in each model."/>
+                    </CheckBox>
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="IFC Export Options" Margin="0,0,0,10">
+                <StackPanel Margin="5">
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Start from:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="preset_cb" Grid.Column="1" Height="24"
+                                  ToolTip="Fills the settings below. You can change any of them afterwards - the picked name stays as a reminder only."/>
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition/><RowDefinition/><RowDefinition/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="IFC version:" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <ComboBox x:Name="version_cb" Grid.Row="0" Grid.Column="1" Height="24" Margin="0,0,12,6"/>
+                        <TextBlock Grid.Row="0" Grid.Column="2" Text="Space boundaries:" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <ComboBox x:Name="space_cb" Grid.Row="0" Grid.Column="3" Height="24" Margin="0,0,0,6" SelectedIndex="1">
+                            <ComboBoxItem Content="None"/>
+                            <ComboBoxItem Content="1st level"/>
+                            <ComboBoxItem Content="2nd level"/>
+                        </ComboBox>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Level of detail:" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <ComboBox x:Name="tess_cb" Grid.Row="1" Grid.Column="1" Height="24" Margin="0,0,12,6"/>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Place the model at:" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <ComboBox x:Name="placement_cb" Grid.Row="1" Grid.Column="3" Height="24" Margin="0,0,0,6"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Phase:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="phase_cb" Grid.Row="2" Grid.Column="1" Height="24" Margin="0,0,12,0" SelectedIndex="0">
+                            <ComboBoxItem Content="Leave to the exporter"/>
+                            <ComboBoxItem Content="Last phase in the project"/>
+                        </ComboBox>
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                        </Grid.RowDefinitions>
+                        <CheckBox x:Name="opt_base_quantities" Grid.Row="0" Grid.Column="0" Content="Export base quantities" Margin="0,2" IsChecked="True"/>
+                        <CheckBox x:Name="opt_split_walls" Grid.Row="1" Grid.Column="0" Content="Split walls and columns by level" Margin="0,2"/>
+                        <CheckBox x:Name="opt_common_psets" Grid.Row="2" Grid.Column="0" Content="IFC common property sets" Margin="0,2" IsChecked="True"/>
+                        <CheckBox x:Name="opt_revit_psets" Grid.Row="3" Grid.Column="0" Content="Revit property sets" Margin="0,2"/>
+                        <CheckBox x:Name="opt_schedule_psets" Grid.Row="4" Grid.Column="0" Content="Schedules as property sets" Margin="0,2"/>
+                        <CheckBox x:Name="opt_material_psets" Grid.Row="5" Grid.Column="0" Content="Material property sets" Margin="0,2"/>
+
+                        <CheckBox x:Name="opt_2d" Grid.Row="0" Grid.Column="1" Content="Plan view 2D elements" Margin="0,2"/>
+                        <CheckBox x:Name="opt_parts" Grid.Row="1" Grid.Column="1" Content="Parts as building elements" Margin="0,2"/>
+                        <CheckBox x:Name="opt_solid" Grid.Row="2" Grid.Column="1" Content="Solid models (extra geometry)" Margin="0,2"/>
+                        <CheckBox x:Name="opt_bbox" Grid.Row="3" Grid.Column="1" Content="Bounding box representation" Margin="0,2"/>
+                        <CheckBox x:Name="opt_rooms" Grid.Row="4" Grid.Column="1" Content="Rooms in the exported view" Margin="0,2"
+                                  ToolTip="Only for 'what a view shows'."/>
+                        <CheckBox x:Name="opt_steel" Grid.Row="5" Grid.Column="1" Content="Steel elements" Margin="0,2"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition/><RowDefinition/>
+                        </Grid.RowDefinitions>
+                        <CheckBox x:Name="opt_site_elev" Grid.Row="0" Grid.Column="0" Content="Include site elevation in the site placement" Margin="0,2" IsChecked="True"/>
+                        <CheckBox x:Name="opt_type_name" Grid.Row="1" Grid.Column="0" Content="Use the type name only for the IFC type" Margin="0,2"/>
+                        <CheckBox x:Name="opt_triangulation" Grid.Row="0" Grid.Column="1" Content="Use only triangulation for geometry" Margin="0,2"/>
+                        <CheckBox x:Name="opt_zip" Grid.Row="1" Grid.Column="1" Content="Pack each file as .ifczip" Margin="0,2"/>
+                    </Grid>
+                    <TextBlock FontSize="11" Foreground="#555" Margin="0,0,0,6" TextWrapping="Wrap"
+                               Text="Revit 2026 builds property sets from mapping templates: use the mapping file below there. The property-set switches above apply to Revit 2024 and older."/>
+                    <CheckBox x:Name="opt_user_psets" Content="Export user-defined property sets from this file:" Margin="0,2"/>
+                    <TextBox x:Name="user_psets_tb" Height="24" Margin="20,0,0,6" Text=""/>
+                    <TextBlock Text="Parameter mapping file (Revit 2026 mapping template / user-defined parameter mapping):" Margin="0,2,0,2"/>
+                    <TextBox x:Name="mapping_tb" Height="24" Text=""/>
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="Links and Mirror Links" Margin="0,0,0,10">
+                <StackPanel Margin="5">
+                    <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="#555" Margin="0,0,0,6"
+                               Text="Revit's IFC exporter does nothing with linked models when it is driven by a tool, and it refuses mirrored link instances even from its own window. DeeIFC does the link export itself and can put a mirrored link right."/>
+                    <TextBlock Text="Linked models:" FontWeight="Bold" Margin="0,0,0,2"/>
+                    <RadioButton x:Name="links_none_rb" GroupName="links" Margin="0,2"
+                                 Content="Don't export them - the host model only"
+                                 Checked="links_changed" Unchecked="links_changed"/>
+                    <RadioButton x:Name="links_separate_rb" GroupName="links" Margin="0,2" IsChecked="True"
+                                 Content="Each link in its own IFC file, next to the host file"
+                                 Checked="links_changed" Unchecked="links_changed"
+                                 ToolTip="Several instances of one link are exported in one pass, the link is read once. Each instance still gets its own IFC file."/>
+                    <RadioButton x:Name="links_same_project_rb" GroupName="links" Margin="0,2"
+                                 Content="Inside the host IFC file - as part of the same project"
+                                 Checked="links_changed" Unchecked="links_changed"/>
+                    <RadioButton x:Name="links_same_site_rb" GroupName="links" Margin="0,2"
+                                 Content="Inside the host IFC file - on the same site"
+                                 Checked="links_changed" Unchecked="links_changed"/>
+                    <StackPanel x:Name="links_panel" Margin="0,8,0,0">
+                        <TextBlock Text="Mirrored link instances (a link that was placed with Mirror):" FontWeight="Bold" Margin="0,0,0,2"/>
+                        <RadioButton x:Name="mirror_copy_rb" GroupName="mirror" Margin="0,2" IsChecked="True"
+                                     ToolTip="DeeIFC opens a COPY of the linked file, mirrors everything in it, links that copy where the mirrored link sits and exports it. Nothing is saved in your model or in the linked file; the copy is deleted afterwards. A mirrored file is named Host--Link."
+                                     Content="Export them - mirror a copy of the linked model and place it where the mirrored link is"/>
+                        <RadioButton x:Name="mirror_skip_rb" GroupName="mirror" Margin="0,2"
+                                     Content="Leave them out and list them in the results (what Revit does)"/>
+                        <CheckBox x:Name="link_group_cb" Margin="0,8,0,0" IsChecked="True"
+                                  Content="Export the instances of one link in one pass - faster, still one IFC file per instance"/>
+                        <TextBlock Text="Only links whose name contains (blank = all):" Margin="0,8,0,2"/>
+                        <TextBox x:Name="link_include_tb" Height="24" Text=""
+                                 ToolTip="One or more texts, separated by ; or a new line. Case-insensitive."/>
+                        <TextBlock Text="Leave out links whose name contains:" Margin="0,6,0,2"/>
+                        <TextBox x:Name="link_exclude_tb" Height="24" Text=""
+                                 ToolTip="For example Topo; Site; Context"/>
+                        <TextBlock FontSize="11" Foreground="#555" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="Always left out, and named in the results: links that are not loaded, and links the IFC format cannot place (scaled or sheared). CAD links are not IFC export material."/>
+                    </StackPanel>
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="Folder &amp; File Naming" Margin="0,0,0,10">
+                <StackPanel Margin="5">
+                    <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="#555" Margin="0,0,0,8"
+                               Text="If your Revit file names are built from delimited parts (e.g. PROJ-AR-L02-DR001), label each part once below - the SAME labels can then be used to build a subfolder path and/or the exported file's own name. Leave the template blank to export flat with the default naming."/>
+
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock Text="Delimiter:" VerticalAlignment="Center" Margin="0,0,8,0" DockPanel.Dock="Left"/>
+                        <TextBox x:Name="name_delimiter_tb" Height="24" Width="60" HorizontalAlignment="Left" Text="-"/>
+                    </DockPanel>
+
+                    <TextBlock Text="Naming template (label each part, using the delimiter above):" Margin="0,0,0,2"/>
+                    <TextBox x:Name="name_template_tb" Height="24" Margin="0,0,0,2" Text=""/>
+                    <TextBlock FontSize="11" Foreground="#888" Margin="0,0,0,8" TextWrapping="Wrap"
+                               Text="Example: Project-Discipline-Level-Type - a file named ABC-AR-L02-DR001 then has Discipline=AR, Level=L02, Type=DR001."/>
+
+                    <TextBlock Text="Folder structure (label names separated by /, blank = flat):" Margin="0,0,0,2"/>
+                    <TextBox x:Name="name_folder_structure_tb" Height="24" Margin="0,0,0,8" Text=""
+                             ToolTip="Example: Discipline/Level puts an AR/L02 file into &lt;export folder&gt;\AR\L02\"/>
+
+                    <TextBlock Text="Host file name ({RevitFileName}, {ViewName}, or any label above):" Margin="0,0,0,2"/>
+                    <TextBox x:Name="name_output_template_tb" Height="24" Margin="0,0,0,8" Text="{}{RevitFileName}"/>
+
+                    <TextBlock Text="Link file name ({LinkName}, {Mirror} = a second dash for a mirrored link, plus the ones above):" Margin="0,0,0,2"/>
+                    <TextBox x:Name="name_link_template_tb" Height="24" Text="{}{RevitFileName}-{Mirror}{LinkName}"/>
+                </StackPanel>
+            </GroupBox>
+
+            <TextBlock x:Name="status_tb" FontSize="11" Foreground="#a00" Margin="0,0,0,8" TextWrapping="Wrap" Text=""/>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="close_b" Content="Cancel" Width="90" Height="30" Margin="0,0,8,0" Click="close_click"/>
+                <Button x:Name="schedule_b" Content="Schedule..." Width="110" Height="30" Margin="0,0,8,0" Click="schedule_click"
+                        ToolTip="Export later, once or on a repeat, and run, pause, stop or delete what is already scheduled."/>
+                <Button x:Name="continue_b" Content="CONTINUE" Width="120" Height="30"
+                        Background="#1F6FB2" Foreground="White" BorderBrush="#1F6FB2"
+                        FontWeight="Bold" Cursor="Hand" Click="continue_click"/>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

@@ -18,6 +18,8 @@ acc_config.json
 # DeeNWCs' own remembered export settings (source/view-filter/NWC
 # options) - per-machine preference, not source.
 .dee_nwc_settings.json
+# DeeIFC's own remembered export settings, same idea.
+.dee_ifc_settings.json
 # Same thing without the leading dot - DeeRelinquish writes this one,
 # and it was being committed: it holds real project GUIDs, item URNs
 # and file names (including colleagues' names) from whatever project

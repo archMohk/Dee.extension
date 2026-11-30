@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DeeIFC — DeePack Handbook</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="topbar"><div class="inner"><a class="home-link" href="../index.html">&larr; DeePack Handbook</a></div></div>
+<div class="wrap">
+  <div class="crumb"><a href="../index.html">DeePack tab</a> &rsaquo; Export panel</div>
+  <span class="panel-chip">Export</span>
+  <h1 class="tool-title">DeeIFC</h1>
+  <p class="tagline">Batch-export models to IFC from your open documents or an ACC/BIM360 project &mdash; with the linked models taken along, <em>mirrored links included</em>.</p>
+
+  <div class="callout ok"><strong>Risk level: Low</strong> It only writes IFC files. Nothing is saved or synchronized in your model or in a linked file. With ACC output it adds files, new versions and folders to the ACC folder you pick; it never deletes anything there.</div>
+
+  <div class="card">
+    <h2>What it does</h2>
+    <p>Opens the same kind of options window as DeeNWCs: where the Revit files come from (open documents or ACC), where the IFC files go (a folder or ACC), whether to run in this Revit or in several background Revits, and what to export. For each model it writes the host IFC file and, as you choose, the linked models too.</p>
+  </div>
+
+  <div class="card">
+    <h2>Linked models and mirrored links</h2>
+    <p>When Revit&rsquo;s IFC exporter is driven by a tool instead of its own window, it writes the host model only &mdash; the &ldquo;export linked files&rdquo; loop belongs to its window. DeeIFC repeats that loop, so links are never forgotten:</p>
+    <ul>
+      <li><strong>Each link in its own IFC file</strong>, next to the host file (the default). Several instances of one link are exported in one pass (the link is read once, like Revit&rsquo;s own export does) and each instance gets its own file, named with the id of that link instance in Revit.</li>
+      <li><strong>Inside the host file</strong>, as part of the same project or on the same site.</li>
+      <li><strong>Don&rsquo;t export them</strong> &mdash; the host model only.</li>
+      <li><strong>Only links whose name contains / leave out links whose name contains</strong> &mdash; for example leave out <code>Topo; Site</code>.</li>
+    </ul>
+    <p><strong>Mirrored links.</strong> A link that was placed with <em>Mirror</em> is skipped by Revit&rsquo;s own IFC exporter (&ldquo;The linked instance(s) were mirrored &hellip; To export a mirrored linked instance, mirror the linked geometry and link in the new document&rdquo;). DeeIFC does exactly that, for you:</p>
+    <ol>
+      <li>It makes a <em>copy</em> of the linked file, mirrors every model element in the copy across the link&rsquo;s own origin and places the copy where the mirrored link sits.</li>
+      <li>It exports the copy like any other link. A mirrored link&rsquo;s file is named <code>Host--Link.ifc</code> (two dashes), so it can be told apart.</li>
+      <li>It rolls the temporary link back and deletes the copy. Your model and the linked file are never saved or changed.</li>
+    </ol>
+    <p>Choose <em>Leave them out and list them in the results</em> if you would rather not make copies. Anything Revit refuses to mirror (it names the categories) is listed in the results; a copy that does not come out as an exact mirror is never exported &mdash; the link is reported as not exported instead of giving a wrong file.</p>
+    <p>Links that are not loaded, and links the IFC format cannot place (scaled or sheared), are left out and named in the results.</p>
+  </div>
+
+  <div class="card">
+    <h2>What to export</h2>
+    <ul>
+      <li><strong>The whole model</strong> &mdash; one IFC file per model.</li>
+      <li><strong>Only what a view shows</strong> &mdash; one IFC file per view whose name contains your text(s) (several allowed, separated by <code>;</code> or new lines). Hidden elements, hidden categories and hidden links stay out. Tick <em>Rooms in the exported view</em> to include rooms. Untick <em>If several views match</em> to export only the first match in each model.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>IFC options</h2>
+    <ul>
+      <li><strong>Start from</strong> a preset &mdash; Coordination (IFC2x3 CV 2.0), Reference (IFC4 RV), Design transfer (IFC4 DTV), Everything, Lightweight &mdash; then change anything you like. Your own settings are remembered.</li>
+      <li>IFC version, space boundaries, base quantities, splitting walls and columns, property sets, 2D elements, parts, solid models, bounding boxes, steel, site elevation, level of detail, <em>Place the model at</em> (shared coordinates, project base point, survey point or internal origin) and the phase to export.</li>
+      <li>Optional <code>.ifczip</code> for every file.</li>
+      <li><strong>Revit 2026</strong> builds property sets from mapping templates: give the template or mapping file in the last box. The common/Revit/schedule/material property-set switches apply to Revit 2024 and older.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Folder &amp; file naming</h2>
+    <p>The same labels, folder structure and preview as DeeNWCs. Two templates: the <em>host file name</em> (default <code>{RevitFileName}</code>; per-view exports get <code>_{ViewName}</code> added automatically) and the <em>link file name</em> (default <code>{RevitFileName}-{Mirror}{LinkName}</code>, where <code>{Mirror}</code> is a second dash for a mirrored link). Two files that would get the same name never overwrite each other.</p>
+  </div>
+
+  <div class="card">
+    <h2>Saving on ACC, background Revits and Schedule</h2>
+    <ul>
+      <li>Choose <em>ACC / BIM360</em> under <strong>Output</strong> to upload every file right after its export, into a folder you pick (a file that is already there gets a new version). Failed uploads can be tried again at the end.</li>
+      <li>Under <strong>Run by</strong> choose <em>More than one Revit</em> to export in background Revits at the same time. They are started with the IFC exporter loaded, open each model detached and never save it. Mirrored copies are made inside the Revit that exports the model.</li>
+      <li><strong>Schedule&hellip;</strong> hands the same settings to DeeSchedule to run once or on a repeat.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Before you run it</h2>
+    <ul>
+      <li>Revit needs its IFC exporter: Autodesk&rsquo;s IFC add-in for Revit 2022 and later, built in for older ones. If it is missing DeeIFC says so and stops.</li>
+      <li>Large links are opened once more (as a copy) when they are mirrored &mdash; expect a mirrored link to take about as long as opening that model.</li>
+      <li>In a view-based export, link files hold the whole link; only the host file is limited to what the view shows.</li>
+      <li>A model that is open in your own Revit is exported from its saved or cloud version when you run in background Revits.</li>
+    </ul>
+  </div>
+
+  <div class="footer-nav"><a href="../index.html">&larr; Back to the DeePack Handbook</a></div>
+</div>
+</body>
+</html>

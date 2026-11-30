@@ -141,11 +141,12 @@ TOOL_CATEGORIES = {
     "DeeSVTemplate": "views_sheets",
     "DeeDWG2Draft": "views_sheets",
     "DeePDF2Draft": "views_sheets",
-    # Views, Sheets & Documentation (15 tools)
+    # Views, Sheets & Documentation (16 tools)
     "Dee3D": "views_sheets",
     "DeeAligner": "views_sheets",
     "DeeCordiPoint": "views_sheets",
     "DeeGrid": "views_sheets",
+    "DeeIFC": "views_sheets",
     "DeeLevels": "views_sheets",
     "DeeMono": "views_sheets",
     "DeeNWCs": "views_sheets",

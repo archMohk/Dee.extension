@@ -69,6 +69,14 @@ After touching DeeNWCs' background export (`nwc_worker.py`, `lib/dee_background.
 pyrevit run "D:\<path to>\Dee.extension\tools\checks\nwc_background_probe.py" --revit=2024
 ```
 
+After touching DeeIFC (`DeeIFC.pushbutton`, `lib/dee_ifc_service.py`, or the add-in lookup in `lib/dee_background.py`), run its live probe from a normal shell. It starts a Revit with the IFC exporter loaded, builds a host with a normal, a moved and a MIRRORED link, exports it for real and reads the IFC files back to check where every wall landed (needs the IFC exporter for that Revit year; the log is `tools/checks/themes/ifc_probe_<year>.log`):
+
+```
+python tools/checks/ifc_probe.py --revit=2024
+```
+
+The pure helpers have their own tests, which also run in pyRevit's IronPython: `python tools/checks/test_ifc_service.py`.
+
 After touching DeeSchedule or a tool's `scheduled_run()`, also run the live probe (builds its own model):
 
 ```

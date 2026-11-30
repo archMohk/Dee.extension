@@ -409,6 +409,16 @@ GLYPHS = {
         ln(60, 22, 60, 80, "accent", 1.5),
     ],
     "DeeNWCs": lambda: cube(40, 46, 19, "ink", 0.9) + arrow(64, 70, 86, 48, "accent", 1.3, 12),
+    # A building and its mirror image either side of an accent axis, with the
+    # export arrow under it: IFC with linked and MIRRORED linked models. The
+    # two houses are what separate it from DeeNWCs (cube + arrow) at 16px.
+    "DeeIFC": lambda: [
+        pl([(10, 58), (10, 40), (27, 24), (44, 40), (44, 58)], "ink", 1.0, True),
+        rc(21, 46, 31, 58, "ink", 0.9),
+        pl([(86, 58), (86, 40), (69, 24), (52, 40), (52, 58)], "accent", 1.15, True),
+        rc(65, 46, 75, 58, "accent", 1.0),
+        ln(48, 18, 48, 64, "accent", 0.9),
+    ] + arrow(48, 68, 48, 88, "accent", 1.3, 10),
     # A browser window with the model inside it - the accent is on the
     # cube because the model is what actually travels to the phone; the
     # frame is only there to say "this ends up as a web page", which is

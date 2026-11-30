@@ -56,6 +56,7 @@ selection) must be handled by the tool in-session instead.
 """
 import os
 import io
+import glob
 import re
 import sys
 import json
@@ -124,9 +125,17 @@ def _read_json(path, default=None):
 
 def _addin_dirs(revit_year):
     year = str(revit_year)
-    return [os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData",
+    dirs = [os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData",
                          "Autodesk", "Revit", "Addins", year),
             os.path.join(os.environ.get("APPDATA") or "", "Autodesk", "Revit", "Addins", year)]
+    # Add-ins installed as Autodesk app bundles (the IFC exporter among them)
+    # keep their <name>.addin inside the bundle, not in the Addins folders.
+    for root in (os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "Autodesk", "ApplicationPlugins"),
+                 os.path.join(os.environ.get("APPDATA") or "", "Autodesk", "ApplicationPlugins")):
+        for pattern in (os.path.join(root, "*.bundle", "Contents", year),
+                        os.path.join(root, "*.bundle", "Contents")):
+            dirs.extend(sorted(glob.glob(pattern)))
+    return dirs
 
 
 def prepare_addins(names, revit_year, target_folder):
