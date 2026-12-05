@@ -38,6 +38,18 @@ Size convention: "Text height" is the cap height (height of a capital
 letter), the same thing Revit's own Text Size measures, via
 Typeface.CapsHeight.
 
+--------------------------------------------------------------------
+Two things that must stay as they are (found in a Revit 2024 crash dump)
+--------------------------------------------------------------------
+* In a FAMILY document the curves are created with doc.FamilyCreate;
+  doc.Create.NewDetailCurve refuses every curve there (and Detail Groups
+  do not exist in the family editor).
+* The try/except around NewDetailCurve lives in _new_detail_curve() and
+  returns. An `except: ...; continue` inside the loop leaves every caught
+  exception on the stack under IronPython 2.7; ~200 refusals overflow
+  Revit's 1 MB UI stack and kill Revit outright.
+tools/checks/test_text_to_lines_place.py covers both.
+
 NEEDS LIVE-REVIT VERIFICATION: NurbSpline detail curves on every
 Revit version in use (a failed spline falls back to straight lines
 per curve, so the worst case is "lines only", never an error).
@@ -328,6 +340,8 @@ class StyleItem(object):
 class TextToLinesWindow(dee_branding.DeeBrandedWindow):
     def __init__(self, xaml_file, uiapp):
         self._ready = False
+        self._family = False
+        self._group_pref = True
         dee_branding.DeeBrandedWindow.__init__(self, xaml_file)
         self.uiapp = uiapp
         self.uidoc = uiapp.ActiveUIDocument
@@ -360,7 +374,14 @@ class TextToLinesWindow(dee_branding.DeeBrandedWindow):
         self.bold_cb.IsChecked = bool(st.get("bold", False))
         self.italic_cb.IsChecked = bool(st.get("italic", False))
         self.paper_cb.IsChecked = bool(st.get("paper", True))
-        self.group_cb.IsChecked = bool(st.get("group", True))
+        self._group_pref = bool(st.get("group", True))
+        self._family = bool(self.doc.IsFamilyDocument)
+        if self._family:   # no Detail Groups in the family editor; keep the saved choice for projects
+            self.group_cb.IsChecked = False
+            self.group_cb.IsEnabled = False
+            self.group_cb.ToolTip = "Detail Groups can't be created in the family editor - the lines are placed ungrouped."
+        else:
+            self.group_cb.IsChecked = self._group_pref
         self.segments_tb.Text = str(st.get("segments", "6"))
         if st.get("lines_only"):
             self.mode_lines_rb.IsChecked = True
@@ -396,7 +417,7 @@ class TextToLinesWindow(dee_branding.DeeBrandedWindow):
             "align": self._align(),
             "lines_only": bool(self.mode_lines_rb.IsChecked),
             "segments": int(_float(self.segments_tb.Text, 6)),
-            "group": bool(self.group_cb.IsChecked),
+            "group": self._group_pref if self._family else bool(self.group_cb.IsChecked),
             "style": self.style_cb.SelectedItem.name if self.style_cb.SelectedItem is not None else "",
         }
 
@@ -458,6 +479,38 @@ class TextToLinesWindow(dee_branding.DeeBrandedWindow):
 # --------------------------------------------------------------------------
 # Placement (runs after the window has closed)
 # --------------------------------------------------------------------------
+_GIVE_UP_AFTER = 5   # consecutive refusals (with nothing drawn yet) before stopping
+
+
+def _new_detail_curve(factory, view, curve):
+    """-> (detail curve, None) or (None, error text).
+
+    The try/except is kept in its own function and RETURNS out of the handler.
+    Do not turn this back into `except: failed += 1; continue` inside the
+    placing loop: on pyRevit's IronPython 2.7 a `continue` inside an `except`
+    leaves every caught exception's dispatch on the stack, so a few hundred
+    refused curves overflow Revit's 1 MB UI-thread stack - a hard crash no
+    try/except can catch."""
+    try:
+        return factory.NewDetailCurve(view, curve), None
+    except Exception as e:
+        return None, _error_text(e)
+
+
+def _error_text(e):
+    try:
+        return u"{0}".format(getattr(e, "Message", None) or e)
+    except Exception:
+        return e.__class__.__name__
+
+
+def _set_style(dc, style):
+    try:
+        dc.LineStyle = style
+    except Exception:
+        pass
+
+
 def _ensure_work_plane(doc, view):
     """PickPoint needs a work plane in sections/elevations/drafting."""
     try:
@@ -511,44 +564,66 @@ def place(uidoc, o):
             style = gs
             break
 
+    # The family editor has its own creation factory: doc.Create.NewDetailCurve
+    # refuses every curve in a family document.
+    is_family = bool(doc.IsFamilyDocument)
+    factory = doc.FamilyCreate if is_family else doc.Create
+
     ids = List[ElementId]()
-    failed = 0
+    made_lines = made_splines = failed = fail_run = 0
+    first_error = None
+    gave_up = False
     t = Transaction(doc, "DeeLazy - Text to Lines")
     t.Start()
     try:
         for c in b.curves:
-            try:
-                dc = doc.Create.NewDetailCurve(view, c)
-            except Exception:
+            dc, err = _new_detail_curve(factory, view, c)
+            if dc is None:
                 failed += 1
+                fail_run += 1
+                if first_error is None:
+                    first_error = err
+                if not ids.Count and fail_run >= _GIVE_UP_AFTER:
+                    gave_up = True    # nothing works in this view: don't try the rest
+                    break
                 continue
+            fail_run = 0
+            if isinstance(c, Line):
+                made_lines += 1
+            else:
+                made_splines += 1
             if style is not None:
+                _set_style(dc, style)
+            ids.Add(dc.Id)
+        if gave_up:
+            t.RollBack()
+        else:
+            # Detail Groups don't exist in the family editor
+            if o["group"] and ids.Count > 1 and not is_family:
                 try:
-                    dc.LineStyle = style
+                    grp = doc.Create.NewGroup(ids)
+                    _name_group(doc, grp, o["text"])
+                    ids = List[ElementId]([grp.Id])
                 except Exception:
                     pass
-            ids.Add(dc.Id)
-        if o["group"] and ids.Count > 1:
-            try:
-                grp = doc.Create.NewGroup(ids)
-                _name_group(doc, grp, o["text"])
-                ids = List[ElementId]([grp.Id])
-            except Exception:
-                pass
-        t.Commit()
+            t.Commit()
     except Exception as e:
         t.RollBack()
         forms.alert(u"Text to Lines failed:\n{0}".format(e))
         return
 
+    if gave_up:
+        forms.alert(u"Revit would not create detail lines in this view.\n\n{0}".format(first_error or u"(no details)"))
+        return
     try:
         uidoc.Selection.SetElementIds(ids)
     except Exception:
         pass
     if failed or b.n_fallback:
-        forms.alert(u"Drawn: {0} lines, {1} curves.\n{2} piece(s) could not be created{3}.".format(
-            b.n_lines, b.n_splines, failed,
-            u"; {0} curve(s) were drawn as straight lines instead".format(b.n_fallback) if b.n_fallback else ""))
+        forms.alert(u"Drawn: {0} lines, {1} curves.\n{2} piece(s) could not be created{3}.{4}".format(
+            made_lines, made_splines, failed,
+            u"; {0} curve(s) were drawn as straight lines instead".format(b.n_fallback) if b.n_fallback else "",
+            u"\n\nFirst error: {0}".format(first_error) if first_error else ""))
 
 
 def _name_group(doc, grp, text):
