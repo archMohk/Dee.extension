@@ -2,11 +2,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="DeeLazy — Text to Lines"
         ShowInTaskbar="False"
-        MinHeight="520" MinWidth="820" Height="600" Width="920"
+        MinHeight="560" MinWidth="820" Height="720" Width="940"
         WindowStartupLocation="CenterScreen">
     <DockPanel Margin="10">
         <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Type a text, pick the font and size, then press Place and click a point in the active view. The letters are drawn as Detail Lines (straight parts) and spline Detail Curves (round parts), so they can be edited, exported or used as a sketch like any other line."/>
+                   Text="Type a text, choose what to create, then press Place and click a point in the active view. The letters become detail, model or symbolic lines - or, in the family editor, the sketch of a solid or void extrusion on the active work plane."/>
 
         <StatusBar DockPanel.Dock="Bottom">
             <StatusBarItem>
@@ -26,9 +26,10 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,12,0">
+            <StackPanel Margin="0,0,6,0">
                 <TextBlock Text="Text:" Margin="0,0,0,4"/>
-                <TextBox x:Name="text_tb" Height="90" AcceptsReturn="True" TextWrapping="Wrap"
+                <TextBox x:Name="text_tb" Height="70" AcceptsReturn="True" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto" TextChanged="option_changed" Text="DEE"/>
 
                 <TextBlock Text="Font:" Margin="0,10,0,4"/>
@@ -50,32 +51,48 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="Text height (mm):" VerticalAlignment="Center"/>
-                    <TextBox Grid.Row="0" Grid.Column="1" x:Name="height_tb" Height="24" Text="5" TextChanged="option_changed"
-                             ToolTip="Height of a capital letter, like Revit's own Text Size."/>
+                    <TextBlock Grid.Row="0" Text="Create as:" VerticalAlignment="Center" FontWeight="Bold"/>
+                    <ComboBox Grid.Row="0" Grid.Column="1" x:Name="kind_cb" Height="24" SelectionChanged="kind_changed"
+                              ToolTip="What the letters become. Greyed entries are not allowed by Revit in this document or view."/>
 
-                    <CheckBox Grid.Row="1" Grid.ColumnSpan="2" x:Name="paper_cb" Margin="0,6,0,0" IsChecked="True"
+                    <TextBlock Grid.Row="1" Text="Text height (mm):" VerticalAlignment="Center" Margin="0,8,0,0"/>
+                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="height_tb" Height="24" Margin="0,8,0,0" Text="5" TextChanged="option_changed"
+                             ToolTip="Height of a capital letter, like Revit's own Text Size. Model lines, symbolic lines and extrusions use the real model size."/>
+
+                    <CheckBox Grid.Row="2" Grid.ColumnSpan="2" x:Name="paper_cb" Margin="0,6,0,0" IsChecked="True"
                               Content="Height is printed size (multiply by view scale)"
-                              ToolTip="On: 5 mm in a 1:100 view becomes 500 mm in the model, so it prints 5 mm high. Off: the height is the real model size. Ignored on sheets and drafting views at 1:1."/>
+                              Checked="option_changed" Unchecked="option_changed"
+                              ToolTip="Detail lines only. On: 5 mm in a 1:100 view becomes 500 mm in the model, so it prints 5 mm high. Off: the height is the real model size."/>
 
-                    <TextBlock Grid.Row="2" Text="Align at point:" VerticalAlignment="Center" Margin="0,8,0,0"/>
-                    <ComboBox Grid.Row="2" Grid.Column="1" x:Name="align_cb" Height="24" Margin="0,8,0,0" SelectionChanged="option_changed">
+                    <TextBlock Grid.Row="3" Text="Depth (mm):" VerticalAlignment="Center" Margin="0,8,0,0"/>
+                    <TextBox Grid.Row="3" Grid.Column="1" x:Name="depth_tb" Height="24" Margin="0,8,0,0" Text="20" TextChanged="option_changed"
+                             ToolTip="Extrusions only. A positive depth comes towards you; a negative one goes the other way."/>
+
+                    <CheckBox Grid.Row="4" Grid.ColumnSpan="2" x:Name="cut_cb" Margin="0,6,0,0" IsChecked="True"
+                              Content="Void: cut the solid it overlaps"
+                              ToolTip="Void extrusions only. If the void overlaps several solids, select the one to cut before starting the tool."/>
+
+                    <TextBlock Grid.Row="5" Text="Align at point:" VerticalAlignment="Center" Margin="0,8,0,0"/>
+                    <ComboBox Grid.Row="5" Grid.Column="1" x:Name="align_cb" Height="24" Margin="0,8,0,0" SelectionChanged="option_changed">
                         <ComboBoxItem Content="Left" IsSelected="True"/>
                         <ComboBoxItem Content="Center"/>
                         <ComboBoxItem Content="Right"/>
                     </ComboBox>
 
-                    <TextBlock Grid.Row="3" Text="Line style:" VerticalAlignment="Center" Margin="0,8,0,0"/>
-                    <ComboBox Grid.Row="3" Grid.Column="1" x:Name="style_cb" Height="24" Margin="0,8,0,0"/>
+                    <TextBlock Grid.Row="6" Text="Line style:" VerticalAlignment="Center" Margin="0,8,0,0"/>
+                    <ComboBox Grid.Row="6" Grid.Column="1" x:Name="style_cb" Height="24" Margin="0,8,0,0" SelectionChanged="style_changed"/>
 
-                    <TextBlock Grid.Row="4" Text="Curves:" VerticalAlignment="Top" Margin="0,10,0,0"/>
-                    <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,10,0,0">
+                    <TextBlock Grid.Row="7" Text="Curves:" VerticalAlignment="Top" Margin="0,10,0,0"/>
+                    <StackPanel Grid.Row="7" Grid.Column="1" Margin="0,10,0,0">
                         <RadioButton x:Name="mode_curves_rb" Content="Lines + spline curves" IsChecked="True" Checked="option_changed"
-                                     ToolTip="Round parts become real spline Detail Curves - smooth and fewer elements."/>
+                                     ToolTip="Round parts become real spline curves - smooth and fewer elements."/>
                         <RadioButton x:Name="mode_lines_rb" Content="Straight lines only" Margin="0,4,0,0" Checked="option_changed"
-                                     ToolTip="Round parts are broken into short straight Detail Lines - best for DWG export / CNC / other tools that dislike splines."/>
+                                     ToolTip="Round parts are broken into short straight lines - best for DWG export / CNC / other tools that dislike splines."/>
                         <StackPanel Orientation="Horizontal" Margin="18,4,0,0">
                             <TextBlock Text="Segments per curve:" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <TextBox x:Name="segments_tb" Width="40" Height="22" Text="6" TextChanged="option_changed"/>
@@ -83,8 +100,9 @@
                     </StackPanel>
                 </Grid>
 
-                <CheckBox x:Name="group_cb" Content="Group the result (Detail Group)" Margin="0,12,0,0" IsChecked="True"/>
+                <CheckBox x:Name="group_cb" Content="Group the lines (projects only)" Margin="0,12,0,0" IsChecked="True"/>
             </StackPanel>
+            </ScrollViewer>
 
             <DockPanel Grid.Column="1">
                 <TextBlock DockPanel.Dock="Top" Text="Preview (outline that will be drawn):" Margin="0,0,0,4"/>

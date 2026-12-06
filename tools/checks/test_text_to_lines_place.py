@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Regression test for DeeLazy's Text to Lines placement (modules/
 dee_text_to_lines.py :: place). Runs the REAL place() inside pyRevit's
-IronPython 2.7 against a small fake of the Revit API - no Revit needed:
+IronPython 2.7 against a small fake of the Revit API - no Revit needed.
+It guards the two crash causes below; it does not prove what real Revit
+accepts for model/symbolic lines or extrusions.
 
     powershell -ExecutionPolicy Bypass -File tools/checks/run_ironpython.ps1 tools/checks/test_text_to_lines_place.py
 
@@ -137,6 +139,10 @@ class Transaction(object):
         self.doc.log.append("RollBack")
 
 
+class _Unused(object):
+    """Names the module imports but these detail-line scenarios never call."""
+
+
 def _module(name, **attrs):
     m = types.ModuleType(name)
     for k, v in attrs.items():
@@ -149,7 +155,10 @@ def install_stubs():
     db = _module("Autodesk.Revit.DB", XYZ=XYZ, Line=Line, NurbSpline=NurbSpline, Transaction=Transaction,
                  ViewType=ViewType, SketchPlane=SketchPlane, Plane=Plane, BuiltInCategory=BuiltInCategory,
                  GraphicsStyleType=GraphicsStyleType, ElementId=ElementId, UnitUtils=UnitUtils,
-                 UnitTypeId=UnitTypeId, FilteredElementCollector=FilteredElementCollector, GroupType=GroupType)
+                 UnitTypeId=UnitTypeId, FilteredElementCollector=FilteredElementCollector, GroupType=GroupType,
+                 SubTransaction=_Unused, CurveArray=_Unused, CurveArrArray=_Unused, GenericForm=_Unused,
+                 GeomCombination=_Unused, CombinableElementArray=_Unused, Options=_Unused, Solid=_Unused,
+                 Element=_Unused)
     exc = _module("Autodesk.Revit.Exceptions", OperationCanceledException=OperationCanceledException)
     revit = _module("Autodesk.Revit", DB=db, Exceptions=exc)
     _module("Autodesk", Revit=revit)
@@ -189,6 +198,8 @@ class Doc(object):
         self.Create, self.FamilyCreate = create, family_create
         self.log = []
         self.ActiveView = None
+
+        self.Regenerate = lambda: None
         self.Application = types.ModuleType("app")
         self.Application.ShortCurveTolerance = 0.00256
         sub = types.ModuleType("sub")
@@ -211,9 +222,11 @@ def make_case(family, create, family_create):
     doc.ActiveView = view
     uidoc = types.ModuleType("uidoc")
     uidoc.Document = doc
+    uidoc.ActiveView = view
     uidoc.Selection = types.ModuleType("sel")
     uidoc.Selection.PickPoint = lambda prompt: XYZ(0, 0, 0)
     uidoc.Selection.SetElementIds = lambda ids: None
+    uidoc.Selection.GetElementIds = lambda: []
     return uidoc, doc
 
 
