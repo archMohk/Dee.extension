@@ -166,6 +166,7 @@ TOOL_CATEGORIES = {
     "DeeForce": "health",
     "DeeGetDWG": "health",
     "DeeHealth": "health",
+    "DeeJournal": "health",
     "DeeJoin": "health",
     "DeeOpener": "health",
     "DeeParam": "health",

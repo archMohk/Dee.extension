@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DeeJournal — DeePack Handbook</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="topbar"><div class="inner"><a class="home-link" href="../index.html">&larr; DeePack Handbook</a></div></div>
+<div class="wrap">
+  <div class="crumb"><a href="../index.html">DeePack tab</a> &rsaquo; HealthPack panel</div>
+  <span class="panel-chip">HealthPack</span>
+  <h1 class="tool-title">DeeJournal</h1>
+  <p class="tagline">Read Revit's journal as plain English: the latest actions of this session with a preview of each one, the full history, and the earlier journals for the files you have open.</p>
+
+  <div class="callout ok"><strong>Risk level: None</strong> It only reads text files. Nothing is written to the model or to the journal.</div>
+
+  <div class="card">
+    <h2>What it does</h2>
+    <p>Revit records everything you do in a journal file, but the file is mostly mouse movement and memory counters. DeeJournal pulls out the parts that say what happened and lists them one row per action, newest first.</p>
+    <ul>
+      <li><strong>Model edits</strong> &mdash; every change Revit saved into the model (&ldquo;Delete Selection&rdquo;, &ldquo;Align&rdquo;, &ldquo;Wall - Line&rdquo;), with the command that started it. Repeats in a row become one line (&ldquo;Nudge Right x5&rdquo;).</li>
+      <li><strong>Commands and add-in tools</strong> &mdash; ribbon and keyboard commands, and the add-in buttons you clicked (a DeePack tool shows its tab and panel).</li>
+      <li><strong>Dialogs and messages</strong> &mdash; the buttons you pressed, the messages Revit showed and how you answered, and warning counts.</li>
+      <li><strong>Views and files</strong> &mdash; each view you switched to, each document opened, and the worksharing opens and syncs.</li>
+    </ul>
+    <p>Select a row and the preview underneath explains it in a sentence, with the time, the file and the view, and the exact journal lines (folded away) it came from.</p>
+  </div>
+
+  <div class="card">
+    <h2>How to use it</h2>
+    <ol>
+      <li>Click DeeJournal. It opens on this session's journal, with the latest action selected.</li>
+      <li>Scroll the history, or narrow it with the type list (Model edits, Commands, Add-in tools and windows, Dialogs and messages, Warnings, Views, Files) and the search box.</li>
+      <li>Click a row to read it in the preview. Tick <em>Show minor steps</em> to add the small stuff (Escape presses, selections, ribbon tabs, dialog fields).</li>
+      <li>To see earlier journals, change <em>Show journals</em> to <em>Earlier journals for the open files</em>. Journals that opened a file you have open now are shown in green, newest first. <em>All journals</em> lists everything in the folder.</li>
+      <li>Click a journal on the left to read it. <em>Copy</em> and <em>Save as text</em> give you the history as a plain text report.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>Options</h2>
+    <table class="opts">
+      <tr><th>Revit version</th><td>Each Revit version keeps its own Journals folder. It starts on the version you are running.</td></tr>
+      <tr><th>Show journals</th><td>This Revit session, earlier journals for the open files, or all journals.</td></tr>
+      <tr><th>Refresh</th><td>Reads the journal again. The journal of a running Revit keeps growing.</td></tr>
+      <tr><th>Newest first</th><td>Untick to read the history from the start of the session.</td></tr>
+      <tr><th>Open journal file / Show in folder</th><td>Opens the raw journal in your text editor, or shows it in Explorer.</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Before you run it</h2>
+    <ul>
+      <li>A journal can be several MB. On some PCs reading one takes a few seconds (the window says so), and the first time journals for the open files are matched it reads each one once. The result is remembered in %APPDATA%\Dee\journal_index.json, so it is fast afterwards.</li>
+      <li>A journal is matched to a file by the file's name (or its cloud model id). Two different unsaved projects both called Project1 look like the same file.</li>
+      <li>The journal of the running Revit ends wherever Revit has written so far. Click Refresh to read the newest actions.</li>
+      <li>&ldquo;No normal exit&rdquo; means the journal has no closing line: Revit crashed, was force-closed, or is still open in another window.</li>
+    </ul>
+  </div>
+
+  <div class="footer-nav"><a href="../index.html">&larr; Back to the DeePack Handbook</a></div>
+</div>
+</body>
+</html>

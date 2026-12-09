@@ -577,6 +577,16 @@ GLYPHS = {
         ln(14, 26, 82, 26, "ink", 1.0), ln(14, 78, 82, 78, "ink", 1.0),
         rc(34, 34, 62, 56, "ink", 0.95, 2),
     ] + arrow(48, 60, 48, 74, "accent", 1.3, 10),
+    # A journal page: a timeline of three log entries (dots on a line, one
+    # text row each, the newest in the accent) with a magnifier over the
+    # corner - "read the journal". The dots and rows are what keep it from
+    # reading as a plain document at 16px.
+    "DeeJournal": lambda: doc(14, 12, 62, 84, "ink", 0.95, 12) + [
+        ln(25, 32, 25, 66, "ink", 0.7),
+        cf(25, 32, 4, "accent"), cf(25, 49, 3.5, "ink"), cf(25, 66, 3.5, "ink"),
+        ln(34, 32, 52, 32, "accent", 1.1),
+        ln(34, 49, 50, 49, "ink", 0.8), ln(34, 66, 48, 66, "ink", 0.8),
+    ] + magnifier(70, 64, 12, "accent", 1.2),
 
     # ---------------- Tools ----------------
     "DeeAI": lambda: [
