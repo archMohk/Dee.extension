@@ -26,7 +26,12 @@ Design rules, in order of importance:
    FAILS CLOSED: the tool is blocked rather than silently allowed -
    confirmed explicitly with the tool owner, not assumed, since the
    opposite (fail-open) is just as defensible a default and either one
-   is a real product decision, not an engineering detail.
+   is a real product decision, not an engineering detail. The one
+   softening is the 7-day offline grace: a recent "allowed" answer for
+   the same email is trusted while the server cannot be reached (see
+   _fresh_cached_allowed for how it treats categories). When even that
+   is not enough, the alert names the real cause (timeout / no
+   connection / server error) - see AccessCheckError.
    `log_usage()` alone (used internally by check_access on success)
    remains fire-and-forget/never-blocking - only the access CHECK itself
    is synchronous by necessity.
@@ -218,7 +223,8 @@ _client = HttpClient()
 # frozen Revit for well over a minute before the "could not verify"
 # alert. 5 s is plenty for one small RPC; a slow network falls through
 # to the cached answer below instead.
-_client.Timeout = TimeSpan.FromSeconds(5)
+_REQUEST_TIMEOUT_SECONDS = 5
+_client.Timeout = TimeSpan.FromSeconds(_REQUEST_TIMEOUT_SECONDS)
 
 # A fresh "allowed" answer is reused for this long without a round-trip
 # (so a user clicking ten tools in a row pays for one check, not ten).
@@ -228,27 +234,243 @@ _ACCESS_CACHE_TTL_SECONDS = 6 * 60 * 60
 # When Supabase cannot be reached at all, the last "allowed" answer is
 # trusted for this long so a flight / site visit / outage does not lock
 # a paying user out of every tool. After that, fail closed as before.
+# Unlike the 6 h reuse window above, this grace is NOT limited to the
+# one category that was checked last - see _fresh_cached_allowed.
 _OFFLINE_GRACE_SECONDS = 7 * 24 * 60 * 60
 
 
-def _fresh_cached_allowed(email, category, max_age_seconds):
-    """The cached check_access() result if it is an ALLOWED answer for
-    this same email + category and younger than max_age_seconds, else
-    None. Never raises."""
+class AccessCheckError(Exception):
+    """The access check could not be COMPLETED - as opposed to completing
+    and answering "no". `kind` says why, so the alert can tell the user
+    the truth instead of always blaming their internet:
+
+      "timeout" - the server accepted the connection but did not answer
+                  inside _REQUEST_TIMEOUT_SECONDS (live case: Supabase's
+                  gateway was up but its Postgres never replied)
+      "offline" - could not reach it at all (DNS, refused, TLS, proxy)
+      "server"  - it answered with an HTTP error or an unreadable reply
+      "other"   - anything else
+
+    `detail` is the technical one-liner (exception type + message, or
+    the HTTP status and the server's own message); `status` is the HTTP
+    status code for kind "server", else None."""
+
+    def __init__(self, kind, detail, status=None, seconds=None):
+        Exception.__init__(self, detail)
+        self.kind = kind
+        self.detail = detail
+        self.status = status
+        self.seconds = seconds
+
+    def short(self):
+        """One line, for logs and the small alerts that show str(e)."""
+        if self.kind == "timeout":
+            return u"the access server did not answer in time"
+        if self.kind == "offline":
+            return u"no connection to the access server"
+        if self.kind == "server":
+            return u"the access server returned an error ({0})".format(self.detail)
+        return self.detail
+
+    def __unicode__(self):
+        return u"{0} - {1}".format(self.short(), self.detail) if self.kind in ("timeout", "offline") else self.short()
+
+    def __str__(self):
+        # IronPython's str IS unicode, so non-English .NET messages (a
+        # localized Windows) pass through intact - an ascii-"replace"
+        # here turned them into "?????" in UserInfo's "Could not check".
+        return self.__unicode__()
+
+
+def _exception_chain(exc):
+    """[(type name, message), ...] from `exc` down through its .NET
+    InnerException chain. IronPython hands a .NET failure over as a
+    Python exception whose .clsException is the real one; a task's
+    .Result wraps the real failure in an AggregateException, so the
+    outermost message is always the useless "One or more errors
+    occurred."."""
+    chain = []
+    cur = getattr(exc, "clsException", None) or exc
+    while cur is not None and len(chain) < 6:
+        try:
+            name = cur.GetType().Name
+        except Exception:
+            name = type(cur).__name__
+        try:
+            msg = cur.Message
+        except Exception:
+            try:
+                msg = str(cur)
+            except Exception:
+                msg = repr(cur)
+        chain.append((name, msg))
+        cur = getattr(cur, "InnerException", None)
+    return chain
+
+
+def _classify_failure(exc):
+    """Turn whatever the HTTP stack raised into an AccessCheckError."""
+    if isinstance(exc, AccessCheckError):
+        return exc
+    chain = _exception_chain(exc)
+    names = " ".join(n for n, _ in chain).lower()
+    texts = " ".join(m for _, m in chain if m).lower()
+    # The most specific entry is the innermost one that is not just the
+    # AggregateException wrapper.
+    shown = [c for c in chain if c[0] != "AggregateException"] or chain
+    name, msg = shown[-1]
+    detail = u"{0}: {1}".format(name, msg)[:300]
+    if ("taskcanceled" in names or "operationcanceled" in names
+            or "timed out" in texts or "timeout" in texts):
+        return AccessCheckError("timeout", detail, seconds=int(_client.Timeout.TotalSeconds))
+    if any(k in names for k in ("webexception", "httprequestexception",
+                                "socketexception", "ioexception")):
+        return AccessCheckError("offline", detail)
+    return AccessCheckError("other", detail)
+
+
+def _as_access_error(exc):
     try:
-        status = load_cached_status()
-        if not status or not status.get("allowed"):
+        return _classify_failure(exc)
+    except Exception:
+        return AccessCheckError("other", u"{0}".format(repr(exc)))
+
+
+def _human_age(seconds):
+    seconds = max(0, int(seconds))
+    if seconds < 3600:
+        n = max(1, seconds // 60)
+        return u"{0} minute{1}".format(n, u"" if n == 1 else u"s")
+    if seconds < 2 * 86400:
+        n = seconds // 3600
+        return u"{0} hour{1}".format(n, u"" if n == 1 else u"s")
+    return u"{0} days".format(seconds // 86400)
+
+
+# What a cached answer is made of. The status file's top level is always
+# the LAST answer (UserInfo, the branding bar and DeeCall read that and
+# must keep working); "by_category" additionally remembers the latest
+# answer per category, so one fresh check can vouch for the rest.
+_ENTRY_FIELDS = ("allowed", "reason", "warning", "expires_at", "is_admin",
+                 "checked_at", "email", "category")
+
+
+def _compact_entry(entry):
+    return dict((k, entry[k]) for k in _ENTRY_FIELDS if k in entry)
+
+
+def _status_entries(status, email):
+    """{category key: cached answer} for `email`, from a status dict as
+    load_cached_status() returns it. The key is the category code, or ""
+    for a check with no category. {} if the cache belongs to someone else.
+    A cache written before by_category existed has only its top level,
+    which is then the single entry."""
+    if not status or (status.get("email") or "") != (email or ""):
+        return {}
+    entries = {}
+    by_category = status.get("by_category")
+    if isinstance(by_category, dict):
+        for key, entry in by_category.items():
+            if isinstance(entry, dict):
+                entries[key] = entry
+    top_key = status.get("category") or ""
+    if top_key not in entries:
+        entries[top_key] = status
+    return entries
+
+
+def _is_fresh_allowed(entry, max_age_seconds):
+    if not entry.get("allowed"):
+        return False
+    checked_at = float(entry.get("checked_at") or 0)
+    return checked_at > 0 and (time.time() - checked_at) <= max_age_seconds
+
+
+def _fresh_cached_allowed(email, category, max_age_seconds, any_category=False):
+    """A cached ALLOWED answer for this email younger than
+    max_age_seconds, else None. Never raises.
+
+    Default: only an answer for this same category counts - the 6 h
+    reuse window must not let a "cloud" check vouch for a tool in a
+    category that was never asked about.
+
+    any_category=True is for the OFFLINE grace only. check_user_access
+    allows a category unless it is EXPLICITLY switched off, so a fresh
+    allowed answer for ANY category proves the account is enabled and
+    not expired, and a category nobody has ever seen switched off
+    inherits that - exactly what the server would have said. What it
+    never does is override a known denial: if the last answer for this
+    very category was "no", it stays no until a live check says
+    otherwise."""
+    try:
+        entries = _status_entries(load_cached_status(), email)
+        own = entries.get(category or "")
+        if own is not None and not own.get("allowed"):
             return None
-        if (status.get("email") or "") != (email or ""):
+        if own is not None and _is_fresh_allowed(own, max_age_seconds):
+            return own
+        if not any_category:
             return None
-        if (status.get("category") or None) != (category or None):
-            return None
-        checked_at = float(status.get("checked_at") or 0)
-        if checked_at <= 0 or (time.time() - checked_at) > max_age_seconds:
-            return None
-        return status
+        best = None
+        for entry in entries.values():
+            if not _is_fresh_allowed(entry, max_age_seconds):
+                continue
+            if best is None or float(entry.get("checked_at") or 0) > float(best.get("checked_at") or 0):
+                best = entry
+        return best
     except Exception:
         return None
+
+
+def _offline_note(email, category):
+    """Why the offline grace did not apply - the last line of the
+    failure alert, so "could not verify" never leaves the user guessing
+    whether waiting would help."""
+    try:
+        entries = _status_entries(load_cached_status(), email)
+        own = entries.get(category or "")
+        if own is not None and not own.get("allowed"):
+            return (u"At the last check ({0} ago) access to this tool was not "
+                    u"active, so it cannot run without a connection."
+                    .format(_human_age(time.time() - float(own.get("checked_at") or 0))))
+        allowed = [float(e.get("checked_at") or 0) for e in entries.values() if e.get("allowed")]
+        if not allowed:
+            return (u"No successful access check is saved on this PC for this "
+                    u"account yet, so there is nothing to fall back on.")
+        return (u"The last successful check was {0} ago. Tools can only run "
+                u"without a connection for {1} days after one."
+                .format(_human_age(time.time() - max(allowed)),
+                        _OFFLINE_GRACE_SECONDS // 86400))
+    except Exception:
+        return u""
+
+
+def _failure_dialog_text(err, email, category):
+    """The body of the "Access Check Failed" alert: what actually went
+    wrong, the technical detail, and why the offline grace did not help."""
+    if err.kind == "timeout":
+        lead = (u"The Dee access server did not answer within {0} seconds.\n\n"
+                u"Your internet connection is probably fine - the server may be "
+                u"down or overloaded. Try again in a few minutes."
+                .format(err.seconds or _REQUEST_TIMEOUT_SECONDS))
+    elif err.kind == "offline":
+        lead = (u"Could not reach the Dee access server.\n\n"
+                u"Check your internet connection (and any VPN or firewall) "
+                u"and try again.")
+    elif err.kind == "server":
+        hint = u"This is a problem on the server side, not your connection."
+        if err.status in (401, 403):
+            hint = u"The server rejected this extension's access key."
+        elif err.status == 404:
+            hint = u"The access function was not found on the server."
+        lead = (u"The Dee access server returned an error.\n\n{0} "
+                u"Try again in a few minutes.".format(hint))
+    else:
+        lead = u"Could not verify access to this tool."
+    parts = [lead, u"Details: {0}".format(err.detail), _offline_note(email, category)]
+    if err.kind != "offline":
+        parts.append(u"If it keeps happening, contact us:\n{0}".format(CONTACT_INFO))
+    return u"\n\n".join(p for p in parts if p)
 
 
 def clear_identity():
@@ -277,11 +499,21 @@ def _save_status(result, email=None, category=None):
     losing this is harmless, the next click simply does a live check."""
     try:
         data = dict(result)
+        data.pop("by_category", None)
         data["checked_at"] = time.time()
         if email:
             data["email"] = email
         if category:
             data["category"] = category
+        # Remember the latest answer per category too (same email only -
+        # a different account starts clean), so the offline grace can tell
+        # "never asked about this category" from "was told no".
+        by_category = {}
+        if email:
+            for key, entry in _status_entries(load_cached_status(), email).items():
+                by_category[key] = _compact_entry(entry)
+        by_category[category or ""] = _compact_entry(data)
+        data["by_category"] = by_category
         with open(_STATUS_PATH, "w") as f:
             json.dump(data, f)
     except Exception:
@@ -545,20 +777,47 @@ def _check_user_access_sync(email, tool_category=None):
     content = StringContent(body)
     content.Headers.ContentType = MediaTypeHeaderValue("application/json")
     request.Content = content
-    response = _client.SendAsync(request).Result
-    response_body = response.Content.ReadAsStringAsync().Result
-    if not response.IsSuccessStatusCode:
-        raise Exception("check_user_access failed: {0}".format(response_body))
-    result = json.loads(response_body)
+    try:
+        response = _client.SendAsync(request).Result
+        response_body = response.Content.ReadAsStringAsync().Result
+        status = int(response.StatusCode)
+        ok = bool(response.IsSuccessStatusCode)
+    except Exception as e:
+        raise _as_access_error(e)
+    if not ok:
+        raise AccessCheckError("server", _server_error_detail(status, response_body), status=status)
+    try:
+        result = json.loads(response_body)
+    except Exception:
+        result = None
     if not isinstance(result, dict) or "allowed" not in result:
-        raise Exception("unexpected check_user_access response: {0}".format(response_body))
+        raise AccessCheckError(
+            "server", u"HTTP {0}: unexpected reply: {1}".format(status, (response_body or u"")[:120]),
+            status=status)
     return result
+
+
+def _server_error_detail(status, body):
+    """'HTTP 404: <the server's own message>' - PostgREST and Supabase's
+    gateway both answer errors as JSON with a "message" field."""
+    message = u""
+    try:
+        parsed = json.loads(body)
+        if isinstance(parsed, dict):
+            message = parsed.get("message") or parsed.get("error") or u""
+    except Exception:
+        pass
+    if not message:
+        message = (body or u"").strip()
+    message = u"{0}".format(message)[:200]
+    return u"HTTP {0}: {1}".format(status, message) if message else u"HTTP {0}".format(status)
 
 
 def refresh_status(email, tool_category=None):
     """Runs a live check_user_access call for `email`, caches the
     result (same cache check_access() itself uses), and returns it.
-    Raises on failure (network/Supabase problem) - unlike check_access()
+    Raises AccessCheckError on failure (network/Supabase problem) -
+    unlike check_access()
     this does NOT show an alert or exit, since it's meant for a caller
     (the User Info window's "Check Now") that wants to handle the
     failure itself rather than being gated/blocked by it.
@@ -585,10 +844,12 @@ def is_allowed(tool_name):
         try:
             result = _check_user_access_sync(email, tool_category=category)
             _save_status(result, email=email, category=category)
-        except Exception:
-            result = _fresh_cached_allowed(email, category, _OFFLINE_GRACE_SECONDS)
+        except Exception as e:
+            result = _fresh_cached_allowed(email, category, _OFFLINE_GRACE_SECONDS,
+                                           any_category=True)
             if result is None:
-                return False, "Could not verify access to {0} (no connection).".format(tool_name)
+                return False, u"Could not verify access to {0} ({1}).".format(
+                    tool_name, _as_access_error(e).short())
     if not result.get("allowed"):
         reason = result.get("reason")
         headline = _DENIAL_HEADLINES.get(reason, _DENIAL_HEADLINES["disabled"])
@@ -634,14 +895,19 @@ def check_access(tool_name):
     else:
         try:
             result = refresh_status(email, tool_category=category)
-        except Exception:
+        except Exception as e:
             # Server unreachable / slow: honour the last allowed answer
             # for a while rather than locking the user out on the spot.
-            result = _fresh_cached_allowed(email, category, _OFFLINE_GRACE_SECONDS)
+            # Any category's fresh "allowed" counts (never over a known
+            # denial of THIS category) - see _fresh_cached_allowed.
+            result = _fresh_cached_allowed(email, category, _OFFLINE_GRACE_SECONDS,
+                                           any_category=True)
             if result is None:
+                # Say what actually failed. This used to always read
+                # "check your internet connection", which sent a user
+                # chasing their wifi while the server's database was down.
                 forms.alert(
-                    "Could not verify access to this tool - check your internet "
-                    "connection and try again.",
+                    _failure_dialog_text(_as_access_error(e), email, category),
                     title="Dee.extension - Access Check Failed")
                 sys.exit()
                 return
