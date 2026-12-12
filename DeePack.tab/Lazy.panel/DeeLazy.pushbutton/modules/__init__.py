@@ -47,6 +47,7 @@ from modules import dee_dependent_views
 from modules import dee_urs_files
 from modules import dee_remove_links
 from modules import dee_text_to_lines
+from modules import dee_cad_to_draft
 from modules import dee_hatch
 from modules import dee_2d_conversion
 from modules import dee_updater
@@ -71,6 +72,7 @@ REGISTERED_MODULES = [
     dee_urs_files.TOOL_INFO,
     dee_remove_links.TOOL_INFO,
     dee_text_to_lines.TOOL_INFO,
+    dee_cad_to_draft.TOOL_INFO,
     dee_hatch.TOOL_INFO,
     dee_2d_conversion.TOOL_INFO,
     dee_updater.TOOL_INFO,

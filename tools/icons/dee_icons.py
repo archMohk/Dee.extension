@@ -683,6 +683,13 @@ GLYPHS = {
         ln(70, 30, 88, 30, "accent", 1.1), ln(70, 48, 88, 48, "accent", 1.1),
         ln(70, 66, 88, 66, "accent", 1.1),
     ],
+    # A CAD sheet with a folded corner -> accent drafting lines.
+    "CadToDraft": lambda: [
+        pl([(10, 16), (32, 16), (44, 28), (44, 80), (10, 80)], "ink", 1.0, True),
+        ln(18, 44, 36, 44, "ink", 0.8), ln(18, 58, 36, 58, "ink", 0.8),
+    ] + arrow(48, 48, 62, 48, "accent", 1.2, 9) + [
+        pl([(68, 76), (68, 22), (88, 76)], "accent", 1.1, True),
+    ],
     # A hatched square with one accent hatch line.
     "DeeHATCH": lambda: [
         rc(14, 14, 82, 82, "ink", 1.0, 2),

@@ -1,0 +1,61 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeeLazy - CAD to Draft View"
+        ShowInTaskbar="False"
+        MinHeight="420" MinWidth="820" Height="560" Width="940"
+        WindowStartupLocation="CenterScreen">
+    <DockPanel Margin="10">
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
+                   Text="One Drafting View of Revit detail lines per DWG or DXF file. The CAD file is only read: no import, CAD layers or line patterns stay in the project. CAD text is not converted."/>
+
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Button Content="Add Files..." Click="add_files_click" Width="100" Height="26"/>
+            <Button Content="Add Folder..." Click="add_folder_click" Width="110" Height="26" Margin="6,0,0,0"/>
+            <CheckBox x:Name="subfolders_cb" Content="include subfolders" VerticalAlignment="Center" Margin="10,0,0,0"/>
+            <Button Content="Select All" Click="select_all_click" Width="80" Height="26" Margin="20,0,0,0"/>
+            <Button Content="Select None" Click="select_none_click" Width="90" Height="26" Margin="6,0,0,0"/>
+            <Button Content="Remove Unchecked" Click="remove_unchecked_click" Width="130" Height="26" Margin="6,0,0,0"/>
+        </WrapPanel>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Right" Content="Close" Click="close_click" Width="90" Height="28" Margin="6,0,0,0"/>
+            <Button DockPanel.Dock="Right" Content="Convert All Checked" Click="convert_click" Width="170" Height="28"/>
+            <TextBlock x:Name="status_tb" Text="Add DWG or DXF files to begin." VerticalAlignment="Center" TextWrapping="Wrap" FontStyle="Italic"/>
+        </DockPanel>
+
+        <Grid DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="170"/>
+                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="200"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="32"/><RowDefinition Height="32"/>
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="Units:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox Grid.Row="0" Grid.Column="1" x:Name="unit_cb" Height="24"/>
+            <TextBlock Grid.Row="0" Grid.Column="2" Text="Line style:" VerticalAlignment="Center" Margin="16,0,6,0"/>
+            <ComboBox Grid.Row="0" Grid.Column="3" x:Name="style_cb" Height="24"/>
+            <CheckBox Grid.Row="0" Grid.Column="4" x:Name="visible_cb" Content="Visible layers only" VerticalAlignment="Center" Margin="16,0,0,0"/>
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="View scale 1:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBox Grid.Row="1" Grid.Column="1" x:Name="scale_tb" Height="24" Width="70" HorizontalAlignment="Left" VerticalContentAlignment="Center"/>
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="If name exists:" VerticalAlignment="Center" Margin="16,0,6,0"/>
+            <ComboBox Grid.Row="1" Grid.Column="3" x:Name="exists_cb" Height="24">
+                <ComboBoxItem Content="Add a number"/>
+                <ComboBoxItem Content="Skip the file"/>
+            </ComboBox>
+            <CheckBox Grid.Row="1" Grid.Column="4" x:Name="origin_cb" Content="Move drawing to the view origin" VerticalAlignment="Center" Margin="16,0,0,0"/>
+        </Grid>
+
+        <DataGrid x:Name="file_grid" AutoGenerateColumns="False" CanUserAddRows="False"
+                  CanUserSortColumns="True" SelectionMode="Extended" RowHeaderWidth="0">
+            <DataGrid.Columns>
+                <DataGridCheckBoxColumn Header="Use" Binding="{Binding selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="45"/>
+                <DataGridTextColumn Header="CAD File" Binding="{Binding file_name}" Width="*" IsReadOnly="True"/>
+                <DataGridTextColumn Header="Drafting View Name (click to edit)" Binding="{Binding view_name, Mode=TwoWay}" Width="*"/>
+                <DataGridTextColumn Header="Folder" Binding="{Binding folder}" Width="*" IsReadOnly="True"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

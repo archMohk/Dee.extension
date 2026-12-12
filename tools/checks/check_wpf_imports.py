@@ -76,7 +76,7 @@ _add("System.Windows.Media", """
 """)
 _add("System.Windows.Controls", """
     Border Button Canvas CheckBox ColumnDefinition ComboBox ComboBoxItem
-    ContentControl DataGrid DataGridLength DataGridLengthUnitType
+    ContentControl DataGrid DataGridEditingUnit DataGridLength DataGridLengthUnitType
     DataGridSelectionMode DataGridSelectionUnit DataGridTextColumn Dock
     DockPanel Grid Image Label ListBox ListBoxItem ListView Orientation Panel
     ProgressBar RadioButton ScrollViewer SelectionChangedEventArgs Slider

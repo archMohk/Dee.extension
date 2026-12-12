@@ -4,6 +4,7 @@ layout:
   - DeeDraftCoper
   - LazyLineTag
   - TextToLines
+  - CadToDraft
   - DeeHATCH
   - FillConversion
   - Conversion2D
