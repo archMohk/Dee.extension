@@ -1,0 +1,74 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeeLazy - View to Image"
+        ShowInTaskbar="False"
+        MinHeight="460" MinWidth="820" Height="640" Width="960"
+        WindowStartupLocation="CenterScreen">
+    <DockPanel Margin="10">
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
+                   Text="Each checked view is saved as a picture and inserted into the view you pick on the right. The picture is embedded in the project and does not update when the source view changes. Schedules cannot be exported as pictures by Revit, so they are not listed."/>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Right" Content="Close" Click="close_click" Width="90" Height="28" Margin="6,0,0,0"/>
+            <Button DockPanel.Dock="Right" Content="Convert and Insert" Click="convert_click" Width="170" Height="28"/>
+            <TextBlock x:Name="status_tb" VerticalAlignment="Center" TextWrapping="Wrap" FontStyle="Italic"/>
+        </DockPanel>
+
+        <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <TextBlock Text="Picture quality:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox x:Name="quality_cb" Width="190" Height="24"/>
+            <TextBlock Text="Width on paper (mm):" VerticalAlignment="Center" Margin="20,0,6,0"/>
+            <TextBox x:Name="width_tb" Width="70" Height="24" VerticalContentAlignment="Center"
+                     ToolTip="Printed width of each inserted picture. The height follows the view's proportions."/>
+            <CheckBox x:Name="open_cb" Content="Open the target view afterwards" VerticalAlignment="Center" Margin="20,0,0,0"/>
+        </WrapPanel>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="3*"/>
+                <ColumnDefinition Width="10"/>
+                <ColumnDefinition Width="2*"/>
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Grid.Column="0">
+                <TextBlock DockPanel.Dock="Top" Text="1. Views to convert" FontWeight="Bold" Margin="0,0,0,4"/>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Content="Select None" Click="select_none_click" Width="90" Height="26" Margin="6,0,0,0"/>
+                    <Button DockPanel.Dock="Right" Content="Select All" Click="select_all_click" Width="80" Height="26" Margin="6,0,0,0"/>
+                    <TextBox x:Name="source_search_tb" Height="26" VerticalContentAlignment="Center"
+                             TextChanged="source_search_changed" ToolTip="Filter by view name or type"/>
+                </DockPanel>
+                <DataGrid x:Name="source_grid" AutoGenerateColumns="False" CanUserAddRows="False"
+                          CanUserSortColumns="True" SelectionMode="Extended" RowHeaderWidth="0">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Use" Width="45">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              IsChecked="{Binding selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="View" Binding="{Binding label}" Width="*" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="Type" Binding="{Binding kind}" Width="110" IsReadOnly="True"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top" Text="2. Insert into this view" FontWeight="Bold" Margin="0,0,0,4"/>
+                <TextBox DockPanel.Dock="Top" x:Name="target_search_tb" Height="26" Margin="0,0,0,6"
+                         VerticalContentAlignment="Center" TextChanged="target_search_changed"
+                         ToolTip="Filter by view name or type"/>
+                <DataGrid x:Name="target_grid" AutoGenerateColumns="False" CanUserAddRows="False"
+                          CanUserSortColumns="True" SelectionMode="Single" RowHeaderWidth="0"
+                          SelectionChanged="target_changed">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="View" Binding="{Binding label}" Width="*" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="Type" Binding="{Binding kind}" Width="100" IsReadOnly="True"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

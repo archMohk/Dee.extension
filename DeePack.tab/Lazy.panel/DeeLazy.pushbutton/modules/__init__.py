@@ -44,6 +44,7 @@ from modules import dee_vtemp
 from modules import dee_para_value
 from modules import dee_links_into_views
 from modules import dee_dependent_views
+from modules import dee_view_to_image
 from modules import dee_urs_files
 from modules import dee_remove_links
 from modules import dee_text_to_lines
@@ -69,6 +70,7 @@ REGISTERED_MODULES = [
     dee_para_value.TOOL_INFO,
     dee_links_into_views.TOOL_INFO,
     dee_dependent_views.TOOL_INFO,
+    dee_view_to_image.TOOL_INFO,
     dee_urs_files.TOOL_INFO,
     dee_remove_links.TOOL_INFO,
     dee_text_to_lines.TOOL_INFO,

@@ -690,6 +690,12 @@ GLYPHS = {
     ] + arrow(48, 48, 62, 48, "accent", 1.2, 9) + [
         pl([(68, 76), (68, 22), (88, 76)], "accent", 1.1, True),
     ],
+    # A picture frame -> accent sun and mountain.
+    "ViewToImage": lambda: [
+        rc(12, 20, 84, 76, "ink", 1.0, 5),
+        cf(33, 37, 7),
+        pl([(18, 70), (42, 50), (54, 60), (66, 44), (78, 70)], "accent", 1.2),
+    ],
     # A hatched square with one accent hatch line.
     "DeeHATCH": lambda: [
         rc(14, 14, 82, 82, "ink", 1.0, 2),
