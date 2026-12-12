@@ -59,7 +59,7 @@ from Autodesk.Revit.DB import (
 from pyrevit import forms, script
 
 import dee_branding
-import dee_settings_file as deew_settings
+import deew_settings
 import dee_ui
 import dee_draft_import_service as core
 from modules import dee_cad_text

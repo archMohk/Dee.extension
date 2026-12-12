@@ -210,11 +210,29 @@ fake("Autodesk")
 fake("Autodesk.Revit")
 fake("Autodesk.Revit.DB", **db)
 fake("System.Windows.Forms", FolderBrowserDialog=Anything, OpenFileDialog=Anything, DialogResult=Anything)
-fake("System.Windows.Controls", DataGridEditingUnit=Anything)
+fake("System.Windows.Controls", DataGridEditingUnit=Anything())
 fake("clr", AddReference=lambda n: None)
 fake("pyrevit", forms=Anything(), script=Anything())
-fake("dee_branding", DeeBrandedWindow=object)
-fake("dee_settings_file")
+class Control(Anything):
+    """A WPF control: remembers what is set on it."""
+    SelectedIndex, IsChecked, Text, SelectedItem = -1, False, u"", None
+
+
+class Window(object):
+    def __init__(self, xaml_file):
+        for name in ("unit_cb", "style_cb", "scale_tb", "exists_cb", "visible_cb", "origin_cb",
+                     "text_cb", "textsize_tb", "mono_cb", "status_tb", "file_grid", "subfolders_cb"):
+            setattr(self, name, Control())
+
+    def Close(self):
+        pass
+
+
+fake("dee_branding", DeeBrandedWindow=Window)
+# the REAL settings module (a fake one once hid a wrong import), writing to temp
+import tempfile
+_settings = imp.load_source("deew_settings", os.path.join(ROOT, "lib", "deew_settings.py"))
+_settings._SETTINGS_DIR = tempfile.mkdtemp(prefix="dee_test_settings_")
 fake("dee_ui")
 
 
@@ -438,5 +456,21 @@ assert not res.skipped, str(res.skipped)
 assert len(TextNote.made) == 3, str((res.notes, len(TextNote.made)))
 assert "CHECK" not in res.notes[0], str(res.notes)
 near([p for p, text, o in TextNote.made if text.startswith("ROOM")][0].X, 100 / 304.8)
+
+# the window opens with the real settings module, and remembers its choices
+core.UNIT_CHOICES = [("From the DWG file", 0), ("Millimeters", 1)]
+core.clean_view_name = lambda n: n
+mod.line_styles = lambda doc: [(u"Thin Lines", "gs")]
+window = mod.CadToDraftWindow("x.xaml", Doc())
+assert window.scale_tb.Text == "1" and window.style_cb.SelectedIndex == 1
+window._rows = [Row("a.dxf", "A")]
+window._rows[0].selected = True
+window.scale_tb.Text, window.textsize_tb.Text = u"50", u"2,5"
+window.mono_cb.IsChecked = window.text_cb.IsChecked = True
+window.convert_click(None, None)
+assert window.request is not None and window.request[2] == "gs"
+again = mod.CadToDraftWindow("x.xaml", Doc())
+assert again.scale_tb.Text == "50" and again.textsize_tb.Text == u"2.5", str((again.scale_tb.Text, again.textsize_tb.Text))
+assert again.mono_cb.IsChecked
 
 print("PASS")
