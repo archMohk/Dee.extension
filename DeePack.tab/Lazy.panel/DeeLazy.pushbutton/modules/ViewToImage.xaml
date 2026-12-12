@@ -6,11 +6,11 @@
         WindowStartupLocation="CenterScreen">
     <DockPanel Margin="10">
         <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Each checked view is saved as a picture and inserted into the view you pick on the right. The picture is embedded in the project and does not update when the source view changes. Schedules cannot be exported as pictures by Revit, so they are not listed."/>
+                   Text="Each checked view is saved as a picture, shown to you for preview and cropping, then inserted into the view you pick on the right. The picture is embedded in the project and does not update when the source view changes. Schedules cannot be exported as pictures by Revit, so they are not listed."/>
 
         <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
             <Button DockPanel.Dock="Right" Content="Close" Click="close_click" Width="90" Height="28" Margin="6,0,0,0"/>
-            <Button DockPanel.Dock="Right" Content="Convert and Insert" Click="convert_click" Width="170" Height="28"/>
+            <Button DockPanel.Dock="Right" Content="Preview and Crop..." Click="convert_click" Width="170" Height="28"/>
             <TextBlock x:Name="status_tb" VerticalAlignment="Center" TextWrapping="Wrap" FontStyle="Italic"/>
         </DockPanel>
 

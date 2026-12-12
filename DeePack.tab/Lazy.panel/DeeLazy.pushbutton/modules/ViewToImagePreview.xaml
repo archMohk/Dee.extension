@@ -1,0 +1,62 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeeLazy - View to Image: preview and crop"
+        ShowInTaskbar="False"
+        MinHeight="520" MinWidth="860" Height="720" Width="1100"
+        WindowStartupLocation="CenterScreen">
+    <DockPanel Margin="10">
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
+                   Text="Drag a box on the picture, or drag its edges and corners. The same crop is applied to every picture - step through them to check it."/>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Right" Content="Cancel" Click="cancel_click" Width="90" Height="28" Margin="6,0,0,0"/>
+            <Button DockPanel.Dock="Right" x:Name="insert_b" Content="Insert" Click="insert_click" Width="190" Height="28" Margin="6,0,0,0"/>
+            <Button DockPanel.Dock="Right" Content="Back" Click="back_click" Width="90" Height="28"/>
+            <TextBlock x:Name="status_tb" VerticalAlignment="Center" TextWrapping="Wrap" FontStyle="Italic"/>
+        </DockPanel>
+
+        <StackPanel DockPanel.Dock="Right" Width="240" Margin="10,0,0,0">
+            <TextBlock Text="Crop preset" FontWeight="Bold" Margin="0,0,0,4"/>
+            <ComboBox x:Name="preset_cb" Height="24" SelectionChanged="preset_changed"/>
+            <Button x:Name="delete_b" Content="Delete this preset" Click="delete_click" Height="26" Margin="0,6,0,0"/>
+            <TextBlock Text="Save the current box as:" Margin="0,10,0,4"/>
+            <TextBox x:Name="name_tb" Height="24" VerticalContentAlignment="Center"/>
+            <Button Content="Save preset" Click="save_click" Height="26" Margin="0,6,0,0"/>
+
+            <TextBlock Text="Cut from each edge (%)" FontWeight="Bold" Margin="0,18,0,4"/>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="30"/><RowDefinition Height="30"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Left" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox Grid.Row="0" Grid.Column="1" x:Name="left_tb" Height="24" TextChanged="trim_changed" VerticalContentAlignment="Center"/>
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="Right" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                <TextBox Grid.Row="0" Grid.Column="3" x:Name="right_tb" Height="24" TextChanged="trim_changed" VerticalContentAlignment="Center"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Top" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox Grid.Row="1" Grid.Column="1" x:Name="top_tb" Height="24" TextChanged="trim_changed" VerticalContentAlignment="Center"/>
+                <TextBlock Grid.Row="1" Grid.Column="2" Text="Bottom" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                <TextBox Grid.Row="1" Grid.Column="3" x:Name="bottom_tb" Height="24" TextChanged="trim_changed" VerticalContentAlignment="Center"/>
+            </Grid>
+            <Button Content="Reset crop" Click="reset_click" Height="26" Margin="0,6,0,0"/>
+
+            <TextBlock Text="Picture" FontWeight="Bold" Margin="0,18,0,4"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Left" x:Name="prev_b" Content="&lt; Previous" Click="prev_click" Width="90" Height="26"/>
+                <Button DockPanel.Dock="Right" x:Name="next_b" Content="Next &gt;" Click="next_click" Width="90" Height="26"/>
+                <TextBlock x:Name="index_tb" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock x:Name="name_info_tb" TextWrapping="Wrap" Margin="0,8,0,0"/>
+            <TextBlock x:Name="size_info_tb" TextWrapping="Wrap" Margin="0,4,0,0" Opacity="0.8"/>
+        </StackPanel>
+
+        <Border BorderBrush="Gray" BorderThickness="1" Background="#FF707070">
+            <Canvas x:Name="stage" ClipToBounds="True" Margin="10" Background="Transparent"
+                    SizeChanged="stage_size_changed" MouseLeftButtonDown="stage_down"
+                    MouseMove="stage_move" MouseLeftButtonUp="stage_up"/>
+        </Border>
+    </DockPanel>
+</Window>

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
 DeeLazy - View to Image module
-Each chosen view is exported to a PNG and that picture is inserted into one
-target view.
+Each chosen view is exported to a PNG, previewed and cropped
+(dee_view_to_image_preview), then inserted into one target view.
 
 Revit API facts relied on (members checked in RevitAPI.dll 2024 by
 reflection):
@@ -41,6 +41,7 @@ from pyrevit import forms
 import dee_branding
 import deew_settings
 import dee_ui
+from modules import dee_view_to_image_preview as preview
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _XAML_FILE = os.path.join(_THIS_DIR, "ViewToImage.xaml")
@@ -235,30 +236,22 @@ def place_images(doc, view, files, width_mm, failed):
         raise
 
 
-def run(uidoc, request, progress=None):
-    """-> (ids of placed images, [(view label, reason)])."""
-    doc = uidoc.Document
-    target = doc.GetElement(request["target_id"])
+def export_all(doc, request, folder, progress=None):
+    """-> (files [(label, path)], failed [(label, reason)], cancelled)."""
     failed, files = [], []
-    temp = tempfile.mkdtemp(prefix="dee_view_image_")
-    try:
-        total = len(request["sources"])
-        for i, row in enumerate(request["sources"]):
-            if progress is not None:
-                if progress.cancelled:
-                    return [], failed
-                progress.update_progress(i, total)
-            try:
-                files.append((row.label, export_view(
-                    doc, row.view_id, row.label, request["pixels"],
-                    os.path.join(temp, str(i)))))
-            except Exception as ex:
-                failed.append((row.label, str(ex)))
-        if not files:
-            return [], failed
-        return place_images(doc, target, files, request["width_mm"], failed), failed
-    finally:
-        shutil.rmtree(temp, ignore_errors=True)   # the pictures are embedded
+    total = len(request["sources"])
+    for i, row in enumerate(request["sources"]):
+        if progress is not None:
+            if progress.cancelled:
+                return files, failed, True
+            progress.update_progress(i, total)
+        try:
+            files.append((row.label, export_view(
+                doc, row.view_id, row.label, request["pixels"],
+                os.path.join(folder, str(i)))))
+        except Exception as ex:
+            failed.append((row.label, str(ex)))
+    return files, failed, False
 
 
 # --------------------------------------------------------------------------
@@ -271,7 +264,8 @@ def _matching(rows, text):
 
 
 class ViewToImageWindow(dee_branding.DeeBrandedWindow):
-    def __init__(self, xaml_file, uidoc):
+    def __init__(self, xaml_file, uidoc, previous=None):
+        """previous: the last request, to come back to it from the preview."""
         dee_branding.DeeBrandedWindow.__init__(self, xaml_file)
         self.request = None          # run after the window has closed
         self._sources, self._targets = list_views(uidoc.Document)
@@ -284,17 +278,23 @@ class ViewToImageWindow(dee_branding.DeeBrandedWindow):
         self.width_tb.Text = u"{0:g}".format(saved.get("width_mm", 200.0))
         self.open_cb.IsChecked = bool(saved.get("open", True))
 
-        chosen = set(_key(i) for i in preselected_ids(uidoc))
+        if previous is None:
+            chosen = set(_key(i) for i in preselected_ids(uidoc))
+            wanted = uidoc.ActiveView.Id if uidoc.ActiveView is not None else None
+            if _key(wanted) in chosen:
+                wanted = None
+        else:
+            chosen = set(_key(r.view_id) for r in previous["sources"])
+            wanted = previous["target_id"]
         for row in self._sources:
             row.selected = _key(row.view_id) in chosen
         self._sources.sort(key=lambda r: not r.selected)     # checked ones on top
         self.source_grid.ItemsSource = self._sources
 
         self.target_grid.ItemsSource = self._targets
-        active = uidoc.ActiveView
-        if active is not None and _key(active.Id) not in chosen:
+        if wanted is not None:
             for row in self._targets:
-                if _key(row.view_id) == _key(active.Id):
+                if _key(row.view_id) == _key(wanted):
                     self.target_grid.SelectedItem = row
                     self.target_grid.ScrollIntoView(row)
         self._show_status()
@@ -375,22 +375,22 @@ class ViewToImageWindow(dee_branding.DeeBrandedWindow):
         self.Close()
 
 
-def launch(uiapp):
-    uidoc = uiapp.ActiveUIDocument
-    if uidoc is None:
-        forms.alert("Open a Revit project first.")
-        return
-    if uidoc.Document.IsFamilyDocument:
-        forms.alert("This needs a project, not a family.")
-        return
-    window = ViewToImageWindow(_XAML_FILE, uidoc)
-    window.ShowDialog()
-    request = window.request
-    if request is None:
-        return
-    with dee_ui.SafeProgress(title="View to Image - {value} of {max_value}",
-                             cancellable=True) as progress:
-        placed, failed = run(uidoc, request, progress)
+def _insert(uidoc, request, files, box, failed):
+    doc = uidoc.Document
+    ready = []
+    for label, path in files:
+        try:
+            preview.crop_file(path, box)
+            ready.append((label, path))
+        except Exception as ex:
+            failed.append((label, u"could not be cropped: {0}".format(ex)))
+    if not ready:
+        return []
+    target = doc.GetElement(request["target_id"])
+    return place_images(doc, target, ready, request["width_mm"], failed)
+
+
+def _show_result(uidoc, request, placed, failed):
     if placed and request["open"]:
         try:
             uidoc.ActiveView = uidoc.Document.GetElement(request["target_id"])
@@ -406,6 +406,47 @@ def launch(uiapp):
             message += u"\n\nNot converted:\n" + u"\n".join(
                 u"- {0}: {1}".format(label, why) for label, why in failed[:15])
         forms.alert(message, title="View to Image")
+
+
+def launch(uiapp):
+    uidoc = uiapp.ActiveUIDocument
+    if uidoc is None:
+        forms.alert("Open a Revit project first.")
+        return
+    if uidoc.Document.IsFamilyDocument:
+        forms.alert("This needs a project, not a family.")
+        return
+    request = None
+    while True:                                 # "Back" in the preview loops
+        window = ViewToImageWindow(_XAML_FILE, uidoc, request)
+        window.ShowDialog()
+        request = window.request
+        if request is None:
+            return
+        temp = tempfile.mkdtemp(prefix="dee_view_image_")
+        try:
+            # a cancel raised inside the bar just ends the block: stay "cancelled"
+            files, failed, cancelled = [], [], True
+            with dee_ui.SafeProgress(title="View to Image - preparing {value} of {max_value}",
+                                     cancellable=True) as progress:
+                files, failed, cancelled = export_all(uidoc.Document, request, temp, progress)
+            if cancelled:
+                return
+            if not files:
+                _show_result(uidoc, dict(request, open=False), [], failed)
+                return
+            shown = preview.PreviewWindow(files, request["width_mm"])
+            if failed:
+                shown.status_tb.Text = u"{0} view(s) could not be exported - details after inserting.".format(len(failed))
+            shown.ShowDialog()
+            if shown.action == "back":
+                continue
+            if shown.action == "insert":
+                placed = _insert(uidoc, request, files, shown.box, failed)
+                _show_result(uidoc, request, placed, failed)
+            return
+        finally:
+            shutil.rmtree(temp, ignore_errors=True)   # the pictures are embedded
 
 
 TOOL_INFO = {
