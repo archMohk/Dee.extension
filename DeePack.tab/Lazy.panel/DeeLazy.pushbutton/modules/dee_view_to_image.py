@@ -375,12 +375,12 @@ class ViewToImageWindow(dee_branding.DeeBrandedWindow):
         self.Close()
 
 
-def _insert(uidoc, request, files, box, failed):
+def _insert(uidoc, request, files, box, shape, failed):
     doc = uidoc.Document
     ready = []
     for label, path in files:
         try:
-            preview.crop_file(path, box)
+            preview.crop_file(path, box, shape)
             ready.append((label, path))
         except Exception as ex:
             failed.append((label, u"could not be cropped: {0}".format(ex)))
@@ -442,7 +442,7 @@ def launch(uiapp):
             if shown.action == "back":
                 continue
             if shown.action == "insert":
-                placed = _insert(uidoc, request, files, shown.box, failed)
+                placed = _insert(uidoc, request, files, shown.box, shown.shape, failed)
                 _show_result(uidoc, request, placed, failed)
             return
         finally:

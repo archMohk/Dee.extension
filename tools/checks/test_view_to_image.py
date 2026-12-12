@@ -20,7 +20,7 @@ clr.AddReference("PresentationCore")
 clr.AddReference("WindowsBase")
 from System import Array, Byte, Uri
 from System.IO import FileMode, FileStream
-from System.Windows import Point, Rect, Size
+from System.Windows import Int32Rect, Point, Rect, Size
 from System.Windows.Markup import XamlReader
 from System.Windows.Media import Brushes, DrawingVisual, Pen, PixelFormats
 from System.Windows.Media.Imaging import BitmapFrame, PngBitmapEncoder, RenderTargetBitmap
@@ -33,7 +33,7 @@ MODULES = os.path.join(ROOT, "DeePack.tab", "Lazy.panel", "DeeLazy.pushbutton", 
 class _Window(object):
     def __init__(self, xaml_file):
         text = io.open(xaml_file, encoding="utf-8").read()
-        text = re.sub(r'\s(Click|TextChanged|SelectionChanged|SizeChanged|Mouse\w+)="\w+"', "", text)
+        text = re.sub(r'\s(Click|Checked|TextChanged|SelectionChanged|SizeChanged|Mouse\w+)="\w+"', "", text)
         self.window = XamlReader.Parse(text)
         for name in re.findall(r'x:Name="(\w+)"', text):
             setattr(self, name, self.window.FindName(name))
@@ -90,11 +90,28 @@ check("pixels stay inside", crop.pixel_rect((0.99, 0.99, 1.0, 1.0), 10, 10) == (
 
 presets = crop.Presets({"presets": {"Mine": [0, 0, 0.5, 1]}})
 check("own preset after built-ins", presets.names()[-1] == "Mine" and presets.names()[0] == "No crop")
-check("empty name refused", presets.save("  ", box) is not None)
-check("built-in name refused", presets.save("no CROP", box) is not None)
+check("empty name refused", presets.save("  ", box, crop.RECT) is not None)
+check("built-in name refused", presets.save("no CROP", box, crop.RECT) is not None)
 check("saved and found again",
-      presets.save("Plan", box) is None and crop.Presets(presets.data()).name_of(box) == "Plan")
+      presets.save("Plan", (0.1, 0.2, 0.7, 0.8), crop.CIRCLE) is None and
+      crop.Presets(presets.data()).name_of((0.1, 0.2, 0.7, 0.8), crop.CIRCLE) == "Plan")
+check("an old list preset is a rectangle", presets.get("Mine")[1] == crop.RECT)
 check("delete", presets.delete("Plan") and not presets.delete("No crop"))
+
+# ---- circle ---------------------------------------------------------------
+W, H = 2000, 1000
+check("circle is centred and round", crop.pixel_square(crop.FULL, W, H) == (500, 0, 1000, 1000))
+drawn = crop.circle_drag("new", crop.FULL, (0.5, 0.5), (0.6, 0.5), W, H)
+check("drawn from the centre", close(crop.circle_of(drawn, W, H), (1000, 500, 200)))
+check("circle edge / inside / outside",
+      crop.circle_hit(drawn, 0.6, 0.5, W, H, 5) == "size" and
+      crop.circle_hit(drawn, 0.5, 0.5, W, H, 5) == "move" and
+      crop.circle_hit(drawn, 0.9, 0.9, W, H, 5) == "new")
+check("circle cannot grow past the picture",
+      close(crop.circle_of(crop.circle_drag("size", drawn, (0, 0), (3, 3), W, H), W, H), (1000, 500, 500)))
+check("moved circle stops at the edge",
+      close(crop.circle_of(crop.circle_drag("move", drawn, (0.5, 0.5), (9, 0.5), W, H), W, H),
+            (1800, 500, 200)))
 
 # ---- files and window -----------------------------------------------------
 temp = tempfile.mkdtemp(prefix="dee_v2i_test_")
@@ -191,6 +208,47 @@ try:
           close(STORE[preview._SETTINGS]["last"], (0.1, 0.1, 0.6, 0.9)))
     check("next time starts with it",
           close(preview.PreviewWindow([("x", wide)], 200.0).box, (0.1, 0.1, 0.6, 0.9)))
+
+    window.circle_rb.IsChecked = True
+    window.shape_changed(None, None)
+    window.reset_click(None, None)
+    check("circle on an uncut picture", window.size_info_tb.Text.startswith("1400 x 1400 px"))
+    left, top, w, h = window._picture_area()
+    window.stage_down(None, _Mouse(left + 0.375 * w, top + 0.45 * h))
+    window.stage_move(None, _Mouse(left + 0.375 * w, top + 0.75 * h))
+    window.stage_up(None, None)
+    check("drag draws a circle", window.size_info_tb.Text.startswith("840 x 840 px"))
+    window.name_tb.Text = "Detail bubble"
+    window.save_click(None, None)
+    window.preset_cb.SelectedItem = "No crop"
+    window.preset_changed(None, None)
+    check("rectangle preset leaves circle mode", window.shape == crop.RECT and window.rect_rb.IsChecked)
+    window.preset_cb.SelectedItem = "Detail bubble"
+    window.preset_changed(None, None)
+    check("circle preset comes back round", window.shape == crop.CIRCLE and window.circle_rb.IsChecked)
+
+    if os.environ.get("DEE_SHOT"):
+        root.UpdateLayout()
+        target = RenderTargetBitmap(1120, 720, 96, 96, PixelFormats.Pbgra32)
+        target.Render(root)
+        save(target, os.environ["DEE_SHOT"].replace(".png", "_circle.png"))
+
+    round_file = picture("round.png", 2000, 1400)
+    preview.crop_file(round_file, window.box, crop.CIRCLE)
+    pixels = preview._frame(round_file)
+
+    def alpha(x, y):
+        buffer = Array.CreateInstance(Byte, 4)
+        pixels.CopyPixels(Int32Rect(x, y, 1, 1), buffer, 4, 0)
+        return buffer[3]
+
+    check("circle file is square", size_of(round_file) == (840, 840))
+    check("corners transparent, centre solid", alpha(2, 2) == 0 and alpha(420, 420) == 255)
+    if os.environ.get("DEE_SHOT"):
+        shutil.copy(round_file, os.environ["DEE_SHOT"].replace(".png", "_file.png"))
+    window.rect_rb.IsChecked = True
+    window.shape_changed(None, None)
+    window.box = (0.1, 0.1, 0.6, 0.9)
 
     preview.crop_file(wide, window.box)
     preview.crop_file(tall, window.box)
