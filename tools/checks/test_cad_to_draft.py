@@ -92,6 +92,10 @@ class Transform(object):
         return v
 
 
+class ImportInstance(object):
+    pass
+
+
 class GeometryInstance(object):
     def __init__(self, items):
         self.items = items
@@ -165,9 +169,43 @@ def fake(name, **members):
 
 db = dict(XYZ=XYZ, Curve=Curve, Line=Line, Transform=Transform, PolyLine=PolyLine, Solid=Solid,
           GeometryInstance=GeometryInstance, Transaction=Transaction,
-          TransactionGroup=TransactionGroup, Options=Anything, IFailuresPreprocessor=object)
-for n in ("BuiltInCategory", "ElementId", "FailureProcessingResult", "GraphicsStyleType"):
+          TransactionGroup=TransactionGroup, Options=Anything, IFailuresPreprocessor=object,
+          ImportInstance=ImportInstance, FilteredElementCollector=Anything)
+for n in ("BuiltInCategory", "BuiltInParameter", "Color", "Element", "ElementId",
+          "ElementTypeGroup", "FailureProcessingResult", "GraphicsStyleType",
+          "HorizontalTextAlignment", "ModelPathUtils", "OverrideGraphicSettings",
+          "TextNoteType", "VerticalTextAlignment"):
     db[n] = Anything
+
+
+class TextNoteOptions(object):
+    def __init__(self, type_id):
+        self.type_id = type_id
+
+
+class TextNote(object):
+    made = []
+
+    @staticmethod
+    def Create(doc, view_id, point, text, options):
+        TextNote.made.append((point, text, options))
+
+
+db["TextNote"], db["TextNoteOptions"] = TextNote, TextNoteOptions
+
+
+class Collector(object):
+    def __init__(self, doc):
+        pass
+
+    def OfClass(self, cls):
+        return []
+
+
+db["FilteredElementCollector"] = Collector
+for n in ("BuiltInParameter", "Element", "ElementTypeGroup", "HorizontalTextAlignment",
+          "VerticalTextAlignment"):
+    db[n] = Anything()
 fake("Autodesk")
 fake("Autodesk.Revit")
 fake("Autodesk.Revit.DB", **db)
@@ -191,6 +229,9 @@ GEOMETRY = {}
 class View(object):
     Id = 7
 
+    def SetElementOverrides(self, element_id, overrides):
+        pass
+
 
 core = fake("dee_draft_import_service", BatchResult=BatchResult, MODE_IMPORT="import",
             COLOR_CHOICES=[("Preserved", 0)],
@@ -208,9 +249,12 @@ class Element(object):
     def get_Geometry(self, options):
         return GEOMETRY[self.key]
 
+    def Duplicate(self, name):          # a text note type
+        return Anything()
+
 
 class Detail(object):
-    pass
+    Id = 8
 
 
 DRAWN = []
@@ -225,6 +269,9 @@ class Create(object):
 class Doc(object):
     Create = Create()
 
+    def GetDefaultElementTypeId(self, group):
+        return "base"
+
     class Application(object):
         ShortCurveTolerance = 0.0025
 
@@ -237,6 +284,8 @@ class Row(object):
         self.path, self.file_name, self.view_name = path, path, name
 
 
+cad_text = imp.load_source("dee_cad_text", os.path.join(os.path.dirname(MODULE), "dee_cad_text.py"))
+fake("modules", dee_cad_text=cad_text)
 mod = imp.load_source("dee_cad_to_draft_under_test", MODULE)
 TOL = 0.0025
 
@@ -278,7 +327,7 @@ GEOMETRY["empty.dwg"] = []
 opts = dict(unit=0, visible_only=True, to_origin=True, scale=50, when_exists="suffix")
 style = object()
 res = mod.convert(Doc(), [Row("a.dxf", "Plan"), Row("empty.dwg", "E")], opts, style)
-assert res.created == [("Plan (2)", "a.dxf")], res.created
+assert res.created == [("Plan (2)", "a.dxf")], str((res.created, res.skipped))
 assert len(res.skipped) == 1 and res.skipped[0][0] == "empty.dwg", res.skipped
 assert len(DRAWN) == 3 and all(d.LineStyle is style for d in DRAWN)
 assert res.view_ids == [7]
@@ -287,5 +336,107 @@ assert "1 non-line object(s) ignored" in res.notes[0], res.notes
 # group that got rolled back
 assert LOG.count(("rollback", "DeeLazy - read CAD")) == 2, LOG
 assert LOG.count(("commit", "DeeLazy - CAD to Draft View")) == 1, LOG
+
+
+
+# linked CAD: read from the link (no import), put back in drawing coordinates,
+# hidden layers left out only when asked
+class Shift(object):
+    """A link moved 10 in X; .Inverse moves it back."""
+    def __init__(self, dx):
+        self.dx = dx
+
+    @property
+    def Inverse(self):
+        return Shift(-self.dx)
+
+    def OfPoint(self, p):
+        return XYZ(p.X + self.dx, p.Y, p.Z)
+
+
+class LinkedLine(Line):
+    def __init__(self, a, b, layer):
+        Line.__init__(self, a, b)
+        self.GraphicsStyleId = layer
+
+    def Clone(self):
+        return LinkedLine(self.a, self.b, self.GraphicsStyleId)
+
+    def CreateTransformed(self, t):
+        return Line(t.OfPoint(self.a), t.OfPoint(self.b))
+
+
+class Link(object):
+    ViewSpecific = False
+
+    def get_Geometry(self, options):
+        return [GeometryInstance([LinkedLine(XYZ(10, 0), XYZ(11, 0), "on"),
+                                  LinkedLine(XYZ(10, 5), XYZ(11, 5), "off")])]
+
+    def GetTotalTransform(self):
+        return Shift(10)
+
+
+class Layer(object):
+    def __init__(self, name):
+        self.GraphicsStyleCategory = types.SimpleNamespace(Id=name) if hasattr(types, "SimpleNamespace") else Anything()
+        self.GraphicsStyleCategory.Id = name
+
+
+class ActiveView(object):
+    def GetCategoryHidden(self, category_id):
+        return category_id == "off"
+
+
+class LinkDoc(Doc):
+    def GetElement(self, key):
+        return Link() if key == 99 else Layer(key)
+
+
+class LinkedRow(object):
+    link_id, check_view = 99, ActiveView()
+    path = file_name = view_name = "site.dwg"
+
+
+curves, polylines, unreadable = mod.read_link(LinkDoc(), LinkedRow(), False)
+assert len(curves) == 2 and unreadable == 0
+near(curves[0].a.X, 0)
+assert len(mod.read_link(LinkDoc(), LinkedRow(), True)[0]) == 1
+del LOG[:]
+res = mod.convert(LinkDoc(), [LinkedRow()], opts)
+assert res.created == [("site.dwg", "site.dwg")], res.skipped
+assert LOG == [("commit", "DeeLazy - CAD to Draft View")], LOG
+
+# DXF text: parsed, placed with the linework, sized, black on request
+import tempfile
+DXF = u"""0|SECTION|2|HEADER|9|$ACADVER|1|AC1032|9|$INSUNITS|70|4|0|ENDSEC|0|SECTION|2|BLOCKS|
+0|BLOCK|2|TAG|10|0|20|0|0|TEXT|8|0|10|5|20|0|40|10|1|IN BLOCK|0|ENDBLK|0|ENDSEC|0|SECTION|2|ENTITIES|
+0|TEXT|8|a|10|100|20|200|40|100|1|ROOM %%c100|
+0|MTEXT|8|a|10|0|20|900|40|80|71|1|1|{\\fArial;One}\\PTwo|
+0|INSERT|8|a|2|TAG|10|100|20|100|41|2|42|2|50|90|
+0|TEXT|8|a|67|1|10|0|20|0|40|5|1|PAPER|0|ENDSEC|0|EOF"""
+path = os.path.join(tempfile.gettempdir(), "dee_cad_text_test.dxf")
+with open(path, "wb") as f:
+    f.write(DXF.replace(u"\n", u"").replace(u"|", u"\n").encode("utf-8"))
+texts, units = cad_text.read_texts(path)
+assert units == "mm" and sorted(t["text"] for t in texts) == [u"IN BLOCK", u"One\nTwo", u"ROOM \xd8100"], texts
+block = [t for t in texts if t["text"] == "IN BLOCK"][0]
+near(block["x"], 100)
+near(block["y"], 110)
+near(block["height"], 20)
+near(block["angle"], math.pi / 2)
+
+near(mod._paper_mm(100 / 304.8, 50, None), 2.0)
+near(mod._paper_mm(100 / 304.8, 50, 3.5), 3.5)
+
+core.UNIT_CHOICES = [("", i) for i in range(6)]
+GEOMETRY[path] = [Line(XYZ(0, 0), XYZ(1000 / 304.8, 900 / 304.8))]
+del TextNote.made[:]
+opts.update(text=True, text_size=3.5, monochrome=True, unit_index=0, to_origin=False)
+res = mod.convert(Doc(), [Row(path, "Texts")], opts)
+assert not res.skipped, str(res.skipped)
+assert len(TextNote.made) == 3, str((res.notes, len(TextNote.made)))
+assert "CHECK" not in res.notes[0], str(res.notes)
+near([p for p, text, o in TextNote.made if text.startswith("ROOM")][0].X, 100 / 304.8)
 
 print("PASS")

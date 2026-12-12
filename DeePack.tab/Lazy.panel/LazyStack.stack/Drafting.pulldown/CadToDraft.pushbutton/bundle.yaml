@@ -1,3 +1,3 @@
 title: "CAD to Draft View"
-tooltip: "Turn DWG / DXF files into Drafting Views of real Revit detail lines, under the names you choose. The CAD file is only read - no import, layers or line patterns stay in the project."
+tooltip: "Turn DWG / DXF files, or CAD links already in the project, into Drafting Views of real Revit detail lines, with their text, under the names you choose. Monochrome and text size options. The CAD file is only read - no import, layers or line patterns stay in the project."
 context: zero-doc
