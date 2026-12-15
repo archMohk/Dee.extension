@@ -897,6 +897,13 @@ GLYPHS = {
         ln(12, 50, 12, 70, "accent", 1.0), ln(39, 27, 39, 54, "accent", 1.0),
         ln(66, 4, 66, 22, "accent", 1.0),
     ],
+    # A funnel (the filter) with the accent on the bar across it - "keep only
+    # what passes" - and one dot dropping out of the spout, the kept element.
+    "DeeFilter": lambda: [
+        pl([(12, 14), (84, 14), (56, 50), (56, 80), (40, 70), (40, 50)], "ink", 1.0, True),
+        ln(24, 28, 72, 28, "accent", 1.2),
+        cf(48, 90, 5),
+    ],
     "DeeMCP": lambda: [
         rc(16, 12, 80, 36, "ink", 1.0, 4), rc(16, 44, 80, 68, "ink", 1.0, 4),
         ln(26, 24, 48, 24, "ink", 0.9), ln(26, 56, 48, 56, "ink", 0.9),

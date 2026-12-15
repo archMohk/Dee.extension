@@ -196,6 +196,7 @@ TOOL_CATEGORIES = {
     "DeeFacade": "productivity",
     "DeeFamily": "productivity",
     "DeeStairs": "productivity",
+    "DeeFilter": "productivity",
     "DeeLazy": "productivity",
     "DeeTransmit": "productivity",
     "DeeCtotopo": "productivity",

@@ -55,7 +55,7 @@ CATEGORY_PANELS = {
     "All": None,
     "Cloud & Sync": ["Session", "Cloud", "DeeLazy"],
     "Coordination": ["Links", "Masterplan", "Datums"],
-    "Design": ["Model", "Rooms & QS", "Align"],
+    "Design": ["Model", "Additions", "Rooms & QS", "Align"],
     "Documentation": ["Views & Sheets", "Export", "Rooms & QS", "DeeLazy"],
     "Health": ["Health", "Session"],
     "AI": ["AI"],
