@@ -16,6 +16,7 @@ AggregateException - the very thing the old alert never looked inside).
 import json
 import os
 import re
+import shutil
 import socket
 import sys
 import tempfile
@@ -74,19 +75,21 @@ class Base(unittest.TestCase):
         os.remove(self.path)
         self._saved = (T._STATUS_PATH, T.get_or_prompt_identity, T.log_usage,
                        T._check_user_access_sync, T._client, T.SUPABASE_URL,
-                       T.get_cached_identity)
+                       T.get_cached_identity, T.log_blocked)
         T._STATUS_PATH = self.path
         T.get_or_prompt_identity = lambda: EMAIL
         T.get_cached_identity = lambda: EMAIL        # never read this PC's real identity file
         self.logged = []
         T.log_usage = lambda name: self.logged.append(name)
+        self.blocked = []
+        T.log_blocked = lambda name, reason: self.blocked.append((name, reason))
         self.live_calls = []
         del ALERTS.calls[:]
 
     def tearDown(self):
         (T._STATUS_PATH, T.get_or_prompt_identity, T.log_usage,
          T._check_user_access_sync, T._client, T.SUPABASE_URL,
-         T.get_cached_identity) = self._saved
+         T.get_cached_identity, T.log_blocked) = self._saved
         if os.path.exists(self.path):
             os.remove(self.path)
 
@@ -257,7 +260,8 @@ class Server(object):
     and then never answers (a hung database behind a live gateway)."""
 
     def __init__(self, reply):
-        self.reply = reply
+        self.reply = reply          # one (status, text), or a list of them
+        self.bodies = []
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(5)
@@ -288,7 +292,8 @@ class Server(object):
                     if not chunk:
                         break
                     body += chunk
-                status, text = self.reply
+                self.bodies.append(body)
+                status, text = self.reply.pop(0) if isinstance(self.reply, list) else self.reply
                 payload = text.encode("utf-8")
                 conn.sendall(("HTTP/1.1 {0}\r\nContent-Type: application/json\r\n"
                               "Content-Length: {1}\r\nConnection: close\r\n\r\n"
@@ -406,6 +411,125 @@ class RealFailures(Base):
         self.assertIn("internet connection", msg)
 
 
+# ---- what gets recorded ------------------------------------------------------
+
+class BlockedAttempts(Base):
+    def test_a_denial_is_recorded_with_its_reason(self):
+        self.server_says(False)
+        self.assertFalse(self.run_gate(tool_in("rooms")))
+        self.assertEqual(self.blocked, [(tool_in("rooms"), "disabled")])
+        self.assertEqual(self.logged, [])
+
+    def test_an_unattended_denial_is_recorded_too(self):
+        self.server_says(False)
+        ok, _ = T.is_allowed(tool_in("rooms"))
+        self.assertFalse(ok)
+        self.assertEqual(self.blocked, [(tool_in("rooms"), "disabled")])
+
+    def test_an_allowed_run_is_not_a_block(self):
+        self.server_says(True)
+        self.assertTrue(self.run_gate(tool_in("rooms")))
+        self.assertEqual(self.blocked, [])
+
+    def test_a_check_that_could_not_complete_is_not_a_block(self):
+        self.server_down()
+        self.assertFalse(self.run_gate(tool_in("rooms")))
+        self.assertEqual(self.blocked, [])
+
+
+class UsageRows(Base):
+    """What goes on the wire, against a database with and without the new columns."""
+
+    def send(self, statuses, details):
+        server = Server([(s, "") for s in statuses])
+        try:
+            T.SUPABASE_URL = "http://127.0.0.1:{0}".format(server.port)
+            client = HttpClient()
+            client.Timeout = TimeSpan.FromSeconds(5)
+            T._client = client
+            T._send("DeeSheet", EMAIL, "Tower", True, False, details)
+            return [json.loads(b.decode("utf-8")) for b in server.bodies]
+        finally:
+            server.close()
+
+    def test_new_columns_go_when_the_database_takes_them(self):
+        rows = self.send(["201 Created"], {"revit_version": "2026", "ext_version": "abc1234"})
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["revit_version"], rows[0]["ext_version"]), ("2026", "abc1234"))
+
+    def test_an_older_database_still_gets_the_usage_row(self):
+        rows = self.send(["400 Bad Request", "201 Created"],
+                         {"revit_version": "2026", "ext_version": None})
+        self.assertEqual(len(rows), 2)
+        self.assertNotIn("revit_version", rows[1])
+        self.assertNotIn("ext_version", rows[0])                 # unknown values are left out
+        self.assertEqual(rows[1]["tool_name"], "DeeSheet")
+
+    def test_an_older_database_never_counts_a_block_as_a_run(self):
+        rows = self.send(["400 Bad Request", "201 Created"],
+                         {"outcome": "blocked", "reason": "disabled"})
+        self.assertEqual(len(rows), 1)
+
+    def test_the_real_log_calls_reach_the_wire(self):
+        server = Server(("201 Created", ""))
+        try:
+            T.SUPABASE_URL = "http://127.0.0.1:{0}".format(server.port)
+            client = HttpClient()
+            client.Timeout = TimeSpan.FromSeconds(5)
+            T._client = client
+            real_log_usage, real_log_blocked = self._saved[2], self._saved[7]
+            real_log_blocked("DeeSheet", "expired")
+            real_log_usage("DeeView")
+            deadline = time.time() + 10
+            while len(server.bodies) < 2 and time.time() < deadline:
+                time.sleep(0.05)
+            rows = dict((r["tool_name"], r) for r in
+                        (json.loads(b.decode("utf-8")) for b in server.bodies))
+            self.assertEqual(rows["DeeSheet"]["outcome"], "blocked")
+            self.assertEqual(rows["DeeSheet"]["reason"], "expired")
+            self.assertNotIn("outcome", rows["DeeView"])
+            self.assertEqual(rows["DeeView"]["user_name"], EMAIL)
+            self.assertEqual(len(rows["DeeView"]["ext_version"]), 7)   # this checkout's commit
+        finally:
+            server.close()
+
+    def test_a_server_error_is_not_retried(self):
+        rows = self.send(["503 Service Unavailable", "201 Created"], {"revit_version": "2026"})
+        self.assertEqual(len(rows), 1)
+
+
+class ExtensionVersion(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def write(self, path, text):
+        full = os.path.join(self.root, *path.split("/"))
+        if not os.path.isdir(os.path.dirname(full)):
+            os.makedirs(os.path.dirname(full))
+        with open(full, "w") as f:
+            f.write(text)
+
+    def test_from_a_git_checkout(self):
+        self.write(".git/HEAD", "ref: refs/heads/master\n")
+        self.write(".git/refs/heads/master", "0123456789abcdef\n")
+        self.assertEqual(T._extension_version(self.root), "0123456")
+
+    def test_from_packed_refs(self):
+        self.write(".git/HEAD", "ref: refs/heads/master\n")
+        self.write(".git/packed-refs", "# pack-refs\nfedcba9876543210 refs/heads/master\n")
+        self.assertEqual(T._extension_version(self.root), "fedcba9")
+
+    def test_from_the_update_mirror(self):
+        self.write("lib/.dee_mirror_manifest.json", json.dumps({"commit": "abcdef0123456789"}))
+        self.assertEqual(T._extension_version(self.root), "abcdef0")
+
+    def test_a_hand_copied_folder_has_none(self):
+        self.assertIsNone(T._extension_version(self.root))
+
+
 # ---- the error object itself -------------------------------------------------
 
 class ErrorObject(unittest.TestCase):
@@ -430,7 +554,8 @@ if __name__ in ("__main__", "<module>"):
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__]) \
         if __name__ == "__main__" else unittest.TestSuite(
             unittest.defaultTestLoader.loadTestsFromTestCase(c)
-            for c in (OfflineGrace, FreshReuse, SaveStatus, RealFailures, ErrorObject))
+            for c in (OfflineGrace, FreshReuse, SaveStatus, RealFailures,
+                      BlockedAttempts, UsageRows, ExtensionVersion, ErrorObject))
     result = unittest.TextTestRunner(stream=sys.stdout, verbosity=1).run(suite)
     if not result.wasSuccessful():
         raise SystemExit(1)

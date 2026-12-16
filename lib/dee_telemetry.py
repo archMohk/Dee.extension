@@ -5,12 +5,14 @@ Two things live in this one module because they share the same identity
 resolution and the same "call this one line at the top of a tool" shape:
 
 1. **Telemetry** - one row per tool run (who, which tool, when, which
-   Revit model - doc.Title - was open, and whether that model was
-   workshared/cloud-hosted), so usage is visible in one place across
-   every machine this extension runs on. All of this is only known at
-   the moment a Dee tool is actually clicked (no separate "on file open"
-   hook exists), which in practice covers the large majority of real
-   sessions given how often these tools get used.
+   Revit model - doc.Title - was open, whether that model was
+   workshared/cloud-hosted, the Revit version and the extension's commit),
+   so usage is visible in one place across every machine this extension
+   runs on. A run the access check REFUSED is recorded too, marked
+   outcome="blocked" with the reason. All of this is only known at the
+   moment a Dee tool is actually clicked (no separate "on file open" hook
+   exists), which in practice covers the large majority of real sessions
+   given how often these tools get used.
 2. **Access control** - `check_access()` is a remote kill-switch. Every
    email is either enabled or disabled in the `allowed_users` Supabase
    table; a brand-new/never-seen email is DISABLED by default (opt-in,
@@ -639,6 +641,44 @@ def _is_cloud_model():
         return None
 
 
+def _revit_version():
+    """"2026" and so on, or None."""
+    try:
+        from pyrevit import HOST_APP
+        return str(HOST_APP.version) or None
+    except Exception:
+        return None
+
+
+def _extension_version(root=None):
+    """Short commit id of the extension on this PC, so the dashboard can
+    show who has not updated. Read straight from the files (no git.exe).
+    None for a copy that came from neither git nor the update mirror."""
+    try:
+        root = root or os.path.dirname(_THIS_DIR)
+        git = os.path.join(root, ".git")
+        if os.path.isdir(git):
+            with open(os.path.join(git, "HEAD"), "r") as f:
+                head = f.read().strip()
+            if not head.startswith("ref: "):
+                return head[:7] or None
+            ref = head[5:]
+            loose = os.path.join(git, *ref.split("/"))
+            if os.path.isfile(loose):
+                with open(loose, "r") as f:
+                    return f.read().strip()[:7] or None
+            with open(os.path.join(git, "packed-refs"), "r") as f:
+                for line in f:
+                    if line.strip().endswith(" " + ref):
+                        return line[:7]
+            return None
+        import dee_update_source
+        commit = dee_update_source.installed_commit(root)
+        return str(commit)[:7] if commit else None
+    except Exception:
+        return None
+
+
 def get_or_prompt_identity():
     """Returns the saved email, prompting ONCE (a single text-entry
     dialog) the very first time any Dee tool runs on this machine. Must
@@ -677,12 +717,29 @@ def get_or_prompt_identity():
     return email
 
 
-def _send(tool_name, user_email, file_name, is_workshared, is_cloud):
+def _post_row(row):
+    """POST one tool_usage row; returns the HTTP status."""
+    url = "{0}/rest/v1/{1}".format(SUPABASE_URL.rstrip("/"), TABLE_NAME)
+    request = HttpRequestMessage(HttpMethod.Post, url)
+    request.Headers.Add("apikey", SUPABASE_ANON_KEY)
+    request.Headers.Add("Authorization", "Bearer " + SUPABASE_ANON_KEY)
+    request.Headers.Add("Prefer", "return=minimal")
+    content = StringContent(json.dumps(row))
+    content.Headers.ContentType = MediaTypeHeaderValue("application/json")
+    request.Content = content
+    return int(_client.SendAsync(request).Result.StatusCode)
+
+
+def _send(tool_name, user_email, file_name, is_workshared, is_cloud, details=None):
+    """`details` holds the newer columns (revit_version, ext_version,
+    outcome, reason). A database that does not have them yet refuses the
+    whole row, so a normal run is then sent again without them. A blocked
+    attempt is dropped instead: without "outcome" it would be counted as a
+    tool that ran."""
     try:
         if not SUPABASE_URL or not SUPABASE_ANON_KEY:
             return
-        url = "{0}/rest/v1/{1}".format(SUPABASE_URL.rstrip("/"), TABLE_NAME)
-        body = json.dumps({
+        row = {
             "tool_name": tool_name,
             "user_name": user_email,
             "windows_username": _windows_username(),
@@ -690,15 +747,11 @@ def _send(tool_name, user_email, file_name, is_workshared, is_cloud):
             "file_name": file_name,
             "is_workshared": is_workshared,
             "is_cloud": is_cloud,
-        })
-        request = HttpRequestMessage(HttpMethod.Post, url)
-        request.Headers.Add("apikey", SUPABASE_ANON_KEY)
-        request.Headers.Add("Authorization", "Bearer " + SUPABASE_ANON_KEY)
-        request.Headers.Add("Prefer", "return=minimal")
-        content = StringContent(body)
-        content.Headers.ContentType = MediaTypeHeaderValue("application/json")
-        request.Content = content
-        _client.SendAsync(request).Result
+        }
+        extra = dict((k, v) for k, v in (details or {}).items() if v is not None)
+        status = _post_row(dict(row, **extra))
+        if extra and 400 <= status < 500 and extra.get("outcome") != "blocked":
+            _post_row(row)
     except Exception:
         pass
 
@@ -707,9 +760,20 @@ def log_usage(tool_name):
     """Fire-and-forget usage log - never blocks, never raises. Called
     internally by check_access() on a successful (allowed) check; also
     safe to call standalone if a tool ever needs logging without the
-    access gate for some reason.
+    access gate for some reason."""
+    _log(tool_name, {})
 
-    Every Revit-API-derived value (file name, workshared/cloud status) is
+
+def log_blocked(tool_name, reason):
+    """Same, for a run the access check refused."""
+    try:
+        _log(tool_name, {"outcome": "blocked", "reason": reason})
+    except Exception:
+        pass
+
+
+def _log(tool_name, details):
+    """Every Revit-API-derived value (file name, workshared/cloud status) is
     read HERE, synchronously, on the calling thread - Revit's API is not
     safe to call from a background thread. Live-caught: file_name (a
     cheap, near-instant property read) worked fine when this was computed
@@ -725,8 +789,11 @@ def log_usage(tool_name):
     file_name = _active_file_name()
     is_workshared = _is_workshared()
     is_cloud = _is_cloud_model()
+    details = dict(details, revit_version=_revit_version(),
+                   ext_version=_extension_version())
 
-    t = threading.Thread(target=_send, args=(tool_name, user_email, file_name, is_workshared, is_cloud))
+    t = threading.Thread(target=_send, args=(tool_name, user_email, file_name,
+                                             is_workshared, is_cloud, details))
     t.daemon = True
     t.start()
 
@@ -853,6 +920,7 @@ def is_allowed(tool_name):
                     tool_name, _as_access_error(e).short())
     if not result.get("allowed"):
         reason = result.get("reason")
+        log_blocked(tool_name, reason)
         headline = _DENIAL_HEADLINES.get(reason, _DENIAL_HEADLINES["disabled"])
         return False, headline.format(CATEGORY_NAMES.get(category, "these"))
     try:
@@ -916,6 +984,7 @@ def check_access(tool_name):
 
     if not result.get("allowed"):
         reason = result.get("reason")
+        log_blocked(tool_name, reason)   # before the alert: the script ends after it
         headline = _DENIAL_HEADLINES.get(reason, _DENIAL_HEADLINES["disabled"])
         if reason == "category_disabled":
             headline = headline.format(CATEGORY_NAMES.get(category, "these"))
