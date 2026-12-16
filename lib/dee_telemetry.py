@@ -87,10 +87,10 @@ TABLE_NAME = "tool_usage"
 # (which starts disabled) - deliberately: this is about narrowing an
 # existing grant, not about who gets in at all.
 #
-# These two dicts, the SQL function's own category logic, and
-# dashboard/index.html's CATEGORIES array all share these same six codes
-# with no single source of truth between them - keep the three in sync by
-# hand if a category is ever renamed or added.
+# These two dicts and the SQL function's own category logic share these
+# same six codes - keep them in sync by hand if a category is ever renamed
+# or added. The owner dashboard reads both dicts from this file, so keep
+# them plain literals.
 CATEGORY_NAMES = {
     "coordination": "Coordination & Links",
     "cloud": "Cloud (ACC)",
