@@ -11,7 +11,10 @@ window, no plugins, no clipboard) and
     drawing - same place, size, rotation and layer, neighbouring pixels of
     one colour merged, transparent pixels left empty - and removes the
     image and its link (the picture becomes drawing geometry, so it is no
-    longer an editable picture, and it travels with the file everywhere);
+    longer an editable picture, and it travels with the file everywhere).
+    Pictures are found wherever they sit: model space, every layout, inside
+    block definitions (a title block's logos live there - the block is
+    rebuilt and every insert of it follows) and inside xrefs;
   * binds every external reference (xref) into the drawing;
   * saves in the same DWG version the export used.
 
