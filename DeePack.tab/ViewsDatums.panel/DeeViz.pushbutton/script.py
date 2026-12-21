@@ -12,10 +12,13 @@ views and sheets that show it. A key plan at the bottom left shows where you
 are, and V V opens Visibility/Graphics, laid out like Revit's own dialog.
 
 The bar at the bottom also has perspective or ortho, measuring (length,
-angle and an X Y Z laser), an interference check, a material editor, pinned
-comments, presets to save and load, short video recording, and the sky and
-ground around the model. All of it stays in the window and its browser
-storage; nothing is written back to the model.
+angle and an X Y Z laser), Coordination (clashes within this file and against
+linked models), Issues (status, priority, owner, due date; HTML, CSV and BCF
+reports), a material editor, pinned comments, and presets that keep the whole
+set-up. Export writes screenshots, short video, or one HTML file holding the
+model and the work done on it, which opens in a browser on a PC without
+Revit. All of it stays in the window, its browser storage and the files you
+save; nothing is written back to the model.
 
 Shift+Click to choose the view, mesh quality and what is included (see
 config.py).

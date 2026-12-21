@@ -553,6 +553,16 @@ def compose_transform(parent, child):
             r[2][0], r[2][1], r[2][2], t[2])
 
 
+def unique_label(label, taken):
+    """label, or "label (2)" and so on when it is taken: two placements of a
+    link under one name must stay two sources."""
+    name, copy = label, 1
+    while name in taken:
+        copy += 1
+        name = u"{0} ({1})".format(label, copy)
+    return name
+
+
 def collect_link_sources(doc, view, _parent_xf=None, _seen=None, _depth=0):
     """[(link_name, link_doc, transform_tuple)] for every loaded link
     visible in the view, INCLUDING links nested inside another link (a
@@ -1333,6 +1343,7 @@ def build_scene(doc, view, options, progress=None):
             # the per-source counts below need to be able to report; a
             # link silently dropped here instead of showing "0 found"
             # is indistinguishable from one that was never found at all.
+            link_name = unique_label(link_name, [s[0] for s in sources])
             sources.append((link_name, link_doc, xf, link_elements))
 
     total = sum(len(s[3]) for s in sources) or 1

@@ -637,6 +637,9 @@ def make_payload(doc, view, scene, terrain, model_name, cad_left_out=0,
         "sheets": sheets,
         "cad": cad_left_out,
         "user": revit_user(doc),
+        # what was taken off every position, so that viewpoints can be given
+        # back to other tools in the model's own coordinates (metres)
+        "origin": list(scene.origin or (0.0, 0.0, 0.0)),
     }
     return payload
 

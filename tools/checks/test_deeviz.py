@@ -498,7 +498,18 @@ check("template has no external references",
 
 check("viewer has its tool buttons",
       all('id="{0}"'.format(i) in template for i in
-          ("b_proj", "t_measure", "t_clash", "t_mat", "t_note", "t_preset", "b_capture")))
+          ("b_proj", "t_measure", "t_clash", "t_issue", "t_mat", "t_note", "t_preset", "b_capture")))
+
+check("two placements of one link stay two sources",
+      core.unique_label(u"STR.rvt", [u"Host model"]) == u"STR.rvt"
+      and core.unique_label(u"STR.rvt", [u"STR.rvt", u"STR.rvt (2)"]) == u"STR.rvt (3)")
+
+# "Export > HTML file" writes this page again with the work done in it, into
+# one marked slot of its own script
+code = re.findall(r"<script>([\s\S]*?)</script>", template)
+check("viewer has one script and one slot for shared work",
+      len(code) == 1 and code[0].count("/*SAVED*/null/*END-SAVED*/") == 1
+      and "</script" not in code[0] and "<!--" not in code[0])
 
 
 def script_errors():
@@ -518,6 +529,66 @@ def script_errors():
 
 if not IRONPYTHON and shutil.which("node"):
     check("viewer scripts parse", not script_errors())
+
+
+def run_node(script):
+    import subprocess
+    handle, path = tempfile.mkstemp(suffix=".js")
+    os.close(handle)
+    try:
+        with io.open(path, "w", encoding="utf-8") as target:
+            target.write(script)
+        return subprocess.check_output(["node", path]).decode("utf-8")
+    finally:
+        os.remove(path)
+
+
+def function_source(name):
+    return re.search(r"^function %s\([\s\S]*?^}" % name, template, re.M).group(0)
+
+
+def shared_page():
+    """export twice over, with text that could end a script or a comment"""
+    awkward = u"</script><!-- /*END-SAVED*/ $& \u2028 end"
+    script = (u"var SHELL = { html:'<html><body></body></html>', code:{ textContent:"
+              + json.dumps(re.findall(r"<script>([\s\S]*?)</script>", template)[0]) + u" } };\n"
+              + u"function sharedData(){ return { text:" + json.dumps(awkward) + u" }; }\n"
+              + function_source("sharedPage") + u"""
+var out = [];
+for (var turn = 0; turn < 2; turn++){
+  var page = sharedPage(), found = page.match(/<script>([\\s\\S]*?)<\\/script>/g);
+  var code = found[0].slice(8, -9);
+  new Function(code.replace('__DEE3D_PAYLOAD__', '{}'));
+  var slot = code.match(/var SAVED = \\/\\*SAVED\\*\\/([\\s\\S]*?)\\/\\*END-SAVED\\*\\/;/)[1];
+  out.push({ scripts:found.length, text:JSON.parse(slot).text, size:page.length });
+  SHELL.code.textContent = code;
+}
+console.log(JSON.stringify(out));
+""")
+    first, second = json.loads(run_node(script))
+    check("shared page: the work goes in once and survives a second export",
+          first == second and first["scripts"] == 1 and first["text"] == awkward)
+
+
+def bcf_zip():
+    """the archive behind the BCF export opens in another zip reader"""
+    import base64
+    import zipfile
+    table = re.search(r"var CRC_TABLE = \(function\(\)\{[\s\S]*?\}\)\(\);", template).group(0)
+    script = (table + u"\n" + function_source("crc32") + u"\n" + function_source("zipStore") + u"""
+var enc = new TextEncoder();
+zipStore([['bcf.version', enc.encode('<a/>')], ['1/markup.bcf', enc.encode('<b>\\u0646</b>')]])
+  .arrayBuffer().then(function(a){ console.log(Buffer.from(a).toString('base64')); });
+""")
+    archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(run_node(script).strip())))
+    check("BCF: a zip that other tools can open",
+          archive.testzip() is None and archive.namelist() == ["bcf.version", "1/markup.bcf"]
+          and archive.read("1/markup.bcf").decode("utf-8") == u"<b>\u0646</b>")
+
+
+if not IRONPYTHON and shutil.which("node"):
+    shared_page()
+    bcf_zip()
 
 
 # ---- sun maths, run by node -----------------------------------------------

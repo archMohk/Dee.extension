@@ -174,6 +174,7 @@ body.selected.kpmin #info{max-height:calc(100% - 162px - var(--barh,44px))}
 body.tool #tool{display:flex}
 body.tool #panel{display:none}
 body.tool #bar{right:344px;max-width:calc(100% - 356px)}
+@media (max-width:1400px){body.tool #bar button{padding:6px 6px}body.tool #bar .gap{display:none}}
 #tool_body{overflow-y:auto;min-height:0;padding:6px 12px 12px}
 .cards{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .card{border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:7px 9px;margin-top:6px}
@@ -206,6 +207,11 @@ body.tool #bar{right:344px;max-width:calc(100% - 356px)}
 .track div{height:100%;width:0;background:#ffa23a}
 #tool_body summary{cursor:pointer;color:#ffb347;margin-top:6px}
 input[type=color]{width:42px;height:24px;padding:1px;background:none;border:1px solid rgba(255,255,255,.2);border-radius:6px;cursor:pointer}
+.badge{font-size:10px;padding:0 7px;border-radius:8px;color:#fff;flex:0 0 auto}
+.reply{margin:3px 0;padding:3px 7px;border-radius:6px;background:rgba(255,255,255,.07);font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
+.picker select.model{width:100%;margin-top:4px}
+.card input[type=text]{width:100%;margin-bottom:5px}
+.card .row input{flex:1;min-width:0;margin-bottom:0}
 textarea{width:100%;background:rgba(255,255,255,.07);color:#e8ebf0;border:1px solid rgba(255,255,255,.12);border-radius:6px;font:inherit;padding:4px 8px;resize:vertical}
 #menu{position:fixed;display:none;flex-direction:column;padding:5px;z-index:6;min-width:150px}
 #menu button{text-align:left;border-color:transparent;background:none}
@@ -404,11 +410,12 @@ body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
   <button id="b_vv" title="Visibility/Graphics (type V V)">VV</button>
   <div class="gap"></div>
   <button id="t_measure" title="Lengths, angles, laser (M)">Measure</button>
-  <button id="t_clash" title="Interference check">Interference</button>
+  <button id="t_clash" title="Coordination: clash check, linked models included">Coordination</button>
+  <button id="t_issue" title="Issues: status, who, due date, BCF">Issues</button>
   <button id="t_mat" title="Change materials in this view">Material</button>
   <button id="t_note" title="Pinned comments (C)">Comment</button>
   <button id="t_preset" title="Save and load set-ups">Presets</button>
-  <button id="b_capture" title="Screenshot, 4K, video">Capture &#9652;</button>
+  <button id="b_capture" title="HTML file, screenshot, 4K, video">Export &#9652;</button>
   <div class="gap"></div>
   <button id="b_full" title="Full screen">&#9974;</button>
   <button id="b_hide" title="Key H">Hide UI</button>
@@ -460,6 +467,14 @@ body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
 
 <script>
 "use strict";
+/* The page as it arrived, kept so that it can be written out again with the
+   work done in it. Taken before anything on screen changes. */
+var SHELL = (function(){
+  var code = document.currentScript, copy = document.documentElement.cloneNode(true);
+  Array.prototype.forEach.call(copy.querySelectorAll("script"), function(s){ s.remove(); });
+  return { code:code, html:copy.outerHTML };
+})();
+var SAVED = /*SAVED*/null/*END-SAVED*/;
 var DATA = __DEE3D_PAYLOAD__;
 
 /* ==================================================================
@@ -581,9 +596,12 @@ var S = {
    location and the section box always come from the Revit model. */
 var KEEP = ["style","sunpow","soft","skypow","clouds","nightglow","fov","speed","eyeh",
             "twopoint","exposure","ao","fill","outlines","sky","scenery","groundKind"];
+/* A shared page keeps its own notes, apart from whatever this PC's DeeViz
+   already holds for the same model. */
+function storageKey(k){ return SAVED ? "x:" + SAVED.id + "|" + k : k; }
 function loadPrefs(){
   try {
-    var got = JSON.parse(localStorage.getItem("deeviz") || "{}");
+    var got = JSON.parse(localStorage.getItem(storageKey("deeviz")) || "{}");
     KEEP.forEach(function(k){ if (typeof got[k] === typeof S[k]) S[k] = got[k]; });
   } catch (e) {}
   if (STYLE_ID[S.style] === undefined) S.style = "real";
@@ -592,7 +610,7 @@ function savePrefs(){
   try {
     var out = {};
     KEEP.forEach(function(k){ out[k] = S[k]; });
-    localStorage.setItem("deeviz", JSON.stringify(out));
+    localStorage.setItem(storageKey("deeviz"), JSON.stringify(out));
   } catch (e) {}
 }
 
@@ -2174,9 +2192,10 @@ function wireInput(){
     /* a press that did not travel is a click: a pin, the tool, or select */
     if (drag && drag.button === 0 && performance.now() - drag.t < 600 &&
         Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < 5){
-      var pin = pinAt(e.clientX, e.clientY), tool = activeTool();
-      if (pin) openNote(pin);
-      else if (tool && tool.click) tool.click(e.clientX, e.clientY);
+      var pin = pinAt(e.clientX, e.clientY), mark = issueAt(e.clientX, e.clientY), tool = activeTool();
+      if (mark && !ISSUES.placing) openIssue(mark);
+      else if (pin) openNote(pin);
+      else if (tool && tool.click) tool.click(e.clientX, e.clientY, e);
       else clickSelect(e.clientX, e.clientY, e.ctrlKey || e.metaKey || e.shiftKey);
     }
     drag = null;
@@ -2189,7 +2208,7 @@ function wireInput(){
     if (!at) return;
     var tool = activeTool();
     if (tool && tool.move) tool.move(at[0], at[1]);
-    if (pinAt(at[0], at[1])) cv.style.cursor = "pointer";
+    if (issueAt(at[0], at[1]) || pinAt(at[0], at[1])) cv.style.cursor = "pointer";
     else if (cv.style.cursor === "pointer" && TOOL.name !== "mat") cv.style.cursor = TOOL.name === "note" ? "crosshair" : "";
   }
   on(cv, "pointermove", function(e){
@@ -2405,7 +2424,7 @@ var STATE_W = 1024, stateH = 1, stateData = null, stateTex = null;
 function catOf(i){ return strs[els[i][0]]; }
 function elKey(i){ return strs[els[i][5]] + "/" + els[i][4]; }
 /* Glitch fixes and category choices are remembered per Revit model. */
-function storeKey(){ return "deeviz-fix:" + (DATA.model || ""); }
+function storeKey(){ return storageKey("deeviz-fix:" + (DATA.model || "")); }
 function loadFixes(){
   try {
     var got = JSON.parse(localStorage.getItem(storeKey()) || "{}");
@@ -3339,7 +3358,7 @@ function keyGo(e, stand){
 }
 function wireKeyPlan(){
   try {
-    var saved = JSON.parse(localStorage.getItem("deeviz-keyplan") || "{}");
+    var saved = JSON.parse(localStorage.getItem(storageKey("deeviz-keyplan")) || "{}");
     kp.min = !!saved.min;
   } catch (e) {}
   findLevels();
@@ -3358,7 +3377,7 @@ function wireKeyPlan(){
     $("keyplan").className = "glass" + (kp.min ? " min" : "");
     document.body.classList.toggle("kpmin", kp.min);
     $("k_min").textContent = kp.min ? "+" : "\u2013";
-    try { localStorage.setItem("deeviz-keyplan", JSON.stringify({ min:kp.min })); } catch (e) {}
+    try { localStorage.setItem(storageKey("deeviz-keyplan"), JSON.stringify({ min:kp.min })); } catch (e) {}
   }
   on($("k_min"), "click", function(){ kp.min = !kp.min; fold(); kp.key = ""; keyTick(); });
   on(menu, "change", function(){ kp.level = menu.value; kp.key = ""; keyTick(); menu.blur(); });
@@ -3762,6 +3781,8 @@ function render4k(){
 }
 function captureMenu(){
   openMenu($("b_capture"), [
+    ["HTML file (opens without Revit)", exportHtml],
+    null,
     ["Screenshot  (P)", shot],
     ["Render 4K", render4k],
     null,
@@ -3770,7 +3791,7 @@ function captureMenu(){
   ]);
 }
 function wireTools(){
-  ["measure","clash","mat","note","preset"].forEach(function(k){
+  ["measure","clash","issue","mat","note","preset"].forEach(function(k){
     on($("t_" + k), "click", function(){ closeMenu(); openTool(k); });
   });
   on($("tool_close"), "click", closeTool);
@@ -3956,11 +3977,11 @@ function selectRow(label, options, value, change){
   return add(row, node("label", "", label), menu);
 }
 function stored(key, fallback){
-  try { var v = JSON.parse(localStorage.getItem(key)); return v === null ? fallback : v; }
+  try { var v = JSON.parse(localStorage.getItem(storageKey(key))); return v === null ? fallback : v; }
   catch (e) { return fallback; }
 }
 function store(key, value){
-  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  try { localStorage.setItem(storageKey(key), JSON.stringify(value)); return true; }
   catch (e) { toast("The browser would not save that: its storage is full or blocked"); return false; }
 }
 function modelKey(prefix){ return prefix + ":" + (DATA.model || ""); }
@@ -4192,8 +4213,8 @@ function drawBox(g, b, colour, width){
 function paintOverlay(g){
   selectionBoxes(g);
   paintMeasures(g);
-  paintClashes(g);
-  paintPins(g);
+  if (!ISSUES.shot){ paintClashes(g); paintPins(g); }
+  paintIssues(g);
 }
 function redrawOverlay(){
   if (!lastVP) return;
@@ -4575,14 +4596,64 @@ TOOLS.measure = {
 /* ==================================================================
    interference check: which elements run through each other
    ================================================================== */
-var CLASH = { a:null, b:null, tol:5, onlyVisible:true, results:null, current:-1, running:false, stop:false,
-              progress:0, ignored:{}, showIgnored:false, tint:null, markers:true, isolated:false,
-              seen:null, stamp:0 };
+var CLASH = { a:null, b:null, ma:"", mb:"", between:false, tol:5, onlyVisible:true, results:null, current:-1,
+              running:false, stop:false, progress:0, ignored:{}, showIgnored:false, tint:null, markers:true,
+              isolated:false, seen:null, stamp:0 };
 
-function clashCategories(){
+/* ---- which file each element comes from: this one, or a linked one ---- */
+var HOST = "Host model";
+var modelList = null;
+/* [file, element count], this file first */
+function modelSources(){
+  if (!modelList){
+    var count = new Map();
+    for (var i = 0; i < els.length; i++) count.set(sourceOf(i), (count.get(sourceOf(i)) || 0) + 1);
+    modelList = Array.from(count).sort(function(p, q){
+      return p[0] === HOST ? -1 : q[0] === HOST ? 1 : p[0] < q[0] ? -1 : 1; });
+  }
+  return modelList;
+}
+function hasLinks(){ return modelSources().some(function(m){ return m[0] !== HOST; }); }
+function isLinked(e){ return sourceOf(e) !== HOST; }
+/* "STR.rvt : 2 : location X" reads as STR, with (2) only when STR is linked twice */
+function modelLabel(src){
+  if (src === HOST) return "This file";
+  function base(s){ return s.split(" : ")[0].replace(/\.rvt$/i, ""); }
+  var name = base(src);
+  var twice = modelSources().filter(function(m){ return m[0] !== HOST && base(m[0]) === name; }).length > 1;
+  return twice ? name + " (" + (src.split(" : ")[1] || src) + ")" : name;
+}
+function inModel(e, choice){ return !choice || (choice === "*links" ? isLinked(e) : sourceOf(e) === choice); }
+
+function clashCategories(choice){
   var count = {};
-  for (var i = 0; i < els.length; i++) count[catOf(i)] = (count[catOf(i)] || 0) + 1;
+  for (var i = 0; i < els.length; i++) if (inModel(i, choice)) count[catOf(i)] = (count[catOf(i)] || 0) + 1;
   return Object.keys(count).sort().map(function(n){ return [n, count[n]]; });
+}
+/* to start: the structure against everything, itself included, leaving out
+   ground, planting and drawings; with links, this file against them */
+function initClash(){
+  CLASH.a = new Set(); CLASH.b = new Set();
+  clashCategories("").forEach(function(c){
+    if (/Walls|Columns|Framing|Floors|Roofs|Stairs|Foundation/.test(c[0])) CLASH.a.add(c[0]);
+    if (!/Site|Topography|Toposolid|Planting|Entourage|\.(dwg|dxf|skp)/i.test(c[0])) CLASH.b.add(c[0]);
+  });
+  CLASH.ignored = stored(modelKey("deeviz-clash"), {});
+  var models = modelSources();
+  if (hasLinks() && models[0][0] === HOST){ CLASH.ma = HOST; CLASH.mb = "*links"; }
+  else if (models.length > 1) CLASH.between = true;
+}
+function finishClashes(found){
+  var multi = hasLinks();
+  function part(e){ return (multi ? modelLabel(sourceOf(e)) + ": " : "") + catOf(e); }
+  found.forEach(function(r){
+    r.size = [r.box[3]-r.box[0], r.box[4]-r.box[1], r.box[5]-r.box[2]].map(function(v){ return Math.round(v*1000); });
+    r.group = part(r.a) + "  \u2715  " + part(r.b);
+    r.big = r.size[0]*r.size[1] + r.size[1]*r.size[2] + r.size[0]*r.size[2];
+  });
+  found.sort(function(x, y){ return x.group < y.group ? -1 : x.group > y.group ? 1 : y.big - x.big; });
+  found.forEach(function(r, n){ r.n = n + 1; });
+  return found;
 }
 function pairKey(r){
   var a = elKey(r.a), b = elKey(r.b);
@@ -4769,7 +4840,8 @@ function testPair(a, b, tol){
 function candidatePairs(){
   var tol = CLASH.tol/1000, list = [], i;
   for (i = 0; i < els.length; i++){
-    var c = catOf(i), side = (CLASH.a.has(c) ? 1 : 0) | (CLASH.b.has(c) ? 2 : 0);
+    var c = catOf(i), side = (CLASH.a.has(c) && inModel(i, CLASH.ma) ? 1 : 0) |
+                             (CLASH.b.has(c) && inModel(i, CLASH.mb) ? 2 : 0);
     if (CLASH.picked && CLASH.picked.has(i)) side |= 1; else if (CLASH.picked) side &= 2;
     if (!side || !elemParts[i].length || (CLASH.onlyVisible && !vis[i])) continue;
     list.push([i, side]);
@@ -4783,6 +4855,7 @@ function candidatePairs(){
       if (eboxF[b*6] >= eboxF[a*6+3] - tol) break;
       var sa = list[i][1], sb = list[j][1];
       if (!((sa & 1 && sb & 2) || (sa & 2 && sb & 1))) continue;
+      if (CLASH.between && els[a][5] === els[b][5]) continue;
       if (Math.min(eboxF[a*6+4], eboxF[b*6+4]) - Math.max(eboxF[a*6+1], eboxF[b*6+1]) <= tol) continue;
       if (Math.min(eboxF[a*6+5], eboxF[b*6+5]) - Math.max(eboxF[a*6+2], eboxF[b*6+2]) <= tol) continue;
       out.push(sa & 1 && sb & 2 ? [a, b] : [b, a]);
@@ -4810,16 +4883,9 @@ function runClash(){
       $("clash_count").textContent = found.length + " found, " + at + " of " + pairs.length + " pairs checked";
     }
     if (at < pairs.length && !CLASH.stop){ setTimeout(slice, 0); return; }
-    found.forEach(function(r){
-      r.size = [r.box[3]-r.box[0], r.box[4]-r.box[1], r.box[5]-r.box[2]].map(function(v){ return Math.round(v*1000); });
-      r.group = catOf(r.a) + "  \u2715  " + catOf(r.b);
-      r.big = r.size[0]*r.size[1] + r.size[1]*r.size[2] + r.size[0]*r.size[2];
-    });
-    found.sort(function(x, y){ return x.group < y.group ? -1 : x.group > y.group ? 1 : y.big - x.big; });
-    found.forEach(function(r, n){ r.n = n + 1; });
-    CLASH.results = found; CLASH.running = false; CLASH.checked = at; CLASH.total = pairs.length;
+    CLASH.results = finishClashes(found); CLASH.running = false; CLASH.checked = at; CLASH.total = pairs.length;
     if (TOOL.name === "clash") refreshTool();
-    toast(found.length + " interference(s) found" + (CLASH.stop ? " before stopping" : ""));
+    toast(found.length + " clash(es) found" + (CLASH.stop ? " before stopping" : ""));
   })();
 }
 function shownClashes(){
@@ -4877,38 +4943,42 @@ function selectClash(n){
   var row = document.querySelector("#tool_body .clash.on");
   if (row) row.scrollIntoView({ block:"nearest" });
 }
-function describe(e){
-  return catOf(e) + " : " + (strs[els[e][2]] || strs[els[e][1]] || "") + " (id " + els[e][4] + ")";
+function describe(e, bare){
+  return (!bare && hasLinks() ? modelLabel(sourceOf(e)) + " \u00b7 " : "") +
+         catOf(e) + " : " + (strs[els[e][2]] || strs[els[e][1]] || "") + " (id " + els[e][4] + ")";
 }
 function clashRows(){
   return shownClashes().map(function(r){
     return { n:r.n, group:r.group, level:strs[els[r.a][3]] || strs[els[r.b][3]] || "",
-             a:describe(r.a), b:describe(r.b), idA:els[r.a][4], idB:els[r.b][4], size:r.size.join(" x "),
+             modelA:modelLabel(sourceOf(r.a)), modelB:modelLabel(sourceOf(r.b)),
+             a:describe(r.a, true), b:describe(r.b, true), idA:els[r.a][4], idB:els[r.b][4], size:r.size.join(" x "),
              ignored:!!CLASH.ignored[pairKey(r)] };
   });
 }
 function exportClashCsv(){
   function cell(v){ return "\"" + String(v).replace(/"/g, "\"\"") + "\""; }
-  var lines = [["No","Categories","Level","Element A","Id A","Element B","Id B","Overlap mm","Status"].map(cell).join(",")];
+  var lines = [["No","Categories","Level","Model A","Element A","Id A","Model B","Element B","Id B","Overlap mm",
+                "Status"].map(cell).join(",")];
   clashRows().forEach(function(r){
-    lines.push([r.n, r.group.replace("\u2715", "x"), r.level, r.a, r.idA, r.b, r.idB, r.size,
+    lines.push([r.n, r.group.replace("\u2715", "x"), r.level, r.modelA, r.a, r.idA, r.modelB, r.b, r.idB, r.size,
                 r.ignored ? "Ignored" : "Open"].map(cell).join(","));
   });
-  saveBlob(fileName("interference", "csv"), new Blob(["\ufeff" + lines.join("\r\n")], { type:"text/csv" }));
+  saveBlob(fileName("coordination", "csv"), new Blob(["\ufeff" + lines.join("\r\n")], { type:"text/csv" }));
 }
 function exportClashHtml(){
   var rows = clashRows().map(function(r){
-    return "<tr><td>" + [r.n, r.group, r.level, r.a, r.b, r.size + " mm", r.ignored ? "Ignored" : "Open"]
+    return "<tr><td>" + [r.n, r.group, r.level, r.modelA, r.a, r.modelB, r.b, r.size + " mm",
+                         r.ignored ? "Ignored" : "Open"]
       .map(escapeHtml).join("</td><td>") + "</td></tr>";
   }).join("");
-  var page = "<!DOCTYPE html><meta charset='utf-8'><title>Interference report</title>" +
+  var page = "<!DOCTYPE html><meta charset='utf-8'><title>Coordination report</title>" +
     "<style>body{font:13px Segoe UI,sans-serif;margin:24px}table{border-collapse:collapse;width:100%}" +
     "td,th{border:1px solid #bbb;padding:4px 8px;text-align:left;vertical-align:top}th{background:#eee}</style>" +
-    "<h2>Interference report</h2><p>" + escapeHtml((DATA.model || "") + " \u00b7 " + (DATA.view || "")) + " \u00b7 " +
-    escapeHtml(new Date().toLocaleString()) + " \u00b7 " + clashRows().length + " interference(s), tolerance " + CLASH.tol +
-    " mm</p><table><tr><th>#</th><th>Categories</th><th>Level</th><th>Element A</th><th>Element B</th>" +
+    "<h2>Coordination report</h2><p>" + escapeHtml((DATA.model || "") + " \u00b7 " + (DATA.view || "")) + " \u00b7 " +
+    escapeHtml(new Date().toLocaleString()) + " \u00b7 " + clashRows().length + " clash(es), tolerance " + CLASH.tol +
+    " mm</p><table><tr><th>#</th><th>Categories</th><th>Level</th><th>Model A</th><th>Element A</th><th>Model B</th><th>Element B</th>" +
     "<th>Overlap</th><th>Status</th></tr>" + rows + "</table>";
-  saveBlob(fileName("interference", "html"), new Blob([page], { type:"text/html" }));
+  saveBlob(fileName("coordination", "html"), new Blob([page], { type:"text/html" }));
 }
 
 function paintClashes(g){
@@ -4928,8 +4998,8 @@ function paintClashes(g){
 }
 
 /* ---- the panel ------------------------------------------------------ */
-function categoryPicker(title, set){
-  var box = node("div", "picker"), cats = clashCategories();
+function categoryPicker(title, set, which){
+  var box = node("div", "picker"), cats = clashCategories(CLASH[which]);
   var head = add(node("div", "cardhead"), node("b", "", title),
                  button("All", function(){ cats.forEach(function(c){ set.add(c[0]); }); refreshTool(); }),
                  button("None", function(){ set.clear(); refreshTool(); }));
@@ -4939,12 +5009,26 @@ function categoryPicker(title, set){
     row.appendChild(node("i", "", String(c[1])));
     list.appendChild(row);
   });
-  return add(box, head, list);
+  add(box, head);
+  if (hasLinks()){
+    var pick = node("select", "model"), models = modelSources();
+    var options = [["", "All files"], ["*links", "All links"]];
+    models.forEach(function(m){ options.push([m[0], modelLabel(m[0])]); });
+    options.forEach(function(o){
+      var item = node("option", "", o[1]);
+      item.value = o[0]; pick.appendChild(item);
+    });
+    pick.value = CLASH[which];
+    pick.title = "Which file " + title + " comes from";
+    on(pick, "change", function(){ CLASH[which] = pick.value; pick.blur(); refreshTool(); });
+    box.appendChild(pick);
+  }
+  return add(box, list);
 }
 function clashResults(body){
   var list = shownClashes(), ignored = CLASH.results.length - CLASH.results.filter(function(r){
     return !CLASH.ignored[pairKey(r)]; }).length;
-  add(body, node("div", "note", list.length + " interference(s) from " + CLASH.checked + " of " + CLASH.total +
+  add(body, node("div", "note", list.length + " clash(es) from " + CLASH.checked + " of " + CLASH.total +
       " candidate pairs" + (ignored ? ", " + ignored + " ignored" : "")));
   if (ignored) add(body, checkRow("Show ignored", CLASH.showIgnored, function(v){ CLASH.showIgnored = v; refreshTool(); }));
   if (!list.length) return;
@@ -4957,7 +5041,7 @@ function clashResults(body){
   var cur = list.filter(function(r){ return r.n === CLASH.current; })[0];
   if (cur){
     var actions = node("div", "card");
-    add(actions, node("b", "", "Interference #" + cur.n), node("div", "mono", "A  " + describe(cur.a)),
+    add(actions, node("b", "", "Clash #" + cur.n), node("div", "mono", "A  " + describe(cur.a)),
         node("div", "mono", "B  " + describe(cur.b)),
         node("div", "note", "Overlap about " + cur.size.join(" \u00d7 ") + " mm"),
       add(node("div", "btns"),
@@ -4968,15 +5052,22 @@ function clashResults(body){
       add(node("div", "btns"),
         button("View / Sheet", function(){ setSelection([cur.a, cur.b]); openPreview(); }),
         button("Copy ids", function(){
-          navigator.clipboard.writeText(els[cur.a][4] + ";" + els[cur.b][4])
-            .then(function(){ toast("Ids copied: paste into Revit's Select by ID"); }, function(){ toast("The browser would not copy"); });
+          var linked = isLinked(cur.a) || isLinked(cur.b);
+          navigator.clipboard.writeText([cur.a, cur.b].map(function(e){
+              return (linked ? modelLabel(sourceOf(e)) + ": " : "") + els[e][4]; }).join(linked ? "; " : ";"))
+            .then(function(){
+              toast(linked ? "Ids copied. A linked element's id belongs to its own file."
+                           : "Ids copied: paste into Revit's Select by ID");
+            }, function(){ toast("The browser would not copy"); });
         }),
         button(CLASH.ignored[pairKey(cur)] ? "Restore" : "Ignore", function(){
           var key = pairKey(cur);
           if (CLASH.ignored[key]) delete CLASH.ignored[key]; else CLASH.ignored[key] = 1;
           store(modelKey("deeviz-clash"), CLASH.ignored);
           refreshTool();
-        })));
+        })),
+      add(node("div", "btns"),
+        button(issueForClash(cur) ? "Open its issue" : "Create issue", function(){ issueFromClash(cur); }, "on")));
     body.appendChild(actions);
   }
   add(body, add(node("div", "btns"),
@@ -4985,7 +5076,8 @@ function clashResults(body){
     button("Reset view", function(){ clearClashView(); refreshTool(); })));
   add(body, add(node("div", "btns"), button("Report (HTML)", exportClashHtml), button("Report (CSV)", exportClashCsv)));
   add(body, checkRow("Markers on the model", CLASH.markers, function(v){ CLASH.markers = v; redrawOverlay(); }));
-  var group = "", cards = node("div", "cards");
+  var group = "", cards = node("div", "cards"), raised = {};
+  ISSUES.list.forEach(function(i){ if (i.clash) raised[i.clash] = i.n; });
   list.slice(0, 500).forEach(function(r){
     if (r.group !== group){
       group = r.group;
@@ -4994,7 +5086,8 @@ function clashResults(body){
     }
     var row = node("div", "clash" + (r.n === CLASH.current ? " on" : "") + (CLASH.ignored[pairKey(r)] ? " off" : ""));
     add(row, node("b", "", String(r.n)),
-        node("span", "", (strs[els[r.a][2]] || catOf(r.a)) + "  \u2715  " + (strs[els[r.b][2]] || catOf(r.b))));
+        node("span", "", (strs[els[r.a][2]] || catOf(r.a)) + "  \u2715  " + (strs[els[r.b][2]] || catOf(r.b))),
+        raised[pairKey(r)] ? node("i", "", "issue " + raised[pairKey(r)]) : null);
     on(row, "click", function(){ selectClash(list.indexOf(r)); });
     cards.appendChild(row);
   });
@@ -5002,18 +5095,8 @@ function clashResults(body){
   body.appendChild(cards);
 }
 TOOLS.clash = {
-  title:"Interference Check",
+  title:"Coordination",
   open:function(body){
-    if (!CLASH.a){
-      CLASH.a = new Set(); CLASH.b = new Set();
-      /* to start: the structure against everything, itself included;
-         ground, planting and drawings are left out */
-      clashCategories().forEach(function(c){
-        if (/Walls|Columns|Framing|Floors|Roofs|Stairs|Foundation/.test(c[0])) CLASH.a.add(c[0]);
-        if (!/Site|Topography|Toposolid|Planting|Entourage|\.(dwg|dxf|skp)/i.test(c[0])) CLASH.b.add(c[0]);
-      });
-      CLASH.ignored = stored(modelKey("deeviz-clash"), {});
-    }
     if (CLASH.running){
       var track = node("div", "track"), fill = node("div"), count = node("div", "note", "Checking\u2026");
       fill.id = "clash_fill"; count.id = "clash_count"; track.appendChild(fill);
@@ -5024,7 +5107,11 @@ TOOLS.clash = {
     setup.open = !CLASH.results || CLASH.setup;
     on(setup, "toggle", function(){ CLASH.setup = setup.open; });
     add(setup, node("summary", "", "What to check"));
-    add(setup, add(node("div", "pickers"), categoryPicker("Set A", CLASH.a), categoryPicker("Set B", CLASH.b)));
+    add(setup, add(node("div", "pickers"), categoryPicker("Set A", CLASH.a, "ma"), categoryPicker("Set B", CLASH.b, "mb")));
+    if (hasLinks())
+      add(setup, checkRow("Only between different files", CLASH.between, function(v){ CLASH.between = v; }));
+    else
+      add(setup, node("div", "note", "No linked models in this view, so only this file is checked. Links that are loaded and shown in the 3D view are read when you run DeeViz."));
     add(setup, add(node("div", "btns"),
       button(CLASH.picked ? "Set A = " + CLASH.picked.size + " picked element(s) \u00d7" : "Use selection as Set A", function(){
         if (CLASH.picked) CLASH.picked = null;
@@ -5039,7 +5126,7 @@ TOOLS.clash = {
         checkRow("Only what is visible", CLASH.onlyVisible, function(v){ CLASH.onlyVisible = v; }));
     add(body, setup, add(node("div", "btns"), button("Run check", runClash, "on")));
     if (CLASH.results) clashResults(body);
-    else add(body, node("div", "note", "Finds elements that run through each other. Surfaces that only touch are not counted."));
+    else add(body, node("div", "note", "Finds elements that run through each other, in this file and in linked ones. Surfaces that only touch are not counted."));
   },
   close:function(){ clearClashView(); }
 };
@@ -5306,7 +5393,7 @@ function askComment(x, y, text, done){
   var box = $("ask"), area = node("textarea"), who = node("input");
   box.textContent = "";
   area.value = text || ""; area.placeholder = "Write the comment"; area.rows = 3;
-  who.type = "text"; who.placeholder = "Your name"; who.value = stored("deeviz-author", VIZ.user || "");
+  who.type = "text"; who.placeholder = "Your name"; who.value = authorName();
   function close(){ box.style.display = "none"; }
   function save(){
     var value = area.value.trim();
@@ -5325,6 +5412,8 @@ function askComment(x, y, text, done){
   box.style.top = clamp(y + 14, 8, window.innerHeight - box.offsetHeight - 8) + "px";
   area.focus();
 }
+/* the Revit user by default; nobody on a page that was passed on */
+function authorName(){ return stored("deeviz-author", SAVED ? "" : VIZ.user || ""); }
 function noteClick(x, y){
   var r = rayAt(x, y), hit = castRay(r.o, r.d);
   if (!hit) return toast("Click on the model to pin a comment there");
@@ -5395,6 +5484,7 @@ TOOLS.note = {
           askComment(e.clientX - 260, e.clientY, n.text, function(text){ n.text = text; saveNotes(); refreshTool(); });
         }),
         button(n.done ? "Reopen" : "Resolve", function(){ n.done = !n.done; saveNotes(); refreshTool(); }),
+        button("Make issue", function(){ issueFromNote(n); }),
         del));
       list.appendChild(card);
     });
@@ -5412,6 +5502,440 @@ TOOLS.note = {
   },
   close:function(){ NOTES.current = null; $("ask").style.display = "none"; },
   click:noteClick
+};
+
+/* ==================================================================
+   issues: what has to be put right, who by, and how far it has got
+   ================================================================== */
+var STATUSES = ["Open", "In progress", "Resolved", "Closed"];
+var PRIORITIES = ["Low", "Normal", "High", "Critical"];
+var PRIORITY_COLOUR = { Low:"#6b7280", Normal:"#2f7ff0", High:"#f08c2f", Critical:"#e5342b" };
+var ISSUES = { list:[], current:null, editing:null, placing:false, pins:true, show:"", shot:null };
+
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function guid(){
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function(c){
+    var r = Math.random()*16 | 0;
+    return (c === "x" ? r : (r & 3) | 8).toString(16);
+  });
+}
+function isPoint(p){ return Array.isArray(p) && p.length === 3 && p.every(function(v){ return typeof v === "number"; }); }
+function validIssue(i){
+  return !!i && typeof i.id === "string" && typeof i.title === "string" && STATUSES.indexOf(i.status) >= 0 &&
+         PRIORITIES.indexOf(i.priority) >= 0 && (i.p === null || isPoint(i.p));
+}
+function cleanIssue(i){
+  i.els = Array.isArray(i.els) ? i.els.filter(function(k){ return typeof k === "string"; }) : [];
+  i.replies = Array.isArray(i.replies) ? i.replies.filter(function(r){ return r && typeof r.text === "string"; }) : [];
+  if (!i.guid) i.guid = guid();
+  return i;
+}
+function loadIssues(){ ISSUES.list = stored(modelKey("deeviz-issues"), []).filter(validIssue).map(cleanIssue); }
+/* changed: the issue just edited, so that a newer copy wins when files are merged */
+function saveIssues(changed){
+  if (changed) changed.mod = new Date().toISOString();
+  return store(modelKey("deeviz-issues"), ISSUES.list);
+}
+var elementKeys = null;
+function keyIndex(){
+  if (!elementKeys){
+    elementKeys = new Map();
+    for (var i = 0; i < els.length; i++) elementKeys.set(elKey(i), i);
+  }
+  return elementKeys;
+}
+function issueElements(issue){
+  var index = keyIndex();
+  return issue.els.map(function(k){ return index.get(k); }).filter(function(e){ return e !== undefined; });
+}
+function issueDone(i){ return i.status === "Resolved" || i.status === "Closed"; }
+function nextIssueNumber(){ return ISSUES.list.reduce(function(m, i){ return Math.max(m, i.n || 0); }, 0) + 1; }
+
+function createIssue(fields){
+  var n = nextIssueNumber();
+  var issue = Object.assign({ id:uid(), guid:guid(), n:n, title:"Issue " + n, desc:"", status:"Open",
+      priority:"Normal", who:"", due:"", by:authorName(), at:new Date().toISOString(),
+      p:null, els:[], on:"", clash:"", cam:cameraNow(), img:"", replies:[] }, fields);
+  ISSUES.list.push(issue);
+  ISSUES.current = issue; ISSUES.editing = issue.id; ISSUES.placing = false; ISSUES.pins = true; ISSUES.show = "";
+  ISSUES.shot = issue;                  /* the picture shows this issue alone */
+  redrawOverlay();
+  issue.img = snapshot(360);
+  ISSUES.shot = null;
+  redrawOverlay();
+  saveIssues(issue);
+  return issue;
+}
+function issueClick(x, y, e){
+  if (!ISSUES.placing) return clickSelect(x, y, !!e && (e.ctrlKey || e.metaKey || e.shiftKey));
+  var r = rayAt(x, y), hit = castRay(r.o, r.d);
+  if (!hit) return toast("Click on the model to put the issue there");
+  createIssue({ p:hit.p, els:[elKey(hit.el)], on:describe(hit.el), title:catOf(hit.el) + " issue" });
+  refreshTool();
+}
+function issueFromSelection(){
+  if (!sel.length) return toast("Select one or more elements first (Ctrl+click adds)");
+  var lo = [1e30,1e30,1e30], hi = [-1e30,-1e30,-1e30];
+  sel.forEach(function(e){
+    var b = elementBox(e);
+    for (var a = 0; a < 3; a++){ lo[a] = Math.min(lo[a], b[a]); hi[a] = Math.max(hi[a], b[3+a]); }
+  });
+  createIssue({ p:v3mul(v3add(lo, hi), 0.5), els:sel.map(elKey), title:catOf(sel[0]) + " issue",
+                on:describe(sel[0]) + (sel.length > 1 ? " and " + (sel.length-1) + " more" : "") });
+  refreshTool();
+}
+function issueForClash(r){
+  var key = pairKey(r);
+  return ISSUES.list.filter(function(i){ return i.clash === key; })[0] || null;
+}
+function issueFromClash(r){
+  var have = issueForClash(r);
+  if (have){ openIssue(have); goIssue(have); return; }
+  showHidden(); highlightClashes([r]);
+  if (FOCUS) boxClash(r); else zoomClash(r);
+  CLASH.current = r.n;
+  createIssue({
+    title:"Clash: " + (strs[els[r.a][2]] || catOf(r.a)) + " \u2715 " + (strs[els[r.b][2]] || catOf(r.b)),
+    desc:describe(r.a) + "\n" + describe(r.b) + "\nOverlap about " + r.size.join(" \u00d7 ") + " mm",
+    p:[(r.box[0]+r.box[3])/2, (r.box[1]+r.box[4])/2, (r.box[2]+r.box[5])/2],
+    els:[elKey(r.a), elKey(r.b)], on:r.group, clash:pairKey(r), priority:"High"
+  });
+  openTool("issue");
+  highlightClashes([r]);                /* closing Coordination cleared it */
+}
+function issueFromNote(note){
+  var have = ISSUES.list.filter(function(i){ return i.note === note.id; })[0];
+  if (have){ openIssue(have); return; }
+  createIssue({ title:note.text.split("\n")[0].slice(0, 60), desc:note.text, p:note.p.slice(), note:note.id,
+                els:note.el ? [note.el] : [], on:note.on || "", cam:note.cam || cameraNow() });
+  if (safeImage(note.img)){ ISSUES.list[ISSUES.list.length-1].img = note.img; saveIssues(); }
+  openTool("issue");
+}
+function openIssue(issue){
+  ISSUES.current = issue; ISSUES.show = "";
+  if (TOOL.name !== "issue") openTool("issue"); else refreshTool();
+  var card = document.querySelector("#tool_body .card.on");
+  if (card) card.scrollIntoView({ block:"nearest" });
+  redrawOverlay();
+}
+/* stand where the issue was raised and light up what it is about */
+function goIssue(issue){
+  ISSUES.current = issue;
+  clearClashView();
+  goCamera(issue.cam);
+  var list = issueElements(issue);
+  if (issue.clash && list.length === 2){ setSelection([]); highlightClashes([{ a:list[0], b:list[1] }]); }
+  else if (list.length) setSelection(list);
+  refreshTool();
+}
+
+function paintIssues(g){
+  if (!ISSUES.pins) return;
+  ISSUES.list.forEach(function(issue){
+    if (!issue.p || (ISSUES.shot && issue !== ISSUES.shot)) return;
+    var at = project(issue.p);
+    if (!at) return;
+    var colour = issueDone(issue) ? "#2e9e5b" : PRIORITY_COLOUR[issue.priority];
+    var x = at[0], y = at[1] - 20, on_ = issue === ISSUES.current;
+    g.strokeStyle = on_ ? "#ffd75e" : "#fff"; g.lineWidth = on_ ? 3 : 2; g.fillStyle = colour;
+    g.beginPath(); g.moveTo(x, y + 13); g.lineTo(x, at[1]); g.stroke();
+    g.beginPath(); g.moveTo(x, y - 13); g.lineTo(x + 13, y); g.lineTo(x, y + 13); g.lineTo(x - 13, y);
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = "#fff"; g.font = "bold 11px Segoe UI, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(String(issue.n), x, y);
+    g.textBaseline = "alphabetic";
+    if (on_ && !ISSUES.shot) tag(g, [x, y - 26], issue.title.length > 60 ? issue.title.slice(0, 57) + "\u2026" : issue.title, colour);
+  });
+}
+function issueAt(x, y){
+  if (!ISSUES.pins) return null;
+  for (var i = ISSUES.list.length - 1; i >= 0; i--){
+    var s = ISSUES.list[i].p && project(ISSUES.list[i].p);
+    if (s && Math.hypot(s[0] - x, s[1] - 20 - y) < 14) return ISSUES.list[i];
+  }
+  return null;
+}
+
+/* ---- the panel ------------------------------------------------------ */
+function textInput(value, holder){
+  var i = node("input");
+  i.type = "text"; i.value = value || ""; i.placeholder = holder || "";
+  return i;
+}
+function choices(list){ return list.map(function(s){ return [s, s]; }); }
+function issueForm(card, issue){
+  var title = textInput(issue.title, "Title"), desc = node("textarea"), who = textInput(issue.who, "Name"), due = node("input");
+  desc.rows = 4; desc.value = issue.desc; desc.placeholder = "What is wrong, and what should be done";
+  due.type = "date"; due.value = issue.due || "";
+  var by = textInput(issue.by, "Your name");
+  var status = issue.status, priority = issue.priority;
+  function save(){
+    issue.by = by.value.trim();
+    if (issue.by) store("deeviz-author", issue.by);
+    issue.title = title.value.trim() || issue.title;
+    issue.desc = desc.value.trim(); issue.who = who.value.trim(); issue.due = due.value;
+    issue.status = status; issue.priority = priority;
+    ISSUES.editing = null;
+    saveIssues(issue); refreshTool();
+  }
+  on(title, "keydown", function(e){ if (e.key === "Enter") save(); });
+  add(card, title, desc,
+      selectRow("Status", choices(STATUSES), status, function(v){ status = v; }),
+      selectRow("Priority", choices(PRIORITIES), priority, function(v){ priority = v; }),
+      add(node("div", "row"), node("label", "", "Assigned to"), who),
+      add(node("div", "row"), node("label", "", "Due"), due),
+      add(node("div", "row"), node("label", "", "Raised by"), by),
+      add(node("div", "btns"), button("Save issue", save, "on"),
+          button("Cancel", function(){ ISSUES.editing = null; refreshTool(); })));
+}
+function issueCard(issue){
+  var card = node("div", "card" + (issue === ISSUES.current ? " on" : "") + (issueDone(issue) ? " done" : ""));
+  card.style.borderLeft = "4px solid " + (issueDone(issue) ? "#2e9e5b" : PRIORITY_COLOUR[issue.priority]);
+  if (ISSUES.editing === issue.id){
+    add(card, node("b", "", "#" + issue.n));
+    issueForm(card, issue);
+    return card;
+  }
+  var badge = node("span", "badge", issue.priority);
+  badge.style.background = PRIORITY_COLOUR[issue.priority];
+  add(card, add(node("div", "cardhead"), node("b", "", "#" + issue.n + "  " + issue.title), badge));
+  if (safeImage(issue.img)){
+    var img = node("img");
+    img.src = issue.img; img.title = "Go to this view";
+    on(img, "click", function(){ goIssue(issue); });
+    card.appendChild(img);
+  }
+  if (issue.desc) add(card, node("div", "text", issue.desc));
+  add(card, node("div", "note", [issue.who ? "For " + issue.who : "", issue.due ? "Due " + issue.due : "",
+                                 issue.by ? "By " + issue.by : "", noteDate(issue)].filter(Boolean).join(" \u00b7 ")));
+  if (issue.on) add(card, node("div", "note", issue.on));
+  issue.replies.forEach(function(r){ add(card, node("div", "reply", (r.by ? r.by + ": " : "") + r.text)); });
+  var sure = false;
+  var del = button("Delete", function(){
+    if (!sure){ sure = true; del.textContent = "Sure?"; return; }
+    ISSUES.list.splice(ISSUES.list.indexOf(issue), 1); saveIssues(); refreshTool();
+  });
+  add(card, selectRow("Status", choices(STATUSES), issue.status, function(v){ issue.status = v; saveIssues(issue); refreshTool(); }),
+      add(node("div", "btns"),
+        button("Go to view", function(){ goIssue(issue); }),
+        button("Edit", function(){ ISSUES.editing = issue.id; ISSUES.current = issue; refreshTool(); }),
+        button("Reply", function(e){
+          askComment(e.clientX - 260, e.clientY, "", function(text, by){
+            issue.replies.push({ by:by, at:new Date().toISOString(), text:text });
+            saveIssues(issue); refreshTool();
+          });
+        }),
+        del));
+  return card;
+}
+
+/* ---- reports, and BCF for other coordination tools ------------------ */
+function issueRows(){
+  return ISSUES.list.map(function(i){
+    return [i.n, i.title, i.status, i.priority, i.who, i.due, i.by, noteDate(i), i.on, i.desc,
+            i.replies.map(function(r){ return (r.by ? r.by + ": " : "") + r.text; }).join(" | ")];
+  });
+}
+function exportIssuesCsv(){
+  function cell(v){
+    var t = String(v === undefined ? "" : v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;            /* not a formula */
+    return "\"" + t.replace(/"/g, "\"\"") + "\"";
+  }
+  var head = ["No","Title","Status","Priority","Assigned to","Due","Created by","Created","Elements","Description","Replies"];
+  var lines = [head].concat(issueRows()).map(function(r){ return r.map(cell).join(","); });
+  saveBlob(fileName("issues", "csv"), new Blob(["\ufeff" + lines.join("\r\n")], { type:"text/csv" }));
+}
+function exportIssuesHtml(){
+  var cards = ISSUES.list.map(function(i){
+    var meta = [i.status, i.priority + " priority", i.who ? "For " + i.who : "", i.due ? "Due " + i.due : "",
+                i.by ? "By " + i.by : "", noteDate(i)].filter(Boolean).join(" \u00b7 ");
+    return "<div class='c' style='border-left:6px solid " + (issueDone(i) ? "#2e9e5b" : PRIORITY_COLOUR[i.priority]) + "'>" +
+      (safeImage(i.img) ? "<img src='" + escapeHtml(i.img) + "'>" : "") + "<div><h3>#" + i.n + "  " + escapeHtml(i.title) +
+      "</h3><small>" + escapeHtml(meta) + "</small><p>" + escapeHtml(i.desc).replace(/\n/g, "<br>") + "</p><small>" +
+      escapeHtml(i.on) + "</small>" + i.replies.map(function(r){
+        return "<p class='r'><b>" + escapeHtml(r.by || "Reply") + "</b> " + escapeHtml(r.text) + "</p>"; }).join("") + "</div></div>";
+  }).join("");
+  var page = "<!DOCTYPE html><meta charset='utf-8'><title>Issues</title><style>body{font:14px Segoe UI,sans-serif;margin:24px}" +
+    ".c{display:flex;gap:16px;border:1px solid #ccc;border-radius:8px;padding:12px;margin:12px 0;page-break-inside:avoid}" +
+    "img{width:360px;height:auto;align-self:flex-start}small{color:#666}h3{margin:0 0 4px}.r{background:#f2f2f2;padding:4px 8px;border-radius:6px}" +
+    "</style><h2>Issues</h2><p>" + escapeHtml((DATA.model || "") + " \u00b7 " + (DATA.view || "")) + " \u00b7 " +
+    escapeHtml(new Date().toLocaleString()) + " \u00b7 " + ISSUES.list.length + " issue(s), " +
+    ISSUES.list.filter(function(i){ return !issueDone(i); }).length + " still open</p>" + cards;
+  saveBlob(fileName("issues", "html"), new Blob([page], { type:"text/html" }));
+}
+
+/* a zip file with nothing squeezed: all that a .bcfzip needs */
+var CRC_TABLE = (function(){
+  var t = new Uint32Array(256);
+  for (var n = 0; n < 256; n++){
+    var c = n;
+    for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(b){
+  var c = 0xffffffff;
+  for (var i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function zipStore(files){
+  var enc = new TextEncoder(), body = [], central = [], offset = 0, size = 0, d = new Date();
+  var time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  var date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  files.forEach(function(f){
+    var name = enc.encode(f[0]), data = f[1], crc = crc32(data);
+    var h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+    h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    body.push(h.buffer, name, data);
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true);
+    c.setUint32(42, offset, true);
+    central.push(c.buffer, name);
+    offset += 30 + name.length + data.length;
+    size += 46 + name.length;
+  });
+  var end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, offset, true);
+  return new Blob(body.concat(central, [end.buffer]), { type:"application/zip" });
+}
+function xmlText(t){ return escapeHtml(String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")); }
+function xmlDate(t){ var d = new Date(t); return (isNaN(d) ? new Date() : d).toISOString(); }
+/* the viewpoint in the model's own metres */
+function bcfCamera(c){
+  var o = VIZ.origin || [0,0,0], cp = Math.cos(c.pitch);
+  var f = [cp*Math.cos(c.yaw), cp*Math.sin(c.yaw), Math.sin(c.pitch)];
+  var u = v3cross([Math.sin(c.yaw), -Math.cos(c.yaw), 0], f);
+  function xyz(name, v){
+    return "<" + name + "><X>" + v[0].toFixed(5) + "</X><Y>" + v[1].toFixed(5) + "</Y><Z>" + v[2].toFixed(5) + "</Z></" + name + ">";
+  }
+  var common = xyz("CameraViewPoint", [c.eye[0]+o[0], c.eye[1]+o[1], c.eye[2]+o[2]]) +
+               xyz("CameraDirection", f) + xyz("CameraUpVector", u);
+  return c.ortho
+    ? "<OrthogonalCamera>" + common + "<ViewToWorldScale>" + (2*Math.tan((c.fov || 55)*RAD/2)*c.dist).toFixed(4) +
+      "</ViewToWorldScale></OrthogonalCamera>"
+    : "<PerspectiveCamera>" + common + "<FieldOfView>" + (c.fov || 55) + "</FieldOfView></PerspectiveCamera>";
+}
+function bcfFiles(issue, shot){
+  var enc = new TextEncoder(), head = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+  var view = guid(), author = issue.by || "DeeViz", files = [];
+  var picked = issueElements(issue).map(function(e){
+    return "<Component><OriginatingSystem>" + xmlText(isLinked(e) ? "Revit link: " + sourceOf(e) : "Autodesk Revit") +
+           "</OriginatingSystem><AuthoringToolId>" + els[e][4] + "</AuthoringToolId></Component>";
+  }).join("");
+  var comments = issue.replies.map(function(r){
+    return "<Comment Guid=\"" + guid() + "\"><Date>" + xmlDate(r.at) + "</Date><Author>" + xmlText(r.by || author) +
+           "</Author><Comment>" + xmlText(r.text) + "</Comment><Viewpoint Guid=\"" + view + "\"/></Comment>";
+  }).join("");
+  var markup = head + "<Markup><Topic Guid=\"" + xmlText(issue.guid) + "\" TopicType=\"" + (issue.clash ? "Clash" : "Issue") +
+    "\" TopicStatus=\"" + xmlText(issue.status) + "\"><Title>" + xmlText(issue.title) + "</Title><Priority>" +
+    xmlText(issue.priority) + "</Priority><Index>" + (issue.n || 0) + "</Index><CreationDate>" + xmlDate(issue.at) +
+    "</CreationDate><CreationAuthor>" + xmlText(author) + "</CreationAuthor>" +
+    (issue.due ? "<DueDate>" + xmlText(issue.due) + "T00:00:00Z</DueDate>" : "") +
+    (issue.who ? "<AssignedTo>" + xmlText(issue.who) + "</AssignedTo>" : "") +
+    (issue.desc ? "<Description>" + xmlText(issue.desc) + "</Description>" : "") + "</Topic>" + comments +
+    "<Viewpoints Guid=\"" + view + "\"><Viewpoint>viewpoint.bcfv</Viewpoint>" +
+    (shot ? "<Snapshot>snapshot.png</Snapshot>" : "") + "</Viewpoints></Markup>";
+  var viewpoint = head + "<VisualizationInfo Guid=\"" + view + "\"><Components>" +
+    (picked ? "<Selection>" + picked + "</Selection>" : "") + "<Visibility DefaultVisibility=\"true\"/></Components>" +
+    bcfCamera(issue.cam || cameraNow()) + "</VisualizationInfo>";
+  files.push([issue.guid + "/markup.bcf", enc.encode(markup)], [issue.guid + "/viewpoint.bcfv", enc.encode(viewpoint)]);
+  if (shot) files.push([issue.guid + "/snapshot.png", shot]);
+  return files;
+}
+function pngBytes(src){
+  return new Promise(function(done){
+    if (!safeImage(src)) return done(null);
+    var img = new Image();
+    img.onload = function(){
+      var cv = node("canvas");
+      cv.width = img.width; cv.height = img.height;
+      cv.getContext("2d").drawImage(img, 0, 0);
+      cv.toBlob(function(b){
+        if (!b) return done(null);
+        b.arrayBuffer().then(function(a){ done(new Uint8Array(a)); });
+      }, "image/png");
+    };
+    img.onerror = function(){ done(null); };
+    img.src = src;
+  });
+}
+function exportBcf(){
+  var list = ISSUES.list.slice();
+  return Promise.all(list.map(function(i){ return pngBytes(i.img); })).then(function(shots){
+    var files = [["bcf.version", new TextEncoder().encode("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                  "<Version VersionId=\"2.1\"><DetailedVersion>2.1</DetailedVersion></Version>")]];
+    list.forEach(function(issue, k){ files = files.concat(bcfFiles(issue, shots[k])); });
+    saveBlob(fileName("issues", "bcfzip"), zipStore(files));
+    toast(list.length + " issue(s) written as BCF 2.1");
+  });
+}
+function importIssues(text){
+  var got;
+  try { got = JSON.parse(text); } catch (e) { return toast("That is not a DeeViz issues file"); }
+  var list = (got && got.issues || []).filter(validIssue).map(cleanIssue);
+  if (!list.length) return toast("No issues in that file");
+  var added = 0, updated = 0;
+  list.forEach(function(issue){
+    var have = ISSUES.list.filter(function(i){ return i.id === issue.id; })[0];
+    if (!have){
+      if (ISSUES.list.some(function(i){ return i.n === issue.n; })) issue.n = nextIssueNumber();
+      ISSUES.list.push(issue); added++;
+    } else if (String(issue.mod || "") > String(have.mod || "")){
+      issue.n = have.n;
+      ISSUES.list[ISSUES.list.indexOf(have)] = issue; updated++;
+    }
+  });
+  ISSUES.current = null; ISSUES.editing = null;
+  saveIssues(); refreshTool();
+  toast(added + " issue(s) added, " + updated + " updated");
+}
+TOOLS.issue = {
+  title:"Issues",
+  open:function(body){
+    add(body, add(node("div", "btns"),
+        button(ISSUES.placing ? "Click the model\u2026 (cancel)" : "+ New issue",
+               function(){ ISSUES.placing = !ISSUES.placing; refreshTool(); }, "on"),
+        button("From selection", issueFromSelection)),
+      node("div", "note", "New issue, then click the spot. Or select elements (Ctrl+click adds) and use From selection. Clashes and comments can become issues too."));
+    var open_ = ISSUES.list.filter(function(i){ return !issueDone(i); }).length;
+    add(body, selectRow("Show", [["", "All (" + ISSUES.list.length + ", " + open_ + " open)"]].concat(STATUSES.map(function(s){
+          return [s, s + " (" + ISSUES.list.filter(function(i){ return i.status === s; }).length + ")"]; })),
+        ISSUES.show, function(v){ ISSUES.show = v; refreshTool(); }),
+      checkRow("Show pins", ISSUES.pins, function(v){ ISSUES.pins = v; redrawOverlay(); }));
+    var list = node("div", "cards");
+    ISSUES.list.slice().reverse().forEach(function(issue){
+      if (ISSUES.show && issue.status !== ISSUES.show && ISSUES.editing !== issue.id) return;
+      list.appendChild(issueCard(issue));
+    });
+    body.appendChild(list);
+    var foot = node("div", "btns");
+    if (ISSUES.list.length)
+      add(foot, button("Report (HTML)", exportIssuesHtml), button("CSV", exportIssuesCsv),
+          button("BCF", exportBcf, "", "BCF 2.1 for Navisworks, BIMcollab, ACC and other coordination tools"),
+          button("Save to file", function(){
+            saveBlob(fileName("issues", "json"),
+                     new Blob([JSON.stringify({ model:DATA.model, issues:ISSUES.list })], { type:"application/json" }));
+          }));
+    add(foot, button("Open file", function(){ chooseFile(".json", importIssues); }));
+    body.appendChild(foot);
+    $("gl").style.cursor = ISSUES.placing ? "crosshair" : "";
+  },
+  close:function(){
+    ISSUES.current = null; ISSUES.editing = null; ISSUES.placing = false; $("ask").style.display = "none";
+    clearClashView();
+  },
+  escape:function(){
+    if (!ISSUES.placing && !ISSUES.editing) return false;
+    ISSUES.placing = false; ISSUES.editing = null; refreshTool();
+    return true;
+  },
+  click:issueClick
 };
 
 /* ==================================================================
@@ -5541,21 +6065,68 @@ TOOLS.video = {
 /* ==================================================================
    presets: the whole set-up of the window, saved under a name
    ================================================================== */
-var PRE = { name:"", view:true, look:true, vis:true };
+var PARTS = [["look", "Sun, style and environment"], ["vis", "Visibility/Graphics"], ["mats", "Material changes"],
+             ["notes", "Comments and issues"], ["clash", "Coordination check"], ["meas", "Measurements"],
+             ["view", "Camera"]];
+var PRE = { name:"", look:true, vis:true, mats:true, notes:true, clash:true, meas:true, view:true };
 var LOOK_KEYS = ["style","sunpow","soft","skypow","clouds","nightglow","sky","scenery","groundKind","ground","gz",
                  "exposure","ao","fill","outlines","cut","sbox","date","time","manual","maz","malt","north","lat","lon","tz",
                  "speed","eyeh","twopoint"];
 
 function presets(){ return stored("deeviz-presets", []).filter(validPreset); }
-function validPreset(p){ return p && typeof p.name === "string" && p.look && typeof p.look === "object"; }
+function validPreset(p){ return !!p && typeof p.name === "string" && !!p.look && typeof p.look === "object"; }
+/* a copy that leaves behind what is only worked out while drawing */
+function plain(o){ return JSON.parse(JSON.stringify(o, function(k, v){ return k === "screen" ? undefined : v; })); }
+function captureClash(){
+  return { a:Array.from(CLASH.a), b:Array.from(CLASH.b), ma:CLASH.ma, mb:CLASH.mb, between:CLASH.between,
+           tol:CLASH.tol, onlyVisible:CLASH.onlyVisible, ignored:plain(CLASH.ignored),
+           checked:CLASH.checked, total:CLASH.total,
+           results:CLASH.results && CLASH.results.map(function(r){
+             return [elKey(r.a), elKey(r.b)].concat(r.box.map(function(v){ return Math.round(v*1000)/1000; })); }) };
+}
+function applyClash(c){
+  var index = keyIndex(), names = modelSources().map(function(m){ return m[0]; });
+  function model(v){ return v === "*links" || names.indexOf(v) >= 0 ? v : ""; }
+  clearClashView();
+  CLASH.a = new Set(c.a || []); CLASH.b = new Set(c.b || []);
+  CLASH.ma = model(c.ma); CLASH.mb = model(c.mb); CLASH.between = !!c.between;
+  CLASH.tol = +c.tol || 5; CLASH.onlyVisible = c.onlyVisible !== false;
+  CLASH.picked = null; CLASH.current = -1; CLASH.running = false;
+  CLASH.ignored = plain(c.ignored || {});
+  store(modelKey("deeviz-clash"), CLASH.ignored);
+  CLASH.results = c.results ? finishClashes(c.results.map(function(q){
+    var a = index.get(q[0]), b = index.get(q[1]);
+    return a === undefined || b === undefined ? null : { a:a, b:b, box:q.slice(2, 8) };
+  }).filter(Boolean)) : null;
+  CLASH.checked = c.checked || 0; CLASH.total = c.total || 0;
+}
+function validMeasure(m){
+  if (!m) return false;
+  if (m.type === "dist") return isPoint(m.a) && isPoint(m.b);
+  if (m.type === "angle") return isPoint(m.a) && isPoint(m.v) && isPoint(m.c);
+  return m.type === "laser" && isPoint(m.p) && Array.isArray(m.rays);
+}
 function capturePreset(name){
-  var look = {};
+  var look = {}, hidden = [];
   LOOK_KEYS.forEach(function(k){ look[k] = S[k]; });
-  return { id:Date.now().toString(36), name:name, model:DATA.model || "", at:new Date().toISOString(),
-           look:look, cam:cameraNow(), vis:{ off:vgCopy(hid), ovr:vgCopy(ovr), fixes:vgCopy(fixes) },
-           mats:vgCopy(MATS.edits) };
+  for (var i = 0; i < els.length; i++) if (tempHidden[i]) hidden.push(elKey(i));
+  return { id:uid(), name:name, model:DATA.model || "", at:new Date().toISOString(), look:look, cam:cameraNow(),
+           vis:{ off:vgCopy(hid), ovr:vgCopy(ovr), fixes:vgCopy(fixes), temp:hidden },
+           mats:vgCopy(MATS.edits), notes:plain(NOTES.list), issues:plain(ISSUES.list),
+           meas:{ items:plain(MEAS.items), mm:MEAS.mm }, clash:captureClash() };
+}
+/* entries from the preset replace those with the same id; the rest stay */
+function mergeById(list, more){
+  var at = {}, out = list.slice();
+  out.forEach(function(x, i){ at[x.id] = i; });
+  more.forEach(function(x){
+    if (at[x.id] === undefined){ at[x.id] = out.length; out.push(x); }
+    else out[at[x.id]] = x;
+  });
+  return out;
 }
 function applyPreset(p, what){
+  var same = p.model === (DATA.model || "");
   if (what.look){
     var style = S.style;
     LOOK_KEYS.forEach(function(k){ if (typeof p.look[k] === typeof S[k]) S[k] = p.look[k]; });
@@ -5566,14 +6137,53 @@ function applyPreset(p, what){
   }
   if (what.vis && p.vis){
     hid = vgCopy(p.vis.off || {}); ovr = vgCopy(p.vis.ovr || {}); fixes = vgCopy(p.vis.fixes || {});
-    MATS.edits = vgCopy(p.mats || {});
-    saveFixes(); store(modelKey("deeviz-mats"), MATS.edits);
+    saveFixes();
     tempHidden.fill(0);
-    applyState(); applyMaterials(); buildVV();
+    if (same) (p.vis.temp || []).forEach(function(k){
+      var e = keyIndex().get(k);
+      if (e !== undefined) tempHidden[e] = 1;
+    });
   }
-  if (what.view && p.cam && p.model === (DATA.model || "")) goCamera(p.cam);
+  if (what.mats && p.mats){
+    MATS.edits = vgCopy(p.mats);
+    store(modelKey("deeviz-mats"), MATS.edits);
+  }
+  if (same){
+    if (what.notes && p.notes){
+      NOTES.list = mergeById(NOTES.list, plain(p.notes).filter(validNote));
+      saveNotes();
+    }
+    if (what.notes && p.issues){
+      ISSUES.list = mergeById(ISSUES.list, plain(p.issues).filter(validIssue).map(cleanIssue));
+      saveIssues();
+    }
+    if (what.meas && p.meas){
+      MEAS.items = plain(p.meas.items || []).filter(validMeasure);
+      MEAS.pts = []; MEAS.mm = !!p.meas.mm;
+    }
+    if (what.clash && p.clash) applyClash(p.clash);
+  }
+  if (what.vis || what.mats){ applyState(); applyMaterials(); buildVV(); }
+  if (what.view && same && p.cam) goCamera(p.cam);
   shadow.key = "";
   invalidate();
+  redrawOverlay();
+}
+function presetSummary(p){
+  function count(n, word){ return n ? n + " " + word + (n === 1 ? "" : "s") : ""; }
+  return [count((p.notes || []).length, "comment"), count((p.issues || []).length, "issue"),
+          count(Object.keys(p.mats || {}).length, "material change"),
+          count(p.meas && (p.meas.items || []).length, "measurement"),
+          p.clash && p.clash.results ? count(p.clash.results.length, "clash").replace(/clashs$/, "clashes") : ""]
+         .filter(Boolean).join(", ");
+}
+/* a full store may refuse the pictures: keep the rest rather than nothing */
+function storePresets(list){
+  if (store("deeviz-presets", list)) return true;
+  list.forEach(function(p){ (p.notes || []).concat(p.issues || []).forEach(function(n){ n.img = ""; }); });
+  if (!store("deeviz-presets", list)) return false;
+  toast("Saved without pictures: the browser's storage is full");
+  return true;
 }
 function importPresets(text){
   var got;
@@ -5583,7 +6193,7 @@ function importPresets(text){
   var all = presets(), have = {};
   all.forEach(function(p){ have[p.id] = 1; });
   var fresh = list.filter(function(p){ return !have[p.id]; });
-  store("deeviz-presets", all.concat(fresh));
+  storePresets(all.concat(fresh));
   refreshTool();
   toast(fresh.length + " preset(s) added");
 }
@@ -5591,20 +6201,20 @@ TOOLS.preset = {
   title:"Presets",
   open:function(body){
     var all = presets(), name = node("input");
-    name.type = "text"; name.placeholder = "Name, e.g. Evening render"; name.value = PRE.name;
+    name.type = "text"; name.placeholder = "Name, e.g. Weekly coordination"; name.value = PRE.name;
     on(name, "input", function(){ PRE.name = name.value; });
     function save(){
       var list = presets(), label = PRE.name.trim() || "Preset " + (list.length + 1);
       list.push(capturePreset(label));
-      if (store("deeviz-presets", list)){ PRE.name = ""; refreshTool(); toast("Saved as \u201c" + label + "\u201d"); }
+      if (storePresets(list)){ PRE.name = ""; refreshTool(); toast("Saved as \u201c" + label + "\u201d"); }
     }
     on(name, "keydown", function(e){ if (e.key === "Enter") save(); });
-    add(body, node("div", "note", "Saves the view style, environment, sun, camera, Visibility/Graphics and material changes."),
+    add(body, node("div", "note", "Saves the look, camera, visibility, materials, comments, issues, coordination check and measurements."),
         name, add(node("div", "btns"), button("Save as preset", save, "on")),
-        node("div", "grouphead", "When loading, apply"),
-        checkRow("Sun, style and environment", PRE.look, function(v){ PRE.look = v; }),
-        checkRow("Visibility and materials", PRE.vis, function(v){ PRE.vis = v; }),
-        checkRow("Camera (same model only)", PRE.view, function(v){ PRE.view = v; }));
+        node("div", "grouphead", "When loading, apply"));
+    PARTS.forEach(function(part){
+      add(body, checkRow(part[1], PRE[part[0]], function(v){ PRE[part[0]] = v; }));
+    });
     var list = node("div", "cards");
     all.slice().reverse().forEach(function(p){
       var card = node("div", "card"), sure = false;
@@ -5617,12 +6227,17 @@ TOOLS.preset = {
       add(card, node("b", "", p.name),
           node("div", "note", [p.model === (DATA.model || "") ? "" : p.model, isNaN(when) ? "" : when.toLocaleString()]
                               .filter(Boolean).join(" \u00b7 ")),
+          presetSummary(p) ? node("div", "note", presetSummary(p)) : null,
           add(node("div", "btns"),
-            button("Load", function(){ applyPreset(p, PRE); toast("Loaded \u201c" + p.name + "\u201d"); }, "on"),
+            button("Load", function(){
+              applyPreset(p, PRE);
+              toast("Loaded \u201c" + p.name + "\u201d" +
+                    (p.model === (DATA.model || "") ? "" : ": comments, checks and measurements belong to another model"));
+            }, "on"),
             button("Overwrite", function(){
               var now = capturePreset(p.name);
               now.id = p.id;
-              store("deeviz-presets", presets().map(function(q){ return q.id === p.id ? now : q; }));
+              storePresets(presets().map(function(q){ return q.id === p.id ? now : q; }));
               refreshTool();
               toast("Updated \u201c" + p.name + "\u201d");
             }),
@@ -5638,6 +6253,51 @@ TOOLS.preset = {
     body.appendChild(foot);
   }
 };
+
+/* ==================================================================
+   share: this page again, with the work done in it packed inside
+   ================================================================== */
+function sharedData(){
+  return { id:uid(), at:new Date().toISOString(), by:authorName(),
+           state:capturePreset("Shared view"),
+           presets:presets().filter(function(p){ return p.model === (DATA.model || ""); }) };
+}
+function sharedPage(){
+  /* no "<" and no "/" may reach the script as they are */
+  var json = JSON.stringify(sharedData()).replace(/\x3c/g, "\\u003c").replace(/\//g, "\\/");
+  var code = SHELL.code.textContent.replace(/var SAVED = \/\*SAVED\*\/[\s\S]*?\/\*END-SAVED\*\/;/,
+    function(){ return "var SAVED = /*SAV" + "ED*/" + json + "/*END-SAV" + "ED*/;"; });
+  var at = SHELL.html.lastIndexOf("\x3c/body>");
+  return "<!DOCTYPE html>\n" + SHELL.html.slice(0, at) + "\x3cscript>" + code + "\x3c/script>\n" + SHELL.html.slice(at);
+}
+function exportHtml(){
+  closeMenu();
+  var blob = new Blob([sharedPage()], { type:"text/html" });
+  saveBlob(fileName("shared", "html"), blob);
+  toast("Saved to Downloads (" + (blob.size/1048576).toFixed(1) + " MB): opens in Edge or Chrome on any PC");
+}
+/* on opening a shared page */
+function openShared(){
+  if (!SAVED || !SAVED.state) return;
+  var all = { look:true, vis:true, mats:true, notes:true, clash:true, meas:true, view:true };
+  if (!stored("deeviz-opened", false)){
+    storePresets((SAVED.presets || []).filter(validPreset));
+    applyPreset(SAVED.state, all);
+    store("deeviz-opened", true);
+  } else {
+    /* opened before: keep the changes made since, restore what is not stored */
+    var ignored = stored(modelKey("deeviz-clash"), null);
+    applyPreset(SAVED.state, { look:true, clash:true, meas:true, view:true });
+    if (ignored){ CLASH.ignored = ignored; store(modelKey("deeviz-clash"), ignored); }
+    ((SAVED.state.vis || {}).temp || []).forEach(function(k){
+      var e = keyIndex().get(k);
+      if (e !== undefined) tempHidden[e] = 1;
+    });
+    applyState();
+  }
+  var when = new Date(SAVED.at);
+  toast("Shared view" + (SAVED.by ? " from " + SAVED.by : "") + (isNaN(when) ? "" : ", " + when.toLocaleDateString()));
+}
 
 /* ==================================================================
    start
@@ -5700,12 +6360,15 @@ function boot(){
     wireTools();
     initMaterials();
     loadNotes();
+    loadIssues();
+    initClash();
     var style = S.style; S.style = "real";
     canvasSize();
     useCamera(VIZ.cam);
     syncUI();
     sunChanged();
     setStyle(style);
+    openShared();
     $("splash").style.display = "none";
     $("gl").focus();
     requestAnimationFrame(loop);
