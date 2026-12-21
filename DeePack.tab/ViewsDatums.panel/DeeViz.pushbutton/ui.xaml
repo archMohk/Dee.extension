@@ -1,0 +1,19 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeeViz - Open 3D View"
+        ShowInTaskbar="False" SizeToContent="Height" Width="480"
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
+    <StackPanel Margin="14">
+        <TextBlock Text="3D view" FontWeight="Bold"/>
+        <ComboBox x:Name="view_cb" Margin="0,4,0,10" Height="28"/>
+        <TextBlock Text="Mesh quality" FontWeight="Bold"/>
+        <ComboBox x:Name="quality_cb" Margin="0,4,0,10" Height="28"/>
+        <CheckBox x:Name="links_cb" Content="Include linked models"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="open_b" Content="Open DeeViz" Width="140" Height="32"
+                    FontWeight="Bold" IsDefault="True" Click="open_click"/>
+            <Button x:Name="cancel_b" Content="Cancel" Width="90" Height="32"
+                    Margin="8,0,0,0" IsCancel="True" Click="cancel_click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

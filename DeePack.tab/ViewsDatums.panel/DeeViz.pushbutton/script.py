@@ -1,0 +1,43 @@
+# -*- coding: utf-8 -*-
+"""
+DeeViz
+Opens the current 3D view in its own real-time window, in the way a
+renderer such as Enscape does: sun and soft shadows, sky, several view
+styles, walk and fly, and full control of the sun's date, time and
+place. If the active view is not 3D, the default 3D view opens.
+
+Shift+Click to choose the view, mesh quality and linked models (see
+config.py).
+
+All of the work lives in lib/dee_viz_service.py and the window itself is
+lib/deeviz_viewer.html. The model is only read - there is no Transaction
+anywhere in this tool.
+"""
+from pyrevit import forms
+
+import deew_settings
+import dee_telemetry
+import dee_viz_service as viz
+
+dee_telemetry.check_access("DeeViz")
+
+
+def main():
+    uidoc = __revit__.ActiveUIDocument
+    doc = uidoc.Document if uidoc else None
+    if doc is None:
+        forms.alert("Open a Revit project first.", title="DeeViz")
+        return
+    if doc.IsFamilyDocument:
+        forms.alert("DeeViz opens a project's 3D view. It cannot be run inside the "
+                    "Family Editor.", title="DeeViz")
+        return
+    view = viz.pick_view(doc, uidoc.ActiveView, __revit__.Application.Username)
+    if view is None:
+        forms.alert("This model has no 3D view yet. Create one (or open the default {3D} "
+                    "view) and run DeeViz again.", title="DeeViz")
+        return
+    viz.run_with_ui(doc, view, deew_settings.load(viz.SETTINGS_NAME, viz.DEFAULTS))
+
+
+main()

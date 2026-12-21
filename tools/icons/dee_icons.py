@@ -428,6 +428,16 @@ GLYPHS = {
         ln(10, 31, 86, 31, "ink", 0.8),
         cf(18, 24.5, 2.6, "ink"), cf(27, 24.5, 2.6, "ink"),
     ] + cube(48, 54, 17, "accent", 1.25),
+    # A sun over an isometric box: the model, lit. The accent is the sun
+    # because controlling it is what sets DeeViz apart from Dee3D's
+    # "model in a browser" glyph.
+    "DeeViz": lambda: cube(40, 56, 24, "ink", 1.0) + [
+        ci(70, 24, 9, "accent", 1.3),
+        ln(70, 6, 70, 9, "accent", 1.2), ln(70, 39, 70, 42, "accent", 1.2),
+        ln(52, 24, 55, 24, "accent", 1.2), ln(85, 24, 88, 24, "accent", 1.2),
+        ln(57, 11, 59.5, 13.5, "accent", 1.2), ln(80.5, 34.5, 83, 37, "accent", 1.2),
+        ln(83, 11, 80.5, 13.5, "accent", 1.2), ln(59.5, 34.5, 57, 37, "accent", 1.2),
+    ],
     "DeeScheduleXL": lambda: table(18, 22, 66, 72, 3, 2, "ink", 0.95) + [
         ln(58, 58, 84, 84, "accent", 1.5), ln(84, 58, 58, 84, "accent", 1.5),
     ],

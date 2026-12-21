@@ -150,6 +150,7 @@ TOOL_CATEGORIES = {
     "DeePDF2Draft": "views_sheets",
     # Views, Sheets & Documentation (16 tools)
     "Dee3D": "views_sheets",
+    "DeeViz": "views_sheets",
     "DeeAligner": "views_sheets",
     "DeeCordiPoint": "views_sheets",
     "DeeGrid": "views_sheets",

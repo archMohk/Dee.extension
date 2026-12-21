@@ -2,6 +2,7 @@ title: "Views & Sheets"
 layout:
   - DeeView
   - DeeSheet
+  - DeeViz
   - ViewStack
   - DraftStack
   - SheetStack
