@@ -36,10 +36,16 @@ class DeeVizOptions(dee_branding.DeeBrandedWindow):
         self.quality_cb.SelectedIndex = max(0, min(len(viz.QUALITY) - 1,
                                                    int(self.settings.get("quality", 0))))
         self.links_cb.IsChecked = bool(self.settings.get("include_links", True))
+        self.data_cb.IsChecked = bool(self.settings.get("include_data", True))
+        self.views_cb.IsChecked = bool(self.settings.get("include_views", True))
+        self.cad_cb.IsChecked = bool(self.settings.get("include_cad", False))
 
     def open_click(self, sender, args):
         self.settings = {"quality": max(0, self.quality_cb.SelectedIndex),
-                         "include_links": self.links_cb.IsChecked is True}
+                         "include_links": self.links_cb.IsChecked is True,
+                         "include_data": self.data_cb.IsChecked is True,
+                         "include_views": self.views_cb.IsChecked is True,
+                         "include_cad": self.cad_cb.IsChecked is True}
         try:
             deew_settings.save(viz.SETTINGS_NAME, self.settings)
         except Exception:

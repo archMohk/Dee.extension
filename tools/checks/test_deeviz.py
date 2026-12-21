@@ -29,7 +29,7 @@ IRONPYTHON = sys.platform == "cli"
 db = types.ModuleType("Autodesk.Revit.DB")
 for _name in ("FilteredElementCollector", "View3D", "ViewDetailLevel", "Options",
               "GeometryInstance", "Solid", "Mesh", "Element", "BuiltInParameter",
-              "CategoryType", "RevitLinkInstance", "StorageType", "Level", "XYZ"):
+              "CategoryType", "RevitLinkInstance", "StorageType", "Level", "XYZ", "View", "ViewSheet"):
     setattr(db, _name, type(str(_name), (object,), {}))
 
 
@@ -185,6 +185,262 @@ check("categories: rooms and hidden ones left out",
 check("categories: terrain noticed, uncategorised kept",
       terrain and core.NO_CATEGORY in allowed)
 
+class ImportInstance(_Element):
+    pass
+
+
+drawing = ImportInstance(_Category("plan.dwg", 7))
+allowed = viz.choose_categories(_View(), elements + [drawing])[0]
+check("categories: imported drawings left out", "plan.dwg" not in allowed and viz.is_cad(drawing))
+allowed = viz.choose_categories(_View(), elements + [drawing], True)[0]
+check("categories: imported drawings on request", "plan.dwg" in allowed)
+
+
+# ---- precise positions: each element measured in its own box ---------------
+def precision():
+    scene = core.Scene()
+    scene.origin = (0.0, 0.0, 0.0)
+    # a small slab, and something a kilometre away that stretches the model
+    for index, tri in enumerate(([0.0, 0.0, 3.0, 4.0, 0.0, 3.0, 4.0, 2.0, 3.0005],
+                                 [-1200.0, 0.0, 0.0, -1199.0, 0.0, 0.0, -1199.0, 1.0, 0.0])):
+        scene.els.append([0, 0, 0, 0, index, 0])
+        scene.ebox.extend([min(tri[a::3]) for a in range(3)] + [max(tri[a::3]) for a in range(3)])
+        scene.parts_opaque.append([index, 0, index, 1])
+        scene.f_opaque.extend(tri)
+    scene.tri_opaque = 2
+    scene.book = core.ColorBook(None, core.COLOR_BY_MATERIAL)
+    values = core.quantise_by_element(scene)
+    worst = 0.0
+    for i, value in enumerate(values):
+        element, axis = i // 9, i % 3
+        lo, hi = scene.ebox[element * 6 + axis], scene.ebox[element * 6 + 3 + axis]
+        worst = max(worst, abs(lo + value * (hi - lo) / 65535.0 - scene.f_opaque[i]))
+    check("precision: well under a millimetre on a 1.2 km model", worst < 0.0002)
+
+    class Doc(object):
+        pass
+
+    payload = core.build_payload(Doc(), scene, {"local_quant": True})
+    check("precision: the boxes travel with the positions", "ebf" in payload)
+    check("precision: Dee3D pages are unchanged", "ebf" not in core.build_payload(Doc(), scene, {}))
+
+
+precision()
+
+
+# ---- how a 2D view frames the model -----------------------------------------
+FT = viz.FEET_TO_M
+frame = viz.view_frame((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0),
+                       [(0.0, 0.0, 0.0), (10.0, 20.0, 0.0)], 8.0, 12.0, (1.0, 2.0, 0.0))
+check("view frame: plan origin, crop and cut range",
+      close(frame["o"], [-1.0, -2.0, 0.0]) and close(frame["x"], [0.0, 10 * FT])
+      and close(frame["y"], [0.0, 20 * FT]) and close(frame["z"], [8 * FT, 12 * FT]))
+frame = viz.view_frame((0.0, 30.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, -1.0, 0.0),
+                       None, -50.0, 0.25, (0.0, 0.0, 0.0))
+check("view frame: uncropped section keeps its depth only",
+      frame["x"] is None and frame["y"] is None and close(frame["z"], [-50 * FT, 0.25 * FT]))
+check("crop box corner in model space",
+      close(viz.transform_point((1, 2, 3), (0, 1, 0), (-1, 0, 0), (0, 0, 1), (5, 7, 0)), [-6, 7, 3]))
+
+# ---- reading views, sheets and parameters, against stand-ins --------------
+# The readers skip whatever Revit refuses, so a slip in them would only show
+# up as an empty list. These run them end to end.
+class _P(object):
+    """a point, a vector or a paper coordinate"""
+    def __init__(self, x=0.0, y=0.0, z=0.0):
+        self.X, self.Y, self.Z, self.U, self.V = x, y, z, x, y
+
+
+class _Box(object):
+    def __init__(self, low, high, transform=None):
+        self.Min, self.Max, self.Transform = low, high, transform
+        self.MinimumPoint, self.MaximumPoint = low, high
+
+
+class _Frame(object):
+    Origin, BasisX, BasisY, BasisZ = _P(), _P(1), _P(0, 1), _P(0, 0, 1)
+
+
+class _Map(object):
+    """model to view to sheet: a plain scale and shift"""
+    def __init__(self, scale, dx=0.0, dy=0.0):
+        self.k, self.dx, self.dy = scale, dx, dy
+
+    def OfPoint(self, p):
+        return _P(p.X * self.k + self.dx, p.Y * self.k + self.dy, p.Z * self.k)
+
+
+class _Region(object):
+    def GetModelToProjectionTransform(self):
+        return _Map(1.0)
+
+
+class _Range(object):
+    offsets = {"cut": 4.0, "depth": 0.0, "top": 8.0}
+
+    def GetLevelId(self, plane):
+        return _Id(99) if plane != "top" else _Id(-1)
+
+    def GetOffset(self, plane):
+        return self.offsets[plane]
+
+
+class _FakeView(object):
+    CropBox = _Box(_P(0, 0, -20), _P(10, 6, 0), _Frame())
+    CropBoxActive, IsTemplate, IsPerspective, IsSectionBoxActive = True, False, False, False
+    Origin, RightDirection, UpDirection = _P(), _P(1), _P(0, 1)
+    ViewDirection = _P(0, 0, 1)
+
+    def __init__(self, number, kind, name, **extra):
+        self.Id, self.ViewType, self.Name = _Id(number), kind, name
+        self.__dict__.update(extra)
+
+    def GetViewRange(self):
+        return _Range()
+
+    @property
+    def GenLevel(self):
+        return type("Level", (object,), {"ProjectElevation": 10.0})()
+
+    def get_Parameter(self, which):
+        value = 0 if which == "clipping" else 30.0
+        return type("Param", (object,), {"AsInteger": lambda s: 2, "AsDouble": lambda s: value})()
+
+    def GetModelToProjectionTransforms(self):
+        return [_Region()]
+
+
+class _Port(object):
+    def __init__(self, view_id):
+        self.ViewId = _Id(view_id)
+
+    def GetBoxOutline(self):
+        return _Box(_P(1.0, 1.0), _P(3.0, 2.0))
+
+    def GetProjectionToSheetTransform(self):
+        return _Map(0.01, 2.0, 1.5)
+
+
+class _Sheet(object):
+    IsPlaceholder, SheetNumber, Name = False, "A1", "Ground"
+    Outline = _Box(_P(0.5, 0.5), _P(3.5, 2.5))
+
+    def GetAllViewports(self):
+        return [21, 22]
+
+
+model_views = [
+    _FakeView(1, "FloorPlan", "Level 1"),
+    _FakeView(2, "Section", "A-A"),
+    _FakeView(3, "ThreeD", "Axo", CropBoxActive=False),
+    _FakeView(4, "ThreeD", "Camera", IsPerspective=True),
+    _FakeView(5, "FloorPlan", "Template", IsTemplate=True),
+    _FakeView(6, "Legend", "Legend"),
+    _FakeView(7, "FloorPlan", "Empty"),
+]
+visible = {1: [100, 101, 999], 2: [101], 3: [100], 4: [100], 7: [999]}
+
+
+class _Collector(object):
+    def __init__(self, doc, view_id=None):
+        self.view_id = view_id
+
+    def OfClass(self, kind):
+        return model_views if kind is db.View else [_Sheet()]
+
+    def WhereElementIsNotElementType(self):
+        return self
+
+    def ToElementIds(self):
+        return [_Id(i) for i in visible.get(self.view_id.Value, [])]
+
+
+class _Doc(object):
+    def GetElement(self, element_id):
+        if element_id == 21:
+            return _Port(1)
+        if element_id == 22:
+            return _Port(6)                      # a legend: not a view we draw
+        if isinstance(element_id, _Id):
+            if element_id.Value == 99:
+                return type("Level", (object,), {"ProjectElevation": 10.0})()
+            for view in model_views:
+                if view.Id.Value == element_id.Value:
+                    return view
+        return None
+
+
+viz.FilteredElementCollector = _Collector
+viz.View, viz.ViewSheet, viz.XYZ = db.View, db.ViewSheet, _P
+viz.BuiltInParameter = type("BIP", (object,), {"VIEWER_BOUND_FAR_CLIPPING": "clipping",
+                                               "VIEWER_BOUND_OFFSET_FAR": "offset"})
+db.PlanViewPlane = type("Planes", (object,), {"CutPlane": "cut", "ViewDepthPlane": "depth",
+                                              "TopClipPlane": "top"})
+
+scene = core.Scene()
+scene.origin = (0.0, 0.0, 0.0)
+host = scene.strings.add("Host model")
+linked_from = scene.strings.add("Link.rvt")
+for element_id, source in ((100, host), (101, host), (500, linked_from)):
+    scene.els.append([0, 0, 0, 0, element_id, source])
+views, view_index = viz.read_views(_Doc(), scene)
+by_name = dict((v["n"], v) for v in views)
+check("views: plans, sections and parallel 3D views only",
+      sorted(by_name) == ["A-A", "Axo", "Empty", "Level 1"])
+check("views: what each one shows, links included",
+      by_name["Level 1"]["s"] == [0, 1, 2] and by_name["A-A"]["s"] == [1, 2])
+check("views: plan cut and depth from the view range",
+      close(by_name["Level 1"]["z"], [10 * FT, 14 * FT]))
+check("views: section looks from its origin to the far clip",
+      close(by_name["A-A"]["z"], [-30 * FT, 0.25 * FT]))
+check("views: 3D view has no depth limits and no crop",
+      by_name["Axo"]["z"] is None and by_name["Axo"]["x"] is None and by_name["Axo"]["box"] is None)
+
+sheets = viz.read_sheets(_Doc(), views, view_index, scene.origin)
+check("sheets: viewports of drawable views, measured from the paper corner",
+      len(sheets) == 1 and len(sheets[0]["vp"]) == 1 and sheets[0]["n"] == "A1"
+      and close(sheets[0]["vp"][0]["box"], [0.5 * FT, 0.5 * FT, 2.5 * FT, 1.5 * FT])
+      and close([sheets[0]["w"], sheets[0]["h"]], [3 * FT, 2 * FT]))
+check("sheets: exact view-to-paper mapping",
+      close(sheets[0]["vp"][0]["m"], [1.5 * FT, 1.0 * FT, 0.01, 0.0, 0.0, 0.01]))
+
+
+class _Param(object):
+    StorageType = "String"
+
+    def __init__(self, name, value):
+        self.Definition = type("Definition", (object,), {"Name": name})()
+        self.value = value
+
+    def AsValueString(self):
+        return None
+
+    def AsString(self):
+        return self.value
+
+
+class _Typed(object):
+    Parameters = [_Param("Mark", "M1"), _Param("Empty", None)]
+
+    def GetTypeId(self):
+        return _Id(7)
+
+
+class _TypeDoc(object):
+    PathName, Title, reads = "", "model", 0
+
+    def GetElement(self, element_id):
+        _TypeDoc.reads += 1
+        return type("Type", (object,), {"Parameters": [_Param("Fire Rating", "60")]})()
+
+
+reader, scene, source = viz.element_data_reader(), core.Scene(), _TypeDoc()
+rows = reader(_Typed(), source, scene)
+reader(_Typed(), source, scene)
+check("parameters: own then type, empty ones skipped, each type read once",
+      [r[2] for r in rows] == [0, 1] and _TypeDoc.reads == 1)
+
+
 # ---- the viewer takes a payload -------------------------------------------
 template = read(viz.TEMPLATE)
 page = core.render_html({"viz": {"site": {"place": u"\u0627\u0644\u0631\u064a\u0627\u0636"}}}, template)
@@ -312,6 +568,8 @@ def options_window():
     check("options: current view and saved choices shown",
           window.view_cb.SelectedIndex == 1 and window.quality_cb.SelectedIndex == 1
           and window.links_cb.IsChecked is False and window.quality_cb.Items.Count == len(viz.QUALITY))
+    check("options: element data on and CAD off by default",
+          window.data_cb.IsChecked is True and window.cad_cb.IsChecked is False)
 
     shot = os.environ.get("DEE_SHOT")
     if shot:
@@ -341,7 +599,9 @@ def options_window():
     window.open_click(None, None)
     check("options: Open saves the choices and picks the view",
           window.chosen is views[0] and window.closed
-          and store[viz.SETTINGS_NAME] == {"quality": 2, "include_links": True})
+          and store[viz.SETTINGS_NAME] == {"quality": 2, "include_links": True,
+                                           "include_data": True, "include_views": True,
+                                           "include_cad": False})
     window = scope["DeeVizOptions"](xaml, views, None)
     window.cancel_click(None, None)
     check("options: Cancel opens nothing", window.chosen is None)

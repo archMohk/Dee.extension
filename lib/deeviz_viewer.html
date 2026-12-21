@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#10141a;color:#e8ebf0;
-  font:12px/1.45 "Segoe UI",system-ui,sans-serif;user-select:none}
+  font:12px/1.45 "Segoe UI",system-ui,sans-serif;user-select:none;color-scheme:dark}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
 .glass{background:rgba(18,22,29,.84);border:1px solid rgba(255,255,255,.09);border-radius:10px;
   backdrop-filter:blur(12px);box-shadow:0 8px 28px rgba(0,0,0,.35)}
@@ -71,6 +71,35 @@ select option{background:#171b23}
 #sp_track{width:260px;height:4px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden}
 #sp_fill{height:100%;width:8%;background:#ffa23a;transition:width .2s}
 #err{color:#ff8a80;max-width:520px;text-align:center}
+#marks{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+body.clean #marks{display:none}
+#info{position:fixed;left:12px;top:256px;width:300px;max-height:calc(100% - 330px);display:none;flex-direction:column}
+#info.show{display:flex}
+.ih{display:flex;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid rgba(255,255,255,.08)}
+.ih b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ih select{flex:1;min-width:0}
+#info .acts button{padding:3px 5px}
+#info .acts{padding:2px 10px;border-bottom:1px solid rgba(255,255,255,.08)}
+#info .acts .btns{margin:5px 0;gap:4px;align-items:center}
+#info .acts small{opacity:.55;flex:0 0 100%}
+#a_color{width:30px;height:24px;padding:1px;background:none;border:1px solid rgba(255,255,255,.2);border-radius:6px;cursor:pointer}
+#i_body{overflow-y:auto;padding:4px 10px 10px;min-height:0;user-select:text}
+#i_body table{width:100%;border-collapse:collapse}
+#i_body td{padding:1px 0;vertical-align:top;overflow-wrap:anywhere}
+#i_body td:first-child{opacity:.6;padding-right:8px;width:44%}
+#i_body details{margin-top:6px}
+#i_body summary{cursor:pointer;color:#ffb347}
+input[type=text]{width:100%;background:rgba(255,255,255,.07);color:#e8ebf0;border:1px solid rgba(255,255,255,.12);border-radius:6px;font:inherit;padding:4px 8px}
+#v_list{max-height:190px;overflow-y:auto;margin-top:6px}
+#v_list label span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v_list label i{font-style:normal;opacity:.45}
+#preview{position:fixed;left:324px;bottom:70px;display:none;flex-direction:column;z-index:3}
+#preview.show{display:flex}
+#preview .ih{width:0;min-width:100%}
+#p_canvas{display:block;background:#fff;cursor:zoom-in;align-self:center}
+#preview .note{padding:3px 10px 6px;width:0;min-width:100%}
+body.clean #info,body.clean #preview{display:none}
+@media (max-width:950px){#preview{left:12px}}
 @media (max-width:1010px){#bar{gap:3px}#bar button{padding:6px 6px}}
 @media (max-width:950px){#bar{left:12px;transform:none;flex-wrap:wrap;max-width:calc(100% - 328px)}
   #bar .gap{display:none}#legend{bottom:130px}}
@@ -79,6 +108,7 @@ body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.cle
 </head>
 <body>
 <canvas id="gl" tabindex="0"></canvas>
+<canvas id="marks"></canvas>
 
 <div id="title" class="glass"><b>Dee<i>Viz</i></b><div id="t_sub"></div><div id="t_stat"></div></div>
 <canvas id="compass" class="glass" width="312" height="312"
@@ -88,6 +118,20 @@ body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.cle
   <section>
     <h3>View style <span>1-8</span></h3>
     <div class="body"><div class="styles" id="styles"></div></div>
+  </section>
+
+  <section>
+    <h3>Visibility (VV) <span>X / Z / R</span></h3>
+    <div class="body">
+      <div class="btns">
+        <button id="v_all">Show all</button>
+        <button id="v_none">Hide all</button>
+        <button id="v_undo">Undo fixes</button>
+      </div>
+      <input type="text" id="v_find" placeholder="Find a category">
+      <div id="v_list"></div>
+      <div class="note" id="v_cad"></div>
+    </div>
   </section>
 
   <section>
@@ -161,6 +205,37 @@ body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.cle
 
 <div id="legend" class="glass"></div>
 
+<div id="info" class="glass">
+  <div class="ih"><b id="i_title"></b><button id="i_close" title="Clear the selection (Esc)">&times;</button></div>
+  <div class="acts">
+    <div class="btns">
+      <button id="a_hide" title="Key X">Hide</button>
+      <button id="a_iso" title="Key Z">Isolate</button>
+      <button id="a_zoom">Zoom to</button>
+    </div>
+    <div class="btns">
+      <button id="a_cat">Hide category</button>
+      <button id="a_catiso">Isolate category</button>
+    </div>
+    <div class="btns">
+      <small>Fix a glitch or flicker (remembered for this model)</small>
+      <button id="a_front" title="Draw it over whatever flickers against it">To front</button>
+      <button id="a_back" title="Draw it under its neighbours">To back</button>
+      <input type="color" id="a_color" title="Change colour">
+      <button id="a_remove">Remove</button>
+      <button id="a_reset">Reset</button>
+    </div>
+    <div class="btns"><button id="a_prev" class="on">Show in view / sheet</button></div>
+  </div>
+  <div id="i_body"></div>
+</div>
+
+<div id="preview" class="glass">
+  <div class="ih"><select id="p_view"></select><button id="p_big" title="Bigger / smaller">&#10530;</button><button id="p_close">&times;</button></div>
+  <canvas id="p_canvas"></canvas>
+  <div class="note">Click a view to zoom to the element. Drawn by DeeViz: no annotations.</div>
+</div>
+
 <div id="bar" class="glass">
   <button id="nav_orbit" class="on">Orbit</button>
   <button id="nav_walk">Walk</button>
@@ -180,6 +255,8 @@ body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.cle
 <div id="help" class="glass">
   <h2>DeeViz controls</h2>
   <table>
+    <tr><td>Click</td><td>Select an element; Ctrl+click adds or removes</td></tr>
+    <tr><td>X, Z, R</td><td>Hide, isolate, show everything again</td></tr>
     <tr><td>Left drag</td><td>Orbit (look around when walking or flying)</td></tr>
     <tr><td>Right / middle drag</td><td>Pan</td></tr>
     <tr><td>Wheel</td><td>Move toward the pointer</td></tr>
@@ -344,7 +421,7 @@ function savePrefs(){
    geometry
    ================================================================== */
 var parts, nParts, els, strs, colors, nVerts = 0, nOpaque = 0;
-var pos16, qmin, qscale, bmin, bmax, diag, centre;
+var pos, keyQ, elOfVert, qmin = [0,0,0], qscale = [1,1,1], bmin, bmax, diag, centre;
 var eboxF = null, elemParts = null;
 var catColors = null, catList = [];
 
@@ -362,6 +439,45 @@ function unpack(field){
   return new Response(stream).arrayBuffer().then(function(buf){ return new Uint8Array(buf); });
 }
 
+/* Positions to metres. Elements are laid out biggest first, so drawing
+   the front of the buffer gives the walls and floors when a large model
+   has to be thinned while the camera moves. */
+function prepareGeometry(q16, eq, ebf){
+  var n = els.length, gq = DATA.qmin, gs = DATA.qscale, i, p;
+  eboxF = new Float32Array(n*6);
+  for (i = 0; i < n*6; i++) eboxF[i] = ebf ? ebf[i] : gq[i % 3] + eq[i]*gs[i % 3];
+  var size = new Float64Array(n);
+  for (i = 0; i < n; i++){
+    var dx = eboxF[i*6+3]-eboxF[i*6], dy = eboxF[i*6+4]-eboxF[i*6+1], dz = eboxF[i*6+5]-eboxF[i*6+2];
+    size[i] = dx*dx + dy*dy + dz*dz;
+  }
+  var solid = [], glass = [];
+  for (p = 0; p < nParts; p++) (parts[p*4+2]*3 < nOpaque ? solid : glass).push(p);
+  solid.sort(function(a, b){ return size[parts[b*4]] - size[parts[a*4]] || a - b; });
+  var order = solid.concat(glass), sorted = new Uint32Array(nParts*4), at = 0;
+  pos = new Float32Array(nVerts*3);
+  keyQ = new Uint16Array(nVerts*3);
+  elOfVert = new Uint32Array(nVerts);
+  for (i = 0; i < order.length; i++){
+    p = order[i];
+    var el = parts[p*4], v0 = parts[p*4+2]*3, vc = parts[p*4+3]*3;
+    var o = [], s = [], a;
+    for (a = 0; a < 3; a++){
+      o.push(ebf ? eboxF[el*6+a] : gq[a]);
+      s.push(ebf ? (eboxF[el*6+3+a] - eboxF[el*6+a])/65535 : gs[a]);
+    }
+    for (var v = 0; v < vc*3; v++){
+      var q = q16[v0*3 + v];
+      keyQ[at*3 + v] = q;
+      pos[at*3 + v] = o[v % 3] + q*s[v % 3];
+    }
+    elOfVert.fill(el, at, at + vc);
+    sorted[i*4] = el; sorted[i*4+1] = parts[p*4+1]; sorted[i*4+2] = at/3; sorted[i*4+3] = vc/3;
+    at += vc;
+  }
+  parts = sorted;
+}
+
 /* Flat face normals, then smoothed across edges flatter than 40 degrees
    inside one part, so pipes and curved walls look round while boxes
    stay crisp. */
@@ -371,8 +487,8 @@ function buildNormals(){
   var i, p;
   for (i = 0; i < nVerts; i += 3){
     var a = i*3, b = a+3, c = a+6;
-    var ax = (pos16[b]-pos16[a])*qscale[0], ay = (pos16[b+1]-pos16[a+1])*qscale[1], az = (pos16[b+2]-pos16[a+2])*qscale[2];
-    var bx = (pos16[c]-pos16[a])*qscale[0], by = (pos16[c+1]-pos16[a+1])*qscale[1], bz = (pos16[c+2]-pos16[a+2])*qscale[2];
+    var ax = pos[b]-pos[a], ay = pos[b+1]-pos[a+1], az = pos[b+2]-pos[a+2];
+    var bx = pos[c]-pos[a], by = pos[c+1]-pos[a+1], bz = pos[c+2]-pos[a+2];
     var nx = ay*bz-az*by, ny = az*bx-ax*bz, nz = ax*by-ay*bx;
     var l = Math.sqrt(nx*nx+ny*ny+nz*nz);
     if (l > 0){ nx/=l; ny/=l; nz/=l; } else { nx = 0; ny = 0; nz = 1; }
@@ -384,7 +500,7 @@ function buildNormals(){
     if (smooth){
       map = new Map();
       for (v = v0; v < v0+vc; v++){
-        k = pos16[v*3] + pos16[v*3+1]*65536 + pos16[v*3+2]*4294967296;
+        k = keyQ[v*3] + keyQ[v*3+1]*65536 + keyQ[v*3+2]*4294967296;
         list = map.get(k);
         if (list) list.push(v); else map.set(k, [v]);
       }
@@ -394,7 +510,7 @@ function buildNormals(){
       var fx = face[t], fy = face[t+1], fz = face[t+2];
       var sx = fx, sy = fy, sz = fz;
       if (smooth){
-        list = map.get(pos16[v*3] + pos16[v*3+1]*65536 + pos16[v*3+2]*4294967296);
+        list = map.get(keyQ[v*3] + keyQ[v*3+1]*65536 + keyQ[v*3+2]*4294967296);
         if (list.length > 1 && list.length < 64){
           sx = 0; sy = 0; sz = 0;
           for (var j = 0; j < list.length; j++){
@@ -474,6 +590,7 @@ function floorBelow(x, y, fromZ){
   if (!eboxF) return null;
   for (var e = 0; e < els.length; e++){
     var o = e*6;
+    if (!vis[e]) continue;
     if (x < eboxF[o] || x > eboxF[o+3] || y < eboxF[o+1] || y > eboxF[o+4]) continue;
     if (eboxF[o+2] > fromZ || (best !== null && eboxF[o+5] <= best)) continue;
     var list = elemParts[e];
@@ -481,16 +598,16 @@ function floorBelow(x, y, fromZ){
       var p = list[i], v0 = parts[p*4+2]*3, vc = parts[p*4+3]*3;
       for (var v = v0; v < v0+vc; v += 3){
         var a = v*3, b = a+3, c = a+6;
-        var ax = qmin[0]+pos16[a]*qscale[0], ay = qmin[1]+pos16[a+1]*qscale[1];
-        var bx = qmin[0]+pos16[b]*qscale[0], by = qmin[1]+pos16[b+1]*qscale[1];
-        var cx = qmin[0]+pos16[c]*qscale[0], cy = qmin[1]+pos16[c+1]*qscale[1];
+        var ax = pos[a], ay = pos[a+1];
+        var bx = pos[b], by = pos[b+1];
+        var cx = pos[c], cy = pos[c+1];
         var den = (by-cy)*(ax-cx) + (cx-bx)*(ay-cy);
         if (Math.abs(den) < 1e-9) continue;
         var w1 = ((by-cy)*(x-cx) + (cx-bx)*(y-cy))/den;
         var w2 = ((cy-ay)*(x-cx) + (ax-cx)*(y-cy))/den;
         var w3 = 1 - w1 - w2;
         if (w1 < 0 || w2 < 0 || w3 < 0) continue;
-        var z = qmin[2] + (w1*pos16[a+2] + w2*pos16[b+2] + w3*pos16[c+2])*qscale[2];
+        var z = w1*pos[a+2] + w2*pos[b+2] + w3*pos[c+2];
         if (z <= fromZ && (best === null || z > best) && !clipped(x, y, z)) best = z;
       }
     }
@@ -534,27 +651,56 @@ var CLIP = [
 "  }",
 "}"].join("\n");
 
+/* one texel per element: draw order, flags (1 hidden, 2 recoloured,
+   4 selected) and the new colour */
+var STATE = [
+"uniform highp sampler2D u_state;",
+"layout(location=3) in uint a_el;",
+"vec4 elState(){ return texelFetch(u_state, ivec2(int(a_el & 1023u), int(a_el >> 10u)), 0); }"].join("\n");
+
 var VS_SCENE = GLSL + [
+STATE,
 "layout(location=0) in vec3 a_pos;",
 "layout(location=1) in vec4 a_nrm;",
 "layout(location=2) in vec4 a_col;",
 "uniform mat4 u_vp;",
+"uniform vec3 u_eye;",
 "uniform vec3 u_qmin;",
 "uniform vec3 u_qscale;",
+"uniform int u_ground;",
 "out vec3 v_p;",
 "out vec3 v_n;",
 "out vec4 v_c;",
+"flat out int v_flags;",
 "void main(){",
 "  v_p = u_qmin + a_pos * u_qscale;",
 "  v_n = a_nrm.xyz;",
 "  v_c = a_col;",
-"  gl_Position = u_vp * vec4(v_p, 1.0);",
+"  v_flags = 0;",
+"  vec3 p = v_p;",
+"  if (u_ground == 0){",
+"    vec4 st = elState();",
+"    v_flags = int(st.g + 0.5);",
+"    if ((v_flags & 1) != 0){ gl_Position = vec4(0.0, 0.0, 3.0, 1.0); return; }",
+"    if ((v_flags & 2) != 0){",
+"      int c = int(st.b + 0.5);",
+"      v_c.rgb = vec3(float((c >> 16) & 255), float((c >> 8) & 255), float(c & 255))/255.0;",
+"    }",
+/* draw order: move along the line of sight, so nothing shifts on screen */
+"    if (st.r != 0.0){",
+"      vec3 d = u_eye - p;",
+"      float dist = max(length(d), 0.001);",
+"      p += d/dist * st.r * (0.0008 + dist*0.00006);",
+"    }",
+"  }",
+"  gl_Position = u_vp * vec4(p, 1.0);",
 "}"].join("\n");
 
 var FS_SCENE = GLSL + [
 "in vec3 v_p;",
 "in vec3 v_n;",
 "in vec4 v_c;",
+"flat in int v_flags;",
 "uniform vec3 u_eye;",
 "uniform vec3 u_fwd;",
 "uniform vec3 u_right;",
@@ -601,6 +747,8 @@ CLIP,
 "  vec3 albedo = pow(base.rgb, vec3(2.2));",
 "  if (u_style == 1 || u_style == 3){ albedo = vec3(0.78); if (glass) albedo = vec3(0.42,0.55,0.66); }",
 "  if (u_style == 2){ albedo = vec3(0.42,0.33,0.235); if (glass) albedo = vec3(0.20,0.32,0.34); }",
+"  if ((v_flags & 2) != 0) albedo = pow(base.rgb, vec3(2.2));",
+"  bool picked = (v_flags & 4) != 0;",
 "  if (u_ground == 1){",
 "    float g = 0.65*vnoise(v_p.xy*0.35) + 0.35*vnoise(v_p.xy*2.1);",
 "    albedo = (u_style == 1 || u_style == 3) ? vec3(0.62) : (u_style == 2 ? vec3(0.31,0.25,0.18) : vec3(0.125,0.14,0.092)*(0.86+0.28*g));",
@@ -616,11 +764,13 @@ CLIP,
 "  if (u_style == 6){",
 "    float rim = pow(1.0 - abs(dot(n, V)), 2.0);",
 "    o_col = vec4(mix(vec3(0.05,0.28,0.55), vec3(0.45,0.85,1.0), rim), 0.05 + 0.30*rim);",
+"    if (picked) o_col = vec4(1.0, 0.5, 0.08, 0.8);",
 "    return;",
 "  }",
 "  if (u_style == 4){",
 "    float k = 0.38 + 0.62*abs(dot(n, normalize(V + vec3(0.25,0.15,0.55))));",
 "    o_col = vec4(pow(base.rgb, vec3(2.2))*k, glass ? base.a : 1.0);",
+"    if (picked) o_col = vec4(mix(o_col.rgb, vec3(1.0,0.36,0.02), 0.65), max(o_col.a, 0.75));",
 "    return;",
 "  }",
 "  vec3 amb = mix(u_bounce, u_amb, n.z*0.5 + 0.5);",
@@ -638,10 +788,12 @@ CLIP,
 "    col += vec3(1.0,0.68,0.34)*u_glow*0.85;",
 "    a = max(a, u_glow*0.8);",
 "  }",
+"  if (picked){ col = vec3(1.0,0.32,0.01)*clamp(0.4 + dot(col, vec3(0.2126,0.7152,0.0722))*0.4, 0.4, 1.0); a = max(a, 0.75); }",
 "  o_col = vec4(col, a);",
 "}"].join("\n");
 
 var VS_DEPTH = GLSL + [
+STATE,
 "layout(location=0) in vec3 a_pos;",
 "layout(location=2) in vec4 a_col;",
 "uniform mat4 u_vp;",
@@ -652,6 +804,7 @@ var VS_DEPTH = GLSL + [
 "void main(){",
 "  v_p = u_qmin + a_pos * u_qscale;",
 "  v_a = a_col.a;",
+"  if ((int(elState().g + 0.5) & 1) != 0){ gl_Position = vec4(0.0, 0.0, 3.0, 1.0); return; }",
 "  gl_Position = u_vp * vec4(v_p, 1.0);",
 "}"].join("\n");
 
@@ -956,20 +1109,24 @@ function initGL(nrm, col){
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     return b;
   }
-  buf.pos = vbo(pos16);
+  buf.pos = vbo(pos);
   buf.nrm = vbo(nrm);
   buf.col = vbo(col);
+  buf.el = vbo(elOfVert);
   vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, buf.pos);
   gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 3, gl.UNSIGNED_SHORT, false, 0, 0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, buf.nrm);
   gl.enableVertexAttribArray(1);
   gl.vertexAttribPointer(1, 4, gl.BYTE, true, 0, 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, buf.col);
   gl.enableVertexAttribArray(2);
   gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf.el);
+  gl.enableVertexAttribArray(3);
+  gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_INT, 0, 0);
 
   vaoGround = gl.createVertexArray();
   gl.bindVertexArray(vaoGround);
@@ -1152,7 +1309,10 @@ function updateGround(){
 }
 function setClipUniforms(pr){
   gl.uniform1f(pr.u.u_cutZ, cutZ());
-  var b = VIZ.box, on_ = !!(b && S.sbox);
+  setBoxUniforms(pr, S.sbox ? VIZ.box : null);
+}
+function setBoxUniforms(pr, b){
+  var on_ = !!b;
   gl.uniform1f(pr.u.u_boxOn, on_ ? 1 : 0);
   if (on_){
     var r = b.r;                                   /* rows -> columns */
@@ -1210,6 +1370,7 @@ function renderShadow(sm){
   gl.uniform3fv(pr.u.u_qmin, qmin);
   gl.uniform3fv(pr.u.u_qscale, qscale);
   setClipUniforms(pr);
+  bindTex(1, stateTex, pr.u.u_state);
   gl.bindVertexArray(vao);
   gl.drawArrays(gl.TRIANGLES, 0, nVerts);
   gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -1266,7 +1427,7 @@ function renderSample(){
   /* camera */
   var B = basis(); lastBasis = B;
   var aspect = w/h, tanX = B.tanY*aspect;
-  var near = clamp(cam.dist*0.003, 0.05, 2), far = diag*14 + cam.dist*2 + 2000;
+  var near = clamp(cam.dist*0.004, 0.1, 2), far = diag*14 + cam.dist*2 + 2000;
   var jx = 0, jy = 0;
   if (sample > 0){ jx = halton(sample, 2) - 0.5; jy = halton(sample, 3) - 0.5; }
   var proj = new Float32Array([
@@ -1311,6 +1472,7 @@ function renderSample(){
   gl.uniform1i(pr.u.u_style, style);
   setClipUniforms(pr);
   bindTex(0, shadow.tex, pr.u.u_shadow);
+  bindTex(1, stateTex, pr.u.u_state);
 
   var xray = S.style === "xray";
   function opaqueState(){ gl.disable(gl.BLEND); gl.depthMask(true); }
@@ -1322,6 +1484,7 @@ function renderSample(){
     gl.bindVertexArray(vaoGround);
     gl.vertexAttrib4f(1, 0, 0, 1, 0);
     gl.vertexAttrib4f(2, 0.5, 0.5, 0.5, 1);
+    gl.vertexAttribI4ui(3, 0, 0, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
   gl.uniform3fv(pr.u.u_qmin, qmin);
@@ -1338,8 +1501,9 @@ function renderSample(){
     gl.enable(gl.DEPTH_TEST);
   } else {
     opaqueState();
-    if (nOpaque > 0) gl.drawArrays(gl.TRIANGLES, 0, nOpaque);
-    if (!hours && nVerts > nOpaque){
+    var solid = drawFrac < 1 ? Math.floor(nOpaque*drawFrac/3)*3 : nOpaque;
+    if (solid > 0) gl.drawArrays(gl.TRIANGLES, 0, solid);
+    if (!hours && nVerts > nOpaque && drawFrac > 0.5){
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1418,9 +1582,11 @@ function renderSample(){
   gl.uniform1i(P.present.u.u_style, style);
   quad();
   sample++;
+  if (!job) drawMarks(vp);
 }
 
-function invalidate(){ sample = 0; }
+var drawFrac = 1, moveFrac = 1, lastTouch = -1e9, thinned = false;
+function invalidate(){ sample = 0; lastTouch = performance.now(); }
 
 function canvasSize(){
   var cv = $("gl"), w, h;
@@ -1450,7 +1616,16 @@ function loop(ts){
   }
   if (move(dt)) invalidate();
   canvasSize();
+  var moving = ts - lastTouch < 160 && !job;
+  if (!moving && thinned){ sample = 0; thinned = false; }
   if (sample < total()){
+    drawFrac = 1;
+    if (moving && nVerts > 1500000){
+      if (dt > 0.045) moveFrac = Math.max(0.12, moveFrac*0.8);
+      else if (dt < 0.022) moveFrac = Math.min(1, moveFrac*1.15);
+      if (S.style !== "hours" || sample === 0) drawFrac = moveFrac;
+    }
+    if (drawFrac < 1) thinned = true;
     renderSample();
     var n = total();
     if (sample === 1) drawCompass();
@@ -1568,16 +1743,24 @@ function wireInput(){
     cv.setPointerCapture(e.pointerId);
     var kind = e.button === 0 ? "rot" : "pan";
     if (e.button === 2 && e.shiftKey) kind = "time";
-    drag = { kind:kind, x:e.clientX, y:e.clientY };
+    drag = { kind:kind, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY,
+             button:e.button, t:performance.now() };
     e.preventDefault();
   });
-  on(cv, "pointerup", function(){ drag = null; });
+  on(cv, "pointerup", function(e){
+    /* a press that did not travel is a click: select */
+    if (drag && drag.button === 0 && performance.now() - drag.t < 600 &&
+        Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < 5)
+      clickSelect(e.clientX, e.clientY, e.ctrlKey || e.metaKey || e.shiftKey);
+    drag = null;
+  });
   on(cv, "pointercancel", function(){ drag = null; });
   on(cv, "pointermove", function(e){
     if (!drag) return;
     var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY;
     if (!dx && !dy) return;
+    if (drag.button === 0 && Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < 5) return;
     if (drag.kind === "rot"){
       var t = target();
       var sp = cam.mode === "orbit" ? 0.0055 : 0.0038;
@@ -1632,7 +1815,7 @@ function wireInput(){
   });
   on(window, "keydown", function(e){
     var tag = (document.activeElement && document.activeElement.type) || "";
-    if (tag === "number" || tag === "date" || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (tag === "number" || tag === "date" || tag === "text" || e.ctrlKey || e.altKey || e.metaKey) return;
     if (document.activeElement && document.activeElement !== cv) document.activeElement.blur();
     keys[e.code] = true;
     if (/^Digit[1-8]$/.test(e.code)) setStyle(STYLES[+e.code.slice(5) - 1].k);
@@ -1642,10 +1825,16 @@ function wireInput(){
       timeChanged();
     }
     else if (e.code === "KeyF") fit();
+    else if (e.code === "KeyX" || e.code === "Delete") hideSelection();
+    else if (e.code === "KeyZ") isolateSelection();
+    else if (e.code === "KeyR") showAll();
     else if (e.code === "KeyH") document.body.classList.toggle("clean");
     else if (e.code === "KeyP") shot();
     else if (e.code === "Space"){ if (cam.mode === "walk") setMode("fly"); else startWalking(); }
-    else if (e.code === "Escape"){ $("help").style.display = "none"; setMode("orbit"); }
+    else if (e.code === "Escape"){
+      $("help").style.display = "none";
+      if (sel.length) setSelection([]); else setMode("orbit");
+    }
     if (e.code === "KeyF" || e.code === "Escape") invalidate();
     if (e.code === "Space" || /^Arrow/.test(e.code)) e.preventDefault();
   });
@@ -1729,6 +1918,846 @@ function wireCompass(){
   on(c, "pointerdown", function(e){ down = true; c.setPointerCapture(e.pointerId); set(e); });
   on(c, "pointermove", function(e){ if (down) set(e); });
   on(c, "pointerup", function(){ down = false; });
+}
+
+/* ==================================================================
+   element state: hidden, draw order, colour, selection
+   ================================================================== */
+var sel = [], tempHidden = null, catOff = {}, fixes = {}, vis = null, autoLayer = null;
+var STATE_W = 1024, stateH = 1, stateData = null, stateTex = null;
+
+function catOf(i){ return strs[els[i][0]]; }
+function elKey(i){ return strs[els[i][5]] + "/" + els[i][4]; }
+/* Glitch fixes and category choices are remembered per Revit model. */
+function storeKey(){ return "deeviz-fix:" + (DATA.model || ""); }
+function loadFixes(){
+  try {
+    var got = JSON.parse(localStorage.getItem(storeKey()) || "{}");
+    fixes = got.fixes || {}; catOff = got.cats || {};
+  } catch (e) {}
+}
+function saveFixes(){
+  try { localStorage.setItem(storeKey(), JSON.stringify({ fixes:fixes, cats:catOff })); } catch (e) {}
+}
+
+/* Faces lying in one plane flicker against each other. Find the elements
+   that share a plane and draw the smaller one (a finish, a patch, a rug)
+   just on top of the larger (the floor or wall under it). */
+function autoLayers(){
+  var n = els.length, planes = new Map(), p, v, i, k;
+  for (p = 0; p < nParts; p++){
+    var el = parts[p*4], v0 = parts[p*4+2]*3, vc = parts[p*4+3]*3;
+    for (v = v0; v < v0+vc; v += 3){
+      var a = v*3;
+      var ux = pos[a+3]-pos[a], uy = pos[a+4]-pos[a+1], uz = pos[a+5]-pos[a+2];
+      var wx = pos[a+6]-pos[a], wy = pos[a+7]-pos[a+1], wz = pos[a+8]-pos[a+2];
+      var nx = uy*wz-uz*wy, ny = uz*wx-ux*wz, nz = ux*wy-uy*wx;
+      var len = Math.sqrt(nx*nx+ny*ny+nz*nz);
+      if (len < 1e-5) continue;
+      var axis, sign;
+      if (Math.abs(nz) > 0.999*len){ axis = 2; sign = nz > 0 ? 1 : 0; }
+      else if (Math.abs(nx) > 0.999*len){ axis = 0; sign = nx > 0 ? 1 : 0; }
+      else if (Math.abs(ny) > 0.999*len){ axis = 1; sign = ny > 0 ? 1 : 0; }
+      else continue;
+      var key = Math.round(pos[a+axis]*400)*6 + axis*2 + sign;
+      var m = planes.get(key);
+      if (!m) planes.set(key, m = new Map());
+      var r = m.get(el);
+      if (!r) m.set(el, r = [0, 1e30, 1e30, -1e30, -1e30]);
+      r[0] += len/2;
+      var s = axis === 0 ? 1 : 0, t = axis === 2 ? 1 : 2;
+      for (k = 0; k < 9; k += 3){
+        var cs = pos[a+k+s], ct = pos[a+k+t];
+        if (cs < r[1]) r[1] = cs;
+        if (ct < r[2]) r[2] = ct;
+        if (cs > r[3]) r[3] = cs;
+        if (ct > r[4]) r[4] = ct;
+      }
+    }
+  }
+  var size = new Float64Array(n);
+  for (i = 0; i < n; i++){
+    var dx = eboxF[i*6+3]-eboxF[i*6], dy = eboxF[i*6+4]-eboxF[i*6+1], dz = eboxF[i*6+5]-eboxF[i*6+2];
+    size[i] = dx*dy + dy*dz + dx*dz;
+  }
+  var under = new Map();
+  planes.forEach(function(m){
+    if (m.size < 2) return;
+    var list = Array.from(m);
+    if (list.length > 300){
+      list.sort(function(x, y){ return y[1][0] - x[1][0]; });
+      list.length = 300;
+    }
+    for (var i = 0; i < list.length; i++) for (var j = i+1; j < list.length; j++){
+      var a = list[i][1], b = list[j][1];
+      if (Math.min(a[3], b[3]) - Math.max(a[1], b[1]) <= 0.05) continue;
+      if (Math.min(a[4], b[4]) - Math.max(a[2], b[2]) <= 0.05) continue;
+      var x = list[i][0], y = list[j][0];
+      var xBelow = size[x] > size[y] || (size[x] === size[y] && x < y);
+      var top = xBelow ? y : x, bottom = xBelow ? x : y;
+      var set = under.get(top);
+      if (!set) under.set(top, set = new Set());
+      set.add(bottom);
+    }
+  });
+  var layer = new Float32Array(n);
+  Array.from(under.keys())
+    .sort(function(x, y){ return size[y] - size[x] || x - y; })
+    .forEach(function(e){
+      var most = 0;
+      under.get(e).forEach(function(b){ most = Math.max(most, layer[b]); });
+      layer[e] = Math.min(6, most + 1);
+    });
+  return layer;
+}
+
+function initState(){
+  var n = Math.max(1, els.length);
+  stateH = Math.ceil(n/STATE_W);
+  stateData = new Float32Array(STATE_W*stateH*4);
+  tempHidden = new Uint8Array(n);
+  vis = new Uint8Array(n);
+  autoLayer = autoLayers();
+  loadFixes();
+  stateTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, stateTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, STATE_W, stateH, 0, gl.RGBA, gl.FLOAT, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  applyState();
+}
+
+var previewTimer = null;
+function applyState(){
+  var chosen = new Set(sel);
+  for (var i = 0; i < els.length; i++){
+    var f = fixes[elKey(i)];
+    vis[i] = (tempHidden[i] || catOff[catOf(i)] || (f && f.h)) ? 0 : 1;
+    var flags = vis[i] ? 0 : 1, packed = 0;
+    if (f && f.c){ flags |= 2; packed = parseInt(f.c.slice(1), 16); }
+    if (chosen.has(i)) flags |= 4;
+    stateData[i*4] = autoLayer[i] + ((f && f.l) || 0);
+    stateData[i*4+1] = flags;
+    stateData[i*4+2] = packed;
+  }
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, stateTex);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, STATE_W, stateH, gl.RGBA, gl.FLOAT, stateData);
+  shadow.key = "";
+  floorCheck = 1;
+  invalidate();
+  if (pv.open){
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(drawPreview, 30);
+  }
+}
+
+/* The box round the selection, drawn over the picture so that an element
+   behind a wall or above a ceiling can still be found. */
+var marksShown = false;
+function drawMarks(vp){
+  if (!sel.length && !marksShown) return;
+  var cv = $("marks"), W = window.innerWidth, H = window.innerHeight;
+  if (cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
+  var g = cv.getContext("2d");
+  g.clearRect(0, 0, W, H);
+  marksShown = sel.length > 0;
+  if (!marksShown) return;
+  var boxes = sel.map(function(i){ return Array.from(eboxF.subarray(i*6, i*6+6)); });
+  if (boxes.length > 60){
+    boxes = [boxes.reduce(function(u, b){
+      return [Math.min(u[0],b[0]), Math.min(u[1],b[1]), Math.min(u[2],b[2]),
+              Math.max(u[3],b[3]), Math.max(u[4],b[4]), Math.max(u[5],b[5])];
+    })];
+  }
+  function clip(x, y, z){
+    return [vp[0]*x + vp[4]*y + vp[8]*z + vp[12], vp[1]*x + vp[5]*y + vp[9]*z + vp[13],
+            vp[3]*x + vp[7]*y + vp[11]*z + vp[15]];
+  }
+  g.strokeStyle = "rgba(255,140,20,.95)"; g.lineWidth = 1.5;
+  g.beginPath();
+  boxes.forEach(function(b){
+    var c = [];
+    for (var k = 0; k < 8; k++) c.push(clip(b[k&1 ? 3 : 0], b[k&2 ? 4 : 1], b[k&4 ? 5 : 2]));
+    for (var i = 0; i < 8; i++) for (var bit = 1; bit < 8; bit <<= 1){
+      if (i & bit) continue;
+      var p = c[i], q = c[i | bit];
+      if (p[2] < 0.05 && q[2] < 0.05) continue;
+      if (p[2] < 0.05 || q[2] < 0.05){
+        var t = (0.05 - p[2])/(q[2] - p[2]);
+        var m = [p[0] + (q[0]-p[0])*t, p[1] + (q[1]-p[1])*t, 0.05];
+        if (p[2] < 0.05) p = m; else q = m;
+      }
+      g.moveTo((p[0]/p[2]*0.5 + 0.5)*W, (0.5 - p[1]/p[2]*0.5)*H);
+      g.lineTo((q[0]/q[2]*0.5 + 0.5)*W, (0.5 - q[1]/q[2]*0.5)*H);
+    }
+  });
+  g.stroke();
+}
+
+/* ==================================================================
+   picking
+   ================================================================== */
+function boxEntry(o, inv, e){
+  var t0 = 0, t1 = 1e30;
+  for (var a = 0; a < 3; a++){
+    var x = (eboxF[e*6+a] - 0.02 - o[a])*inv[a], y = (eboxF[e*6+3+a] + 0.02 - o[a])*inv[a];
+    if (x > y){ var w = x; x = y; y = w; }
+    if (x > t0) t0 = x;
+    if (y < t1) t1 = y;
+    if (t0 > t1) return -1;
+  }
+  return t0;
+}
+/* The element seen at a pointer position, or -1. */
+function pickElement(x, y){
+  var o = cam.eye, d = rayThrough(x, y);
+  var inv = [1/(d[0] || 1e-12), 1/(d[1] || 1e-12), 1/(d[2] || 1e-12)];
+  var found = [], e, i;
+  for (e = 0; e < els.length; e++){
+    if (!vis[e]) continue;
+    var t = boxEntry(o, inv, e);
+    if (t >= 0) found.push([t, e]);
+  }
+  found.sort(function(a, b){ return a[0] - b[0]; });
+  var best = 1e30, hit = -1;
+  for (i = 0; i < found.length; i++){
+    if (found[i][0] > best + 0.1) break;
+    e = found[i][1];
+    var list = elemParts[e], layer = stateData[e*4];
+    for (var k = 0; k < list.length; k++){
+      var p = list[k], v0 = parts[p*4+2]*3, vc = parts[p*4+3]*3;
+      for (var v = v0; v < v0+vc; v += 3){
+        var a = v*3;
+        var ux = pos[a+3]-pos[a], uy = pos[a+4]-pos[a+1], uz = pos[a+5]-pos[a+2];
+        var wx = pos[a+6]-pos[a], wy = pos[a+7]-pos[a+1], wz = pos[a+8]-pos[a+2];
+        var px = d[1]*wz-d[2]*wy, py = d[2]*wx-d[0]*wz, pz = d[0]*wy-d[1]*wx;
+        var det = ux*px+uy*py+uz*pz;
+        if (Math.abs(det) < 1e-12) continue;
+        var sx = o[0]-pos[a], sy = o[1]-pos[a+1], sz = o[2]-pos[a+2];
+        var b1 = (sx*px+sy*py+sz*pz)/det;
+        if (b1 < 0 || b1 > 1) continue;
+        var qx = sy*uz-sz*uy, qy = sz*ux-sx*uz, qz = sx*uy-sy*ux;
+        var b2 = (d[0]*qx+d[1]*qy+d[2]*qz)/det;
+        if (b2 < 0 || b1 + b2 > 1) continue;
+        var tt = (wx*qx+wy*qy+wz*qz)/det;
+        if (tt <= 0.001) continue;
+        var seen = tt - layer*(0.0008 + tt*0.00006);      /* as drawn */
+        if (seen >= best || clipped(o[0]+d[0]*tt, o[1]+d[1]*tt, o[2]+d[2]*tt)) continue;
+        best = seen; hit = e;
+      }
+    }
+  }
+  return hit;
+}
+function clickSelect(x, y, add){
+  var e = pickElement(x, y);
+  if (e < 0){ if (!add && sel.length) setSelection([]); return; }
+  if (add){
+    var next = sel.slice(), k = next.indexOf(e);
+    if (k >= 0) next.splice(k, 1); else next.push(e);
+    setSelection(next);
+  } else setSelection([e]);
+}
+function setSelection(list){
+  sel = list;
+  applyState();
+  showInfo();
+}
+
+/* ==================================================================
+   hide and isolate ("VV"), glitch fixes
+   ================================================================== */
+function hideSelection(){
+  if (!sel.length) return toast("Click an element first");
+  sel.forEach(function(i){ tempHidden[i] = 1; });
+  setSelection([]);
+  toast("Hidden. Press R to bring everything back.");
+}
+function isolateSelection(){
+  if (!sel.length) return toast("Click an element first");
+  var keep = new Set(sel);
+  for (var i = 0; i < els.length; i++) tempHidden[i] = keep.has(i) ? 0 : 1;
+  applyState();
+  toast("Isolated. Press R to bring everything back.");
+}
+function showAll(){
+  tempHidden.fill(0);
+  catOff = {};
+  saveFixes();
+  applyState();
+  buildVV();
+}
+function selectedCategories(){
+  var out = {};
+  sel.forEach(function(i){ out[catOf(i)] = true; });
+  return out;
+}
+function hideCategories(){
+  var chosen = selectedCategories();
+  Object.keys(chosen).forEach(function(c){ catOff[c] = true; });
+  saveFixes(); buildVV(); setSelection([]);
+}
+function isolateCategories(){
+  var chosen = selectedCategories();
+  if (!sel.length) return;
+  for (var i = 0; i < els.length; i++) if (!chosen[catOf(i)]) catOff[catOf(i)] = true;
+  Object.keys(chosen).forEach(function(c){ delete catOff[c]; });
+  saveFixes(); buildVV(); applyState();
+}
+function fixSelection(change){
+  if (!sel.length) return;
+  sel.forEach(function(i){
+    var key = elKey(i), f = fixes[key] || {};
+    change(f);
+    if (f.l || f.c || f.h) fixes[key] = f; else delete fixes[key];
+  });
+  saveFixes();
+}
+function buildVV(){
+  var counts = {}, i;
+  for (i = 0; i < els.length; i++) counts[catOf(i)] = (counts[catOf(i)] || 0) + 1;
+  var find = $("v_find").value.toLowerCase(), list = $("v_list");
+  list.textContent = "";
+  Object.keys(counts).sort().forEach(function(name){
+    if (find && name.toLowerCase().indexOf(find) < 0) return;
+    var label = document.createElement("label"), box = document.createElement("input");
+    var text = document.createElement("span"), count = document.createElement("i");
+    label.className = "check";
+    box.type = "checkbox"; box.checked = !catOff[name];
+    text.textContent = name; count.textContent = counts[name];
+    on(box, "change", function(){
+      if (box.checked) delete catOff[name]; else catOff[name] = true;
+      saveFixes(); applyState(); box.blur();
+    });
+    label.appendChild(box); label.appendChild(text); label.appendChild(count);
+    list.appendChild(label);
+  });
+  $("v_cad").textContent = VIZ.cad
+    ? VIZ.cad + " imported CAD drawing(s) left out. Shift+Click DeeViz in Revit to include them." : "";
+}
+
+/* ==================================================================
+   element data
+   ================================================================== */
+var MAIN_PARAMS = ["Mark","Type Mark","Comments","Type Comments","Description","Length","Width","Height",
+  "Unconnected Height","Thickness","Area","Volume","Structural Material","Material","Base Constraint",
+  "Top Constraint","Base Offset","Sill Height","Head Height","Elevation from Level","Offset from Host",
+  "Fire Rating","Phase Created","Manufacturer","Model","Assembly Code","Keynote","System Name","Size"];
+var TOTALLED = { "Length":1, "Area":1, "Volume":1 };
+
+function paramsOf(i){
+  var list = (DATA.prm && DATA.prm[String(i)]) || [];
+  return list.map(function(p){ return [strs[p[0]], strs[p[1]], p[2] || 0]; });
+}
+function sizeText(i){
+  var k = DATA.dispPerM || 1, unit = DATA.dispUnit || "m";
+  unit = { "Millimeters":"mm", "Centimeters":"cm", "Meters":"m", "Feet":"ft", "Inches":"in" }[unit] || unit;
+  return [0,1,2].map(function(a){
+    return ((eboxF[i*6+3+a] - eboxF[i*6+a])*k).toFixed(k > 10 ? 0 : 2);
+  }).join(" \u00d7 ") + " " + unit;
+}
+function rows(table, list){
+  list.forEach(function(r){
+    if (r[1] === "" || r[1] === undefined) return;
+    var tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td");
+    a.textContent = r[0]; b.textContent = r[1];
+    tr.appendChild(a); tr.appendChild(b); table.appendChild(tr);
+  });
+}
+function group(body, title, list){
+  if (!list.length) return;
+  var d = document.createElement("details"), s = document.createElement("summary"), t = document.createElement("table");
+  s.textContent = title + " (" + list.length + ")";
+  rows(t, list);
+  d.appendChild(s); d.appendChild(t); body.appendChild(d);
+}
+function distinct(values){
+  var seen = {}, out = [];
+  values.forEach(function(v){ if (v && !seen[v]){ seen[v] = 1; out.push(v); } });
+  return out.length > 4 ? out.length + " different" : out.join(", ");
+}
+function summed(values){
+  var total = 0, unit = null;
+  for (var i = 0; i < values.length; i++){
+    var m = /^\s*(-?[\d,]*\.?\d+)\s*(.*)$/.exec(values[i]);
+    if (!m || (unit !== null && m[2] !== unit)) return null;
+    unit = m[2]; total += parseFloat(m[1].replace(/,/g, ""));
+  }
+  return (Math.round(total*1000)/1000) + " " + unit;
+}
+function showInfo(){
+  var box = $("info"), body = $("i_body");
+  if (!sel.length){ box.className = "glass"; closePreview(true); return; }
+  box.className = "glass show";
+  body.textContent = "";
+  var table = document.createElement("table");
+  body.appendChild(table);
+  var last = sel[sel.length-1], e = els[last];
+  var fix = fixes[elKey(last)] || {};
+  var base = colors[parts[(elemParts[last][0] || 0)*4+1]] || [190,190,190];
+  $("a_color").value = fix.c || "#" + [0,1,2].map(function(k){ return ("0" + base[k].toString(16)).slice(-2); }).join("");
+
+  if (sel.length === 1){
+    $("i_title").textContent = strs[e[2]] || strs[e[0]];
+    rows(table, [["Category", strs[e[0]]], ["Family", strs[e[1]]], ["Type", strs[e[2]]], ["Level", strs[e[3]]],
+                 ["Element id", String(e[4])], ["From", strs[e[5]] === "Host model" ? "" : strs[e[5]]],
+                 ["Box size", sizeText(last)]]);
+    var all = paramsOf(last), taken = {}, main = [];
+    MAIN_PARAMS.forEach(function(name){
+      for (var i = 0; i < all.length; i++)
+        if (all[i][0] === name && !taken[name]){ taken[name] = 1; main.push([name, all[i][1]]); }
+    });
+    rows(table, main);
+    group(body, "All element parameters", all.filter(function(p){ return !p[2]; }));
+    group(body, "Type parameters", all.filter(function(p){ return p[2]; }));
+  } else {
+    $("i_title").textContent = sel.length + " elements selected";
+    var count = {};
+    sel.forEach(function(i){ count[catOf(i)] = (count[catOf(i)] || 0) + 1; });
+    rows(table, [["Categories", Object.keys(count).map(function(c){ return c + " \u00d7" + count[c]; }).join(", ")],
+                 ["Types", distinct(sel.map(function(i){ return strs[els[i][2]]; }))],
+                 ["Levels", distinct(sel.map(function(i){ return strs[els[i][3]]; }))]]);
+    var maps = sel.map(function(i){
+      var m = {};
+      paramsOf(i).forEach(function(p){ if (!m[p[0]]) m[p[0]] = p[1]; });
+      return m;
+    });
+    var shared = [];
+    MAIN_PARAMS.forEach(function(name){
+      var values = maps.map(function(m){ return m[name]; }).filter(function(v){ return v !== undefined; });
+      if (!values.length) return;
+      var total = TOTALLED[name] ? summed(values) : null;
+      if (total) shared.push(["Total " + name.toLowerCase(), total + (values.length < sel.length ? " (" + values.length + " have it)" : "")]);
+      else shared.push([name, values.length === sel.length && values.every(function(v){ return v === values[0]; }) ? values[0] : "varies"]);
+    });
+    rows(table, shared);
+  }
+  if (!DATA.prm){
+    var note = document.createElement("div");
+    note.className = "note";
+    note.textContent = "Parameters were not included. Shift+Click DeeViz in Revit to add them.";
+    body.appendChild(note);
+  }
+  if (pv.open){ fillPreviewList(); drawPreview(); }
+}
+function zoomSelection(){
+  if (!sel.length) return;
+  var lo = [1e30,1e30,1e30], hi = [-1e30,-1e30,-1e30];
+  sel.forEach(function(i){
+    for (var a = 0; a < 3; a++){
+      lo[a] = Math.min(lo[a], eboxF[i*6+a]); hi[a] = Math.max(hi[a], eboxF[i*6+3+a]);
+    }
+  });
+  var c = v3mul(v3add(lo, hi), 0.5), radius = Math.max(0.8, v3len(v3sub(hi, lo))/2);
+  setMode("orbit");
+  cam.dist = radius/Math.sin(S.fov*RAD/2)*1.25;
+  cam.eye = v3sub(c, v3mul(forward(), cam.dist));
+  invalidate();
+}
+
+/* ==================================================================
+   preview: the selected element in a Revit view or on a sheet
+   ================================================================== */
+var VIEWS = VIZ.views || [], SHEETS = VIZ.sheets || [];
+var pv = { open:false, big:false, close:false, fb:null, tex:null, depth:null, w:0, h:0 };
+
+/* the crop, or for an uncropped view what it shows: its elements, inside
+   its section box */
+function viewRanges(v){
+  if (v.x && v.y) return { x:v.x.slice(), y:v.y.slice() };
+  if (!v.frame) v.frame = shownRanges(v);
+  return { x:v.frame.x.slice(), y:v.frame.y.slice() };
+}
+function shownRanges(v){
+  var x = [1e30, -1e30], y = [1e30, -1e30];
+  (v.s || []).forEach(function(i){
+    var b = boxInView(v, i);
+    x = [Math.min(x[0], b.lo[0]), Math.max(x[1], b.hi[0])];
+    y = [Math.min(y[0], b.lo[1]), Math.max(y[1], b.hi[1])];
+  });
+  if (x[0] > x[1]) return { x:modelRange(v, v.r), y:modelRange(v, v.u) };
+  if (v.box){
+    var sx = [1e30, -1e30], sy = [1e30, -1e30], R = v.box.r, t = v.box.t;
+    for (var c = 0; c < 8; c++){
+      var q = [0,1,2].map(function(a){ return ((c >> a) & 1 ? v.box.max[a] : v.box.min[a]) - t[a]; });
+      var rel = v3sub([R[0]*q[0] + R[3]*q[1] + R[6]*q[2], R[1]*q[0] + R[4]*q[1] + R[7]*q[2],
+                       R[2]*q[0] + R[5]*q[1] + R[8]*q[2]], v.o);
+      var a = v3dot(rel, v.r), b = v3dot(rel, v.u);
+      sx = [Math.min(sx[0], a), Math.max(sx[1], a)];
+      sy = [Math.min(sy[0], b), Math.max(sy[1], b)];
+    }
+    var cx = [Math.max(x[0], sx[0]), Math.min(x[1], sx[1])], cy = [Math.max(y[0], sy[0]), Math.min(y[1], sy[1])];
+    if (cx[0] < cx[1] && cy[0] < cy[1]) return { x:cx, y:cy };
+  }
+  return { x:x, y:y };
+}
+/* how far the model reaches along one of a view's axes */
+function modelRange(v, axis){
+  var out = [1e30, -1e30];
+  for (var c = 0; c < 8; c++){
+    var q = v3dot(v3sub([c&1 ? bmax[0] : bmin[0], c&2 ? bmax[1] : bmin[1], c&4 ? bmax[2] : bmin[2]], v.o), axis);
+    out = [Math.min(out[0], q), Math.max(out[1], q)];
+  }
+  return out;
+}
+/* plans and sections have a cut and a depth; 3D views see everything */
+function depthRange(v){
+  if (v.z) return v.z;
+  var d = modelRange(v, v.d);
+  return [d[0] - 1, d[1] + 1];
+}
+/* the element's box in a view's own axes */
+function boxInView(v, i){
+  var lo = [1e30,1e30,1e30], hi = [-1e30,-1e30,-1e30], axes = [v.r, v.u, v.d];
+  for (var c = 0; c < 8; c++){
+    var rel = v3sub([eboxF[i*6+(c&1?3:0)], eboxF[i*6+1+(c&2?3:0)], eboxF[i*6+2+(c&4?3:0)]], v.o);
+    for (var a = 0; a < 3; a++){
+      var q = v3dot(rel, axes[a]);
+      if (q < lo[a]) lo[a] = q;
+      if (q > hi[a]) hi[a] = q;
+    }
+  }
+  return { lo:lo, hi:hi };
+}
+/* the elements Revit shows in the view (hidden categories, isolations) */
+function inView(v, i){
+  if (!v.s) return true;
+  if (!v.set) v.set = new Set(v.s);
+  return v.set.has(i);
+}
+function showsElement(v, i){
+  if (!inView(v, i)) return false;
+  var b = boxInView(v, i), r = viewRanges(v), z = depthRange(v);
+  return b.hi[0] > r.x[0] && b.lo[0] < r.x[1] && b.hi[1] > r.y[0] && b.lo[1] < r.y[1] &&
+         b.hi[2] > z[0] && b.lo[2] < z[1];
+}
+var KIND_NAME = { plan:"Plan", rcp:"Ceiling plan", section:"Section", elevation:"Elevation", "3d":"3D" };
+var KIND_RANK = { plan:0, rcp:1, section:2, elevation:3, "3d":4 };
+function fillPreviewList(){
+  var menu = $("p_view"), keep = menu.value, i = sel[sel.length-1];
+  var showing = [], others = [], inSet = {};
+  VIEWS.forEach(function(v, n){
+    if (i !== undefined && showsElement(v, i)){ showing.push(n); inSet[n] = 1; } else others.push(n);
+  });
+  /* plans first, then the views that show the least: the most detail */
+  showing.sort(function(a, b){
+    var x = VIEWS[a], y = VIEWS[b];
+    return KIND_RANK[x.k] - KIND_RANK[y.k] || (x.s ? x.s.length : 0) - (y.s ? y.s.length : 0) || a - b;
+  });
+  var on1 = [], on2 = [];
+  SHEETS.forEach(function(s, n){
+    (s.vp.some(function(p){ return inSet[p.v]; }) ? on1 : on2).push(n);
+  });
+  menu.textContent = "";
+  function add(title, list, prefix, label){
+    if (!list.length) return;
+    var g = document.createElement("optgroup");
+    g.label = title;
+    list.forEach(function(n){
+      var o = document.createElement("option");
+      o.value = prefix + n; o.textContent = label(n);
+      g.appendChild(o);
+    });
+    menu.appendChild(g);
+  }
+  function viewLabel(n){ return (KIND_NAME[VIEWS[n].k] || "View") + ": " + VIEWS[n].n; }
+  function sheetLabel(n){ return "Sheet " + SHEETS[n].n + " - " + SHEETS[n].t; }
+  add("Views showing it", showing, "v:", viewLabel);
+  add("Sheets showing it", on1, "s:", sheetLabel);
+  add("Other views", others, "v:", viewLabel);
+  add("Other sheets", on2, "s:", sheetLabel);
+  if (keep) menu.value = keep;
+  if (menu.selectedIndex < 0) menu.selectedIndex = 0;
+}
+
+var VS_PREVIEW = GLSL + [
+STATE,
+"layout(location=0) in vec3 a_pos;",
+"layout(location=1) in vec4 a_nrm;",
+"uniform mat4 u_vp;",
+"uniform vec3 u_n;",
+"out vec3 v_nr;",
+"out vec3 v_p;",
+"flat out float v_id;",
+"void main(){",
+"  vec4 st = elState();",
+"  if ((int(st.g + 0.5) & 1) != 0){ gl_Position = vec4(0.0, 0.0, 3.0, 1.0); return; }",
+"  v_id = float(a_el) + 1.0;",
+"  v_nr = a_nrm.xyz;",
+"  v_p = a_pos;",
+"  gl_Position = u_vp * vec4(a_pos + u_n*st.r*0.004, 1.0);",
+"}"].join("\n");
+var FS_PREVIEW = GLSL + CLIP + "\n" + [
+"in vec3 v_nr;",
+"in vec3 v_p;",
+"flat in float v_id;",
+"uniform vec3 u_light;",
+"uniform float u_bias;",
+"out vec4 o;",
+"void main(){",
+"  clipTest(v_p);",
+"  o = vec4(v_id, gl_FrontFacing ? 0.0 : 1.0, gl_FragCoord.z, abs(dot(normalize(v_nr), u_light)));",
+"  gl_FragDepth = gl_FragCoord.z - (gl_FrontFacing ? 0.0 : u_bias);",
+"}"].join("\n");
+
+function previewTarget(w, h){
+  if (pv.w === w && pv.h === h) return;
+  if (pv.fb){ gl.deleteFramebuffer(pv.fb); gl.deleteTexture(pv.tex); gl.deleteRenderbuffer(pv.depth); }
+  pv.w = w; pv.h = h;
+  gl.activeTexture(gl.TEXTURE2);
+  pv.tex = makeTex(w, h, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+  pv.depth = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, pv.depth);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+  pv.fb = makeFB([pv.tex], pv.depth);
+}
+/* One view drawn w by h pixels, as a line drawing with the selection in
+   orange. close: frame the selection only. win: draw exactly this part,
+   [r0, r1, u0, u1] in the view's axes. Returns the image and where the
+   selection fell in it. */
+function renderView(v, w, h, close, win){
+  previewTarget(w, h);
+  var r = viewRanges(v), x0 = r.x[0], x1 = r.x[1], y0 = r.y[0], y1 = r.y[1];
+  if (close){
+    /* just the selection and some of what is around it */
+    var u = null;
+    sel.forEach(function(i){
+      if (!showsElement(v, i)) return;
+      var b = boxInView(v, i);
+      u = u ? [Math.min(u[0], b.lo[0]), Math.min(u[1], b.lo[1]), Math.max(u[2], b.hi[0]), Math.max(u[3], b.hi[1])]
+            : [b.lo[0], b.lo[1], b.hi[0], b.hi[1]];
+    });
+    if (u){
+      var cx = (u[0]+u[2])/2, cy = (u[1]+u[3])/2, half = Math.max(u[2]-u[0], u[3]-u[1])*0.9 + 1.5;
+      x0 = cx - half; x1 = cx + half; y0 = cy - half*h/w; y1 = cy + half*h/w;
+    }
+  }
+  if (win){
+    x0 = win[0]; x1 = win[1]; y0 = win[2]; y1 = win[3];
+  } else {
+    var padX = (x1-x0)*0.02, padY = (y1-y0)*0.02;
+    x0 -= padX; x1 += padX; y0 -= padY; y1 += padY;
+    if ((x1-x0)/(y1-y0) < w/h){
+      var more = ((y1-y0)*w/h - (x1-x0))/2; x0 -= more; x1 += more;
+    } else {
+      var add = ((x1-x0)*h/w - (y1-y0))/2; y0 -= add; y1 += add;
+    }
+  }
+  var z = depthRange(v), lo = z[0], hi = z[1];
+  var sx = 2/(x1-x0), sy = 2/(y1-y0), sz = -2/(hi-lo);
+  var tx = -1 - sx*x0 - sx*v3dot(v.o, v.r), ty = -1 - sy*y0 - sy*v3dot(v.o, v.u);
+  var tz = -1 + 2*hi/(hi-lo) - sz*v3dot(v.o, v.d);
+  var m = new Float32Array([sx*v.r[0], sy*v.u[0], sz*v.d[0], 0,  sx*v.r[1], sy*v.u[1], sz*v.d[1], 0,
+                            sx*v.r[2], sy*v.u[2], sz*v.d[2], 0,  tx, ty, tz, 1]);
+  var pr = P.preview || (P.preview = makeProgram(VS_PREVIEW, FS_PREVIEW));
+  gl.bindFramebuffer(gl.FRAMEBUFFER, pv.fb);
+  gl.viewport(0, 0, w, h);
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
+  gl.clearBufferfv(gl.COLOR, 0, [0,0,1,0]);
+  gl.clearBufferfv(gl.DEPTH, 0, [1]);
+  gl.useProgram(pr.p);
+  gl.uniformMatrix4fv(pr.u.u_vp, false, m);
+  gl.uniform3fv(pr.u.u_n, v.d);
+  gl.uniform3fv(pr.u.u_light, v3norm(v3add(v.d, v3add(v3mul(v.r, -0.45), v3mul(v.u, 0.6)))));
+  gl.uniform1f(pr.u.u_bias, 0.0003/(hi-lo));
+  gl.uniform1f(pr.u.u_cutZ, 1e9);
+  setBoxUniforms(pr, v.box);
+  bindTex(1, stateTex, pr.u.u_state);
+  gl.bindVertexArray(vao);
+  if (v.s){
+    v.s.forEach(function(e){
+      var list = elemParts[e];
+      for (var k = 0; list && k < list.length; k++)
+        gl.drawArrays(gl.TRIANGLES, parts[list[k]*4+2]*3, parts[list[k]*4+3]*3);
+    });
+  } else gl.drawArrays(gl.TRIANGLES, 0, nVerts);
+  var px = new Float32Array(w*h*4);
+  gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, px);
+  gl.disable(gl.DEPTH_TEST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+  /* cut: we see the inside of something that reaches past the cut plane
+     or out of the section box */
+  var chosen = new Set(sel), crosses = new Uint8Array(els.length), e;
+  for (e = 0; e < els.length; e++) crosses[e] = v.box || (v.z && boxInView(v, e).hi[2] > hi - 0.001) ? 1 : 0;
+  var img = new ImageData(w, h), d = img.data, range = hi - lo;
+  for (var y = 0; y < h; y++){
+    for (var x = 0; x < w; x++){
+      var k = ((h-1-y)*w + x)*4, at = (y*w + x)*4;
+      var id = px[k] - 1, picked = id >= 0 && chosen.has(id);
+      var red = 255, green = 255, blue = 255;
+      if (id >= 0){
+        var cut = px[k+1] > 0.5 && crosses[id];
+        var grey = cut ? 78 : 236 - (1 - px[k+3])*66;
+        red = grey; green = grey; blue = grey + 3;
+        if (picked){ red = cut ? 190 : 255; green = cut ? 85 : 158; blue = cut ? 10 : 56; }
+      }
+      var right = x < w-1 ? k + 4 : k, down = y < h-1 ? k - w*4 : k;
+      var edge = px[right] !== px[k] || px[down] !== px[k] ||
+                 (id >= 0 && (Math.abs(px[right+2] - px[k+2])*range > 0.15 || Math.abs(px[down+2] - px[k+2])*range > 0.15));
+      if (edge){
+        var other = picked || chosen.has(px[right] - 1) || chosen.has(px[down] - 1);
+        red = other ? 190 : 72; green = other ? 62 : 76; blue = other ? 0 : 86;
+      }
+      d[at] = red; d[at+1] = green; d[at+2] = blue; d[at+3] = 255;
+    }
+  }
+  var mark = null;
+  sel.forEach(function(i){
+    if (!showsElement(v, i)) return;
+    var b = boxInView(v, i);
+    var box = [(b.lo[0]-x0)*sx/2*w, h - (b.hi[1]-y0)*sy/2*h, (b.hi[0]-x0)*sx/2*w, h - (b.lo[1]-y0)*sy/2*h];
+    mark = mark ? [Math.min(mark[0], box[0]), Math.min(mark[1], box[1]),
+                   Math.max(mark[2], box[2]), Math.max(mark[3], box[3])] : box;
+  });
+  return { img:img, mark:mark };
+}
+function drawMark(g, m, dx, dy){
+  if (!m) return;
+  var cx = (m[0]+m[2])/2 + dx, cy = (m[1]+m[3])/2 + dy;
+  var w = Math.max(18, m[2]-m[0] + 10), h = Math.max(18, m[3]-m[1] + 10);
+  g.strokeStyle = "#e5342b"; g.lineWidth = 2;
+  g.strokeRect(cx - w/2, cy - h/2, w, h);
+}
+function overlap(a, b){
+  return [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+}
+/* One viewport drawn on the sheet canvas. Only the part on the paper is
+   rendered: a viewport can be many times wider than its sheet. Returns
+   where the selection landed, in canvas pixels. */
+function drawViewport(g, s, p, cw, ch){
+  var v = VIEWS[p.v], m = p.m, k = cw/s.w;
+  var clip = overlap(p.box, [0, 0, s.w, s.h]);
+  function onSheet(a, b){ return [m[0] + a*m[2] + b*m[4], m[1] + a*m[3] + b*m[5]]; }
+  function bounds(points){
+    var xs = points.map(function(q){ return q[0]; }), ys = points.map(function(q){ return q[1]; });
+    return [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)];
+  }
+  if (m && v.x && v.y)                       /* cropped: nothing outside the crop */
+    clip = overlap(clip, bounds([onSheet(v.x[0], v.y[0]), onSheet(v.x[1], v.y[0]),
+                                 onSheet(v.x[0], v.y[1]), onSheet(v.x[1], v.y[1])]));
+  var left = Math.round(clip[0]*k), top = Math.round(ch - clip[3]*k);
+  var w = Math.round((clip[2]-clip[0])*k), h = Math.round((clip[3]-clip[1])*k);
+  if (w < 4 || h < 4) return null;
+  var shot, mark = null;
+  if (!m){                                   /* no exact mapping: fit the view in */
+    shot = renderView(v, w, h);
+    g.putImageData(shot.img, left, top);
+    mark = shot.mark && [shot.mark[0] + left, shot.mark[1] + top, shot.mark[2] + left, shot.mark[3] + top];
+  } else {
+    var det = m[2]*m[5] - m[4]*m[3];
+    var local = [[clip[0],clip[1]], [clip[2],clip[1]], [clip[0],clip[3]], [clip[2],clip[3]]].map(function(q){
+      var dx = q[0] - m[0], dy = q[1] - m[1];
+      return [(dx*m[5] - dy*m[4])/det, (dy*m[2] - dx*m[3])/det];
+    });
+    var part = bounds(local), win = [part[0], part[2], part[1], part[3]];
+    var turned = Math.abs(m[2]) < Math.abs(m[3]);    /* viewport rotated on the sheet */
+    var rw = turned ? h : w, rh = turned ? w : h;
+    shot = renderView(v, rw, rh, false, win);
+    var tile = document.createElement("canvas");
+    tile.width = rw; tile.height = rh;
+    tile.getContext("2d").putImageData(shot.img, 0, 0);
+    var toCanvas = function(i, j){
+      var q = onSheet(win[0] + i/rw*(win[1]-win[0]), win[3] - j/rh*(win[3]-win[2]));
+      return [q[0]*k, ch - q[1]*k];
+    };
+    var o = toCanvas(0, 0), ix = toCanvas(rw, 0), jy = toCanvas(0, rh);
+    g.save();
+    g.beginPath(); g.rect(left, top, w, h); g.clip();
+    g.setTransform((ix[0]-o[0])/rw, (ix[1]-o[1])/rw, (jy[0]-o[0])/rh, (jy[1]-o[1])/rh, o[0], o[1]);
+    g.drawImage(tile, 0, 0);
+    g.restore();
+    if (shot.mark){
+      var a = toCanvas(shot.mark[0], shot.mark[1]), b = toCanvas(shot.mark[2], shot.mark[3]);
+      mark = [Math.min(a[0],b[0]), Math.min(a[1],b[1]), Math.max(a[0],b[0]), Math.max(a[1],b[1])];
+    }
+  }
+  g.strokeStyle = "#9aa0aa"; g.lineWidth = 1; g.strokeRect(left + .5, top + .5, w - 1, h - 1);
+  return mark;
+}
+function notShown(g, width, text){
+  g.font = "12px Segoe UI, sans-serif"; g.textAlign = "center";
+  var w = g.measureText(text).width + 20;
+  g.fillStyle = "rgba(229,52,43,.92)"; g.fillRect((width - w)/2, 8, w, 24);
+  g.fillStyle = "#fff"; g.fillText(text, width/2, 24);
+}
+function drawPreview(){
+  if (!pv.open) return;
+  var value = $("p_view").value, cv = $("p_canvas"), g = cv.getContext("2d");
+  var n = parseInt(value.slice(2), 10);
+  var W = pv.big ? Math.round(Math.min(1100, window.innerWidth*0.62)) : 400;
+  var H = pv.big ? Math.round(Math.max(220, Math.min(window.innerHeight - 190, W*0.72))) : 290;
+  if (!(n >= 0)) return;
+  if (value.charAt(0) === "v"){
+    cv.width = W; cv.height = H;
+    var shot = renderView(VIEWS[n], W, H, pv.close);
+    g.putImageData(shot.img, 0, 0);
+    drawMark(g, shot.mark, 0, 0);
+    if (!shot.mark) notShown(g, W, "This view does not show the selected element.");
+  } else {
+    var s = SHEETS[n], cw = W, ch = Math.round(W*s.h/s.w);
+    if (ch > H){ ch = H; cw = Math.round(H*s.w/s.h); }
+    cv.width = cw; cv.height = ch;
+    g.fillStyle = "#fff"; g.fillRect(0, 0, cw, ch);
+    var marks = s.vp.map(function(p){ return drawViewport(g, s, p, cw, ch); });
+    marks.forEach(function(m){ drawMark(g, m, 0, 0); });
+    if (!marks.some(Boolean)) notShown(g, cw, "This sheet does not show the selected element.");
+    g.strokeStyle = "#333"; g.lineWidth = 1; g.strokeRect(2.5, 2.5, cw - 5, ch - 5);
+    g.fillStyle = "#222"; g.font = "bold 11px Segoe UI, sans-serif"; g.textAlign = "right";
+    g.fillText(s.n + "  " + s.t, cw - 8, ch - 8);
+  }
+}
+function openPreview(){
+  if (!VIEWS.length) return toast("This window has no views. Run DeeViz again from Revit.");
+  if (!sel.length) return toast("Click an element first");
+  pv.open = true;
+  $("preview").className = "glass show";
+  fillPreviewList();
+  drawPreview();
+}
+function closePreview(keepWanted){
+  if (!keepWanted) pv.wanted = false;
+  pv.open = false;
+  $("preview").className = "glass";
+}
+
+function wireElements(){
+  on($("i_close"), "click", function(){ setSelection([]); });
+  on($("a_hide"), "click", hideSelection);
+  on($("a_iso"), "click", isolateSelection);
+  on($("a_cat"), "click", hideCategories);
+  on($("a_catiso"), "click", isolateCategories);
+  on($("a_zoom"), "click", zoomSelection);
+  on($("a_front"), "click", function(){ fixSelection(function(f){ f.l = Math.min(12, (f.l || 0) + 2); }); applyState(); });
+  on($("a_back"), "click", function(){ fixSelection(function(f){ f.l = Math.max(-12, (f.l || 0) - 2); }); applyState(); });
+  on($("a_color"), "input", function(){ var c = $("a_color").value; fixSelection(function(f){ f.c = c; }); applyState(); });
+  on($("a_remove"), "click", function(){
+    fixSelection(function(f){ f.h = 1; });
+    setSelection([]);
+    toast("Removed from DeeViz. Visibility > Undo fixes brings it back.");
+  });
+  on($("a_reset"), "click", function(){ fixSelection(function(f){ delete f.l; delete f.c; delete f.h; }); applyState(); showInfo(); });
+  on($("a_prev"), "click", function(){ if (pv.open) closePreview(); else openPreview(); });
+  on($("p_close"), "click", function(){ closePreview(); });
+  on($("p_big"), "click", function(){ pv.big = !pv.big; drawPreview(); });
+  on($("p_view"), "change", function(){ drawPreview(); $("p_view").blur(); });
+  on($("p_canvas"), "click", function(){
+    if ($("p_view").value.charAt(0) !== "v") return;
+    pv.close = !pv.close;
+    $("p_canvas").style.cursor = pv.close ? "zoom-out" : "zoom-in";
+    drawPreview();
+  });
+  on($("v_all"), "click", showAll);
+  on($("v_none"), "click", function(){
+    for (var i = 0; i < els.length; i++) catOff[catOf(i)] = true;
+    saveFixes(); buildVV(); setSelection([]);
+  });
+  on($("v_undo"), "click", function(){ fixes = {}; saveFixes(); applyState(); if (sel.length) showInfo(); toast("Glitch fixes undone"); });
+  on($("v_find"), "input", buildVV);
+  if (!VIEWS.length) $("a_prev").style.display = "none";
+  buildVV();
 }
 
 /* ==================================================================
@@ -1852,6 +2881,7 @@ function imageName(tag){
 function shot(){
   /* the drawing buffer is only readable in the same task it was drawn */
   if (sample >= total()) sample = total() - 1;
+  drawFrac = 1;
   renderSample();
   saveImage(imageName("shot"));
   toast("Screenshot saved to your Downloads folder");
@@ -2013,24 +3043,26 @@ function boot(){
   loadPrefs();
   var raw;
   step("Unpacking the model\u2026", 15)
-  .then(function(){ return Promise.all([unpack(DATA.pos), unpack(DATA.parts), unpack(DATA.ebox)]); })
+  .then(function(){
+    return Promise.all([unpack(DATA.pos), unpack(DATA.parts), unpack(DATA.ebox),
+                        DATA.ebf ? unpack(DATA.ebf) : null]);
+  })
   .then(function(got){
     raw = got;
     return step("Building surfaces\u2026", 45);
   })
   .then(function(){
-    pos16 = new Uint16Array(raw[0].buffer, raw[0].byteOffset, raw[0].byteLength >> 1);
+    var q16 = new Uint16Array(raw[0].buffer, raw[0].byteOffset, raw[0].byteLength >> 1);
     parts = new Uint32Array(raw[1].buffer, raw[1].byteOffset, raw[1].byteLength >> 2);
     var eq = new Uint16Array(raw[2].buffer, raw[2].byteOffset, raw[2].byteLength >> 1);
-    nVerts = pos16.length/3;
+    nVerts = q16.length/3;
     nParts = parts.length/4;
     els = DATA.els || []; strs = DATA.strings || []; colors = DATA.colors || [];
-    qmin = DATA.qmin; qscale = DATA.qscale; bmin = DATA.bmin; bmax = DATA.bmax;
+    bmin = DATA.bmin; bmax = DATA.bmax;
     nOpaque = DATA.opaqueVerts === undefined ? nVerts : DATA.opaqueVerts;
     diag = v3len(v3sub(bmax, bmin)) || 1;
     centre = v3mul(v3add(bmin, bmax), 0.5);
-    eboxF = new Float32Array(eq.length);
-    for (var i = 0; i < eq.length; i++) eboxF[i] = qmin[i % 3] + eq[i]*qscale[i % 3];
+    prepareGeometry(q16, eq, raw[3] ? new Float32Array(raw[3].buffer, raw[3].byteOffset, raw[3].byteLength >> 2) : null);
     indexElements();
     var nrm = buildNormals();
     var col = buildColors();
@@ -2045,6 +3077,8 @@ function boot(){
     var gzm = (VIZ.ground === null || VIZ.ground === undefined) ? bmin[2] : VIZ.ground;
     S.gz = clamp(Math.round((gzm - bmin[2] + 0.5)/Math.max(0.001, bmax[2] - bmin[2])*1000), 0, 1000);
     updateGround();
+    initState();
+    wireElements();
     wireUI();
     wireInput();
     wireCompass();

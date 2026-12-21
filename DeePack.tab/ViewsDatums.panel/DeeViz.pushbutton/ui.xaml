@@ -9,6 +9,9 @@
         <TextBlock Text="Mesh quality" FontWeight="Bold"/>
         <ComboBox x:Name="quality_cb" Margin="0,4,0,10" Height="28"/>
         <CheckBox x:Name="links_cb" Content="Include linked models"/>
+        <CheckBox x:Name="data_cb" Content="Include element data (parameters)" Margin="0,6,0,0"/>
+        <CheckBox x:Name="views_cb" Content="Include views and sheets (for the preview)" Margin="0,6,0,0"/>
+        <CheckBox x:Name="cad_cb" Content="Include imported CAD drawings (DWG)" Margin="0,6,0,0"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button x:Name="open_b" Content="Open DeeViz" Width="140" Height="32"
                     FontWeight="Bold" IsDefault="True" Click="open_click"/>

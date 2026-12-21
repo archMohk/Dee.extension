@@ -6,7 +6,11 @@ renderer such as Enscape does: sun and soft shadows, sky, several view
 styles, walk and fly, and full control of the sun's date, time and
 place. If the active view is not 3D, the default 3D view opens.
 
-Shift+Click to choose the view, mesh quality and linked models (see
+In the window: click an element for its data; hide or isolate it or its
+category; fix a flickering surface; and see it in a plan, section, 3D view
+or sheet.
+
+Shift+Click to choose the view, mesh quality and what is included (see
 config.py).
 
 All of the work lives in lib/dee_viz_service.py and the window itself is

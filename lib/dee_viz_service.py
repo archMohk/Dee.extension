@@ -32,7 +32,8 @@ import time
 import traceback
 
 from Autodesk.Revit.DB import (
-    BuiltInCategory, FilteredElementCollector, Level, View3D, XYZ,
+    BuiltInCategory, BuiltInParameter, FilteredElementCollector, Level,
+    View, View3D, ViewSheet, XYZ,
 )
 
 import dee_3d_export_service as core
@@ -41,19 +42,26 @@ FEET_TO_M = core.FEET_TO_M
 
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deeviz_viewer.html")
 SETTINGS_NAME = "deeviz"
-DEFAULTS = {"quality": 0, "include_links": True}
+DEFAULTS = {"quality": 0, "include_links": True, "include_cad": False,
+            "include_data": True, "include_views": True}
 
 # (label, ViewDetailLevel, triangulation level, triangle ceiling)
 QUALITY = [
-    ("Normal - opens fastest", "Medium", 0.35, 2500000),
-    ("Fine - smoother curves", "Fine", 0.75, 5000000),
-    ("Draft - very large models", "Coarse", 0.12, 1500000),
+    ("Normal", "Medium", 0.35, 4000000),
+    ("Fine - smoother curves", "Fine", 0.75, 6000000),
+    ("Draft - very large models", "Coarse", 0.12, 4000000),
 ]
 
 _NEVER_SHOWN = ("OST_Rooms", "OST_MEPSpaces", "OST_Areas", "OST_HVAC_Zones")
 _TERRAIN = ("OST_Topography", "OST_Toposolid")
 _MAX_CAMERAS = 60
 _KEEP_DAYS = 2
+_PARAM_LIMIT = 80          # per element or type
+_MAX_VIEWS = 600
+_MAX_SHEETS = 600
+_VIEW_KINDS = {"FloorPlan": "plan", "EngineeringPlan": "plan", "CeilingPlan": "rcp",
+               "Section": "section", "Elevation": "elevation", "Detail": "section",
+               "ThreeD": "3d"}
 
 
 # ==========================================================================
@@ -96,6 +104,33 @@ def camera_entry(name, perspective, eye, forward, up, scene_origin):
         "d": [float(v) for v in forward],
         "u": [float(v) for v in up],
     }
+
+
+def transform_point(origin, bx, by, bz, p):
+    """A crop box's local point in model coordinates (feet)."""
+    return tuple(origin[i] + bx[i] * p[0] + by[i] * p[1] + bz[i] * p[2] for i in range(3))
+
+
+def view_frame(o, r, u, n, corners, lo, hi, scene_origin):
+    """How the window draws a 2D view: a point p is inside it when its
+    offsets from o along r and u lie in x and y, and along n (toward the
+    person looking) in z. o, corners, lo and hi are in feet; the result
+    is in viewer metres. x and y are None for an uncropped view, z for a
+    view with no depth limits."""
+    frame = {
+        "o": [o[i] * FEET_TO_M - scene_origin[i] for i in range(3)],
+        "r": [float(v) for v in r],
+        "u": [float(v) for v in u],
+        "d": [float(v) for v in n],
+        "x": None,
+        "y": None,
+        "z": None if lo is None else [lo * FEET_TO_M, hi * FEET_TO_M],
+    }
+    if corners:
+        for key, axis in (("x", r), ("y", u)):
+            values = [sum((c[i] - o[i]) * axis[i] for i in range(3)) * FEET_TO_M for c in corners]
+            frame[key] = [min(values), max(values)]
+    return frame
 
 
 def site_time(utc, tz_hours):
@@ -182,13 +217,22 @@ def pick_view(doc, active_view, username=""):
     return None if index is None else views[index]
 
 
-def choose_categories(view, elements):
+def is_cad(element):
+    """An imported or linked drawing (DWG, DXF, DGN...)."""
+    return type(element).__name__ == "ImportInstance"
+
+
+def choose_categories(view, elements, include_cad=False):
     """(category names to read, whether the view has its own terrain).
-    Categories switched off in the view stay off for linked models too."""
+    Categories switched off in the view stay off for linked models too.
+    Imported drawings are left out unless asked for: they are not
+    building geometry, and one large DWG can use up the whole budget."""
     skip = _category_ids(_NEVER_SHOWN)
     terrain_ids = _category_ids(_TERRAIN)
     allowed, seen, terrain = set(), set(), False
     for element in elements:
+        if not include_cad and is_cad(element):
+            continue
         name = core._category_name(element)
         if name in seen:
             continue
@@ -299,38 +343,266 @@ def read_ground(doc, scene_origin):
     return None if best is None else best[1] * FEET_TO_M - scene_origin[2]
 
 
+def _params_of(element, scene, group):
+    """[name, value, group] string-table indices; group 1 = type."""
+    out = []
+    try:
+        parameters = element.Parameters
+    except Exception:
+        return out
+    for p in parameters:
+        if len(out) >= _PARAM_LIMIT:
+            break
+        try:
+            value = p.AsValueString() or p.AsString()
+            if value is None and str(p.StorageType) == "Integer":
+                value = str(p.AsInteger())
+            if not value:
+                continue
+            out.append([scene.strings.add(core.to_text(p.Definition.Name)),
+                        scene.strings.add(core.to_text(value)), group])
+        except Exception:
+            continue
+    return out
+
+
+def element_data_reader():
+    """params_reader for build_scene: an element's instance parameters
+    followed by its type's. Each type is read once."""
+    types = {}
+
+    def read(element, source_doc, scene):
+        out = _params_of(element, scene, 0)
+        try:
+            type_id = element.GetTypeId()
+            key = (source_doc.PathName or source_doc.Title, core._eid(type_id))
+            if key not in types:
+                element_type = source_doc.GetElement(type_id)
+                types[key] = [] if element_type is None else _params_of(element_type, scene, 1)
+            out = out + types[key]
+        except Exception:
+            pass
+        return out
+
+    return read
+
+
+def _plan_heights(doc, view):
+    """(cut, view depth, top) of a plan view, in model feet."""
+    from Autodesk.Revit.DB import PlanViewPlane
+    base = view.GenLevel.ProjectElevation
+    view_range = view.GetViewRange()
+
+    def height(plane, fallback):
+        try:
+            level = doc.GetElement(view_range.GetLevelId(plane))
+            if level is None:                      # "unlimited"
+                return fallback
+            return level.ProjectElevation + view_range.GetOffset(plane)
+        except Exception:
+            return fallback
+
+    cut = height(PlanViewPlane.CutPlane, base + 4.0)
+    return (cut, height(PlanViewPlane.ViewDepthPlane, base - 0.5),
+            height(PlanViewPlane.TopClipPlane, cut + 12.0))
+
+
+def _far_clip(view):
+    """How deep a section or elevation looks, in feet."""
+    try:
+        clipping = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_FAR_CLIPPING)
+        if clipping is not None and clipping.AsInteger() == 0:
+            return 10000.0
+        offset = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR)
+        if offset is not None and offset.AsDouble() > 0:
+            return offset.AsDouble()
+    except Exception:
+        pass
+    return 10000.0
+
+
+def _read_view(doc, view, kind, scene_origin):
+    """One view's frame, or None for a view the preview cannot draw."""
+    if kind == "3d" and view.IsPerspective:
+        return None
+    corners = None
+    box = view.CropBox
+    if box is not None and view.CropBoxActive:
+        t = box.Transform
+        axes = (_xyz(t.Origin), _xyz(t.BasisX), _xyz(t.BasisY), _xyz(t.BasisZ))
+        corners = [transform_point(axes[0], axes[1], axes[2], axes[3], (x, y, 0.0))
+                   for x in (box.Min.X, box.Max.X) for y in (box.Min.Y, box.Max.Y)]
+    if kind in ("plan", "rcp"):
+        cut, depth, top = _plan_heights(doc, view)
+        right, up = _xyz(view.RightDirection), _xyz(view.UpDirection)
+        if kind == "plan":
+            frame = view_frame((0.0, 0.0, 0.0), right, up, (0.0, 0.0, 1.0), corners,
+                               min(depth, cut - 0.5), cut, scene_origin)
+        else:
+            frame = view_frame((0.0, 0.0, 0.0), right, up, (0.0, 0.0, -1.0), corners,
+                               -max(top, cut + 0.5), -cut, scene_origin)
+    else:
+        # a section's cut plane passes through its origin; a 3D view has no
+        # depth limits of its own, only its section box
+        lo, hi = (None, None) if kind == "3d" else (-_far_clip(view), 0.25)
+        frame = view_frame(_xyz(view.Origin), _xyz(view.RightDirection),
+                           _xyz(view.UpDirection), _xyz(view.ViewDirection), corners,
+                           lo, hi, scene_origin)
+        if kind == "3d":
+            frame["box"] = read_section_box(view, scene_origin)
+    frame["n"] = core.to_text(core.element_name(view))
+    frame["k"] = kind
+    return frame
+
+
+def _indices_of(scene):
+    """(host element id -> index in the page, indices of linked elements)."""
+    host_name = scene.strings.add("Host model")
+    host, linked = {}, []
+    for index, row in enumerate(scene.els):
+        if row[5] == host_name:
+            host[row[4]] = index
+        else:
+            linked.append(index)
+    return host, linked
+
+
+def read_views(doc, scene, progress=None):
+    """(views, {view id: index}) for the window's preview. Each view lists
+    the elements Revit shows in it, so hidden categories, isolations and
+    filters are honoured; linked elements are taken as visible."""
+    out, index = [], {}
+    try:
+        views = [v for v in FilteredElementCollector(doc).OfClass(View)
+                 if not v.IsTemplate and str(v.ViewType) in _VIEW_KINDS]
+    except Exception:
+        return out, index
+    host, linked = _indices_of(scene)
+    for done, view in enumerate(views):
+        if len(out) >= _MAX_VIEWS:
+            break
+        if progress and progress(done, len(views), "views") is False:
+            break
+        try:
+            entry = _read_view(doc, view, _VIEW_KINDS[str(view.ViewType)], scene.origin)
+            if entry is None:
+                continue
+            ids = (FilteredElementCollector(doc, view.Id)
+                   .WhereElementIsNotElementType().ToElementIds())
+            shown = sorted(host[k] for k in (core._eid(i) for i in ids) if k in host)
+            if not shown and not linked:
+                continue                  # nothing in it that the window has
+            entry["s"] = shown + linked
+        except Exception:
+            continue
+        index[core._eid(view.Id)] = len(out)
+        out.append(entry)
+    return out, index
+
+
+def sheet_mapping(view, port, frame, sheet_min, scene_origin):
+    """Where the view lands on the sheet, exactly: [x, y of the frame's
+    origin in metres from the sheet corner, then the sheet direction of
+    the view's right and up]. None if Revit cannot say."""
+    try:
+        to_view = view.GetModelToProjectionTransforms()[0].GetModelToProjectionTransform()
+        to_sheet = port.GetProjectionToSheetTransform()
+
+        def place(p):
+            q = to_sheet.OfPoint(to_view.OfPoint(XYZ(p[0], p[1], p[2])))
+            return (q.X, q.Y)
+
+        o = [(frame["o"][a] + scene_origin[a]) / FEET_TO_M for a in range(3)]
+        at = place(o)
+        right = place([o[a] + frame["r"][a] for a in range(3)])
+        up = place([o[a] + frame["u"][a] for a in range(3)])
+        return [(at[0] - sheet_min[0]) * FEET_TO_M, (at[1] - sheet_min[1]) * FEET_TO_M,
+                right[0] - at[0], right[1] - at[1], up[0] - at[0], up[1] - at[1]]
+    except Exception:
+        return None
+
+
+def read_sheets(doc, views, view_index, scene_origin):
+    """Sheets that carry any of those views: paper size and where each
+    viewport sits, in metres from the sheet's lower left corner."""
+    sheets = []
+    try:
+        found = list(FilteredElementCollector(doc).OfClass(ViewSheet))
+    except Exception:
+        return sheets
+    for sheet in found:
+        try:
+            if sheet.IsPlaceholder:
+                continue
+            outline = sheet.Outline
+            x0, y0 = outline.Min.U, outline.Min.V
+            width, height = outline.Max.U - x0, outline.Max.V - y0
+            ports = []
+            for port_id in sheet.GetAllViewports():
+                port = doc.GetElement(port_id)
+                i = view_index.get(core._eid(port.ViewId))
+                if i is None:
+                    continue
+                box = port.GetBoxOutline()
+                entry = {"v": i, "box": [
+                    (box.MinimumPoint.X - x0) * FEET_TO_M, (box.MinimumPoint.Y - y0) * FEET_TO_M,
+                    (box.MaximumPoint.X - x0) * FEET_TO_M, (box.MaximumPoint.Y - y0) * FEET_TO_M]}
+                mapping = sheet_mapping(doc.GetElement(port.ViewId), port, views[i],
+                                        (x0, y0), scene_origin)
+                if mapping:
+                    entry["m"] = mapping
+                ports.append(entry)
+            if ports and width > 0 and height > 0:
+                sheets.append({"n": core.to_text(sheet.SheetNumber),
+                               "t": core.to_text(core.element_name(sheet)),
+                               "w": width * FEET_TO_M, "h": height * FEET_TO_M, "vp": ports})
+        except Exception:
+            continue
+    sheets.sort(key=lambda s: s["n"])
+    return sheets[:_MAX_SHEETS]
+
+
 # ==========================================================================
 # build and open
 # ==========================================================================
 def build(doc, view, settings, progress=None):
-    """(scene, has_terrain) for the view."""
+    """(scene, has_terrain, imported drawings left out) for the view."""
     index = max(0, min(len(QUALITY) - 1, int(settings.get("quality", 0))))
     _label, detail, lod, ceiling = QUALITY[index]
     links = bool(settings.get("include_links", True))
     elements = core.collect_view_elements(doc, view)
     if links:
         elements = elements + core.collect_link_elements(doc, view)
-    categories, terrain = choose_categories(view, elements)
+    include_cad = bool(settings.get("include_cad", False))
+    categories, terrain = choose_categories(view, elements, include_cad)
+    left_out = 0 if include_cad else sum(1 for e in elements if is_cad(e))
     scene = core.build_scene(doc, view, {
         "detail": detail,
         "lod": lod,
         "categories": categories,
         "include_links": links,
-        "include_params": False,
+        "include_params": bool(settings.get("include_data", True)),
+        "params_reader": element_data_reader(),
         "include_filters": False,
         "max_triangles": ceiling,
     }, progress)
-    return scene, terrain
+    return scene, terrain, left_out
 
 
-def make_payload(doc, view, scene, terrain, model_name):
+def make_payload(doc, view, scene, terrain, model_name, cad_left_out=0,
+                 settings=None, progress=None):
     payload = core.build_payload(doc, scene, {
         "model": model_name,
         "view": core.element_name(view),
         "date": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
         "mode": "material",
+        "local_quant": True,
     })
     origin = scene.origin
+    views, sheets = [], []
+    if (settings or DEFAULTS).get("include_views", True):
+        views, view_index = read_views(doc, scene, progress)
+        sheets = read_sheets(doc, views, view_index, origin)
     site = read_site(doc)
     cameras = []
     for other in core.list_3d_views(doc)[:_MAX_CAMERAS]:
@@ -345,6 +617,9 @@ def make_payload(doc, view, scene, terrain, model_name):
         "sun": read_sun(view, site["tz"]),
         "ground": read_ground(doc, origin),
         "groundOn": not terrain,
+        "views": views,
+        "sheets": sheets,
+        "cad": cad_left_out,
     }
     return payload
 
@@ -404,10 +679,10 @@ def run_with_ui(doc, view, settings):
                 bar.update_progress(done, total)
                 return True
 
-            scene, terrain = build(doc, view, settings, progress)
+            scene, terrain, cad = build(doc, view, settings, progress)
             if not scene.cancelled:
-                bar.title = "DeeViz - opening the window..."
-                payload = make_payload(doc, view, scene, terrain, name)
+                bar.title = "DeeViz - reading views and sheets, {value} of {max_value}"
+                payload = make_payload(doc, view, scene, terrain, name, cad, settings, progress)
                 path = write_page(payload, name, core.element_name(view))
         if path is None:
             return
@@ -421,6 +696,6 @@ def run_with_ui(doc, view, settings):
             err, traceback.format_exc()[-900:]), title="DeeViz")
         return
     if scene.hit_budget:
-        forms.alert("This view is very large, so the smallest elements were left out to keep "
-                    "it fast. Hide categories you do not need, or Shift+Click DeeViz and choose "
-                    "a different quality.", title="DeeViz")
+        forms.alert("This view is very large: DeeViz took {0:,} elements and left the smallest "
+                    "ones out.\n\nHide categories you do not need in this view, or Shift+Click "
+                    "DeeViz and choose Draft.".format(len(scene.els)), title="DeeViz")

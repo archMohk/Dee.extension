@@ -1278,6 +1278,8 @@ def build_scene(doc, view, options, progress=None):
         categories      set of allowed category names, or None for all
         include_links   bool
         include_params  bool
+        params_reader   optional f(element, doc, scene) replacing the
+                        default instance-parameter reader
         max_triangles   int
     progress(done, total, label) -> return False to cancel.
     """
@@ -1432,7 +1434,9 @@ def build_scene(doc, view, options, progress=None):
             scene.ebox.extend(box)
             source_row[source_label][2] += 1
             if options.get("include_params"):
-                params = _element_params(owner_el, scene)
+                reader = options.get("params_reader")
+                params = (reader(owner_el, source_doc, scene) if reader
+                          else _element_params(owner_el, scene))
                 if params:
                     scene.params[str(elem_index)] = params
 
@@ -1442,8 +1446,33 @@ def build_scene(doc, view, options, progress=None):
 # ==========================================================================
 # payload + file writing
 # ==========================================================================
+def quantise_by_element(scene):
+    """16-bit positions measured inside each element's own box instead of
+    the whole model's. On a model stretched over a kilometre (one stray
+    drawing is enough) the shared grid is 2 cm coarse, which tears floor
+    finishes apart; an element's own box keeps it to millimetres. The
+    viewer decodes them with the float boxes in payload["ebf"]."""
+    out = array.array("H")
+    for arr, parts in ((scene.f_opaque, scene.parts_opaque),
+                       (scene.f_trans, scene.parts_trans)):
+        values = array.array("H", [0]) * len(arr)
+        for elem, _color, start, count in parts:
+            lo = [scene.ebox[elem * 6 + a] for a in range(3)]
+            inv = []
+            for a in range(3):
+                span = scene.ebox[elem * 6 + 3 + a] - lo[a]
+                inv.append(QUANT_MAX / span if span > 0 else 0.0)
+            for i in range(start * 9, (start + count) * 9, 3):
+                for a in range(3):
+                    q = int((arr[i + a] - lo[a]) * inv[a] + 0.5)
+                    values[i + a] = 0 if q < 0 else (65535 if q > 65535 else q)
+        out.extend(values)
+    return out
+
+
 def build_payload(doc, scene, meta):
-    """meta: dict with model / view / date, for the viewer's Model panel."""
+    """meta: dict with model / view / date, for the viewer's Model panel.
+    local_quant: store positions per element (see quantise_by_element)."""
     if scene.triangles <= 0:
         raise ValueError(
             "This view produced no 3D geometry. Check that the view is not empty, "
@@ -1455,14 +1484,18 @@ def build_payload(doc, scene, meta):
     origin, scale = quant_params(lo, hi)
     hi = [origin[a] + scale[a] * QUANT_MAX for a in range(3)]
 
-    inv = [1.0 / scale[a] for a in range(3)]
-    quantised = array.array("H")
-    push = quantised.append
-    for arr in (scene.f_opaque, scene.f_trans):
-        for i in range(0, len(arr), 3):
-            for a in range(3):
-                q = int((arr[i + a] - origin[a]) * inv[a] + 0.5)
-                push(0 if q < 0 else (65535 if q > 65535 else q))
+    local = bool(meta.get("local_quant"))
+    if local:
+        quantised = quantise_by_element(scene)
+    else:
+        inv = [1.0 / scale[a] for a in range(3)]
+        quantised = array.array("H")
+        push = quantised.append
+        for arr in (scene.f_opaque, scene.f_trans):
+            for i in range(0, len(arr), 3):
+                for a in range(3):
+                    q = int((arr[i + a] - origin[a]) * inv[a] + 0.5)
+                    push(0 if q < 0 else (65535 if q > 65535 else q))
 
     ebox_q = array.array("H")
     for i in range(0, len(scene.ebox), 3):
@@ -1504,6 +1537,8 @@ def build_payload(doc, scene, meta):
         "strings": scene.strings.items,
         "els": scene.els,
     }
+    if local:
+        payload["ebf"] = deflate_b64(b64_array(array.array("f", scene.ebox)))
     if scene.params:
         payload["prm"] = scene.params
     if scene.overrides is not None:
