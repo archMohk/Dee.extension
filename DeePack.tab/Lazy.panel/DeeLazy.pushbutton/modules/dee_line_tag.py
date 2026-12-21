@@ -98,7 +98,7 @@ def _tag_category_ids():
         try:
             out.add(int(getattr(BuiltInCategory, member)))
         except Exception:
-            continue
+            pass
     return out
 
 
@@ -253,7 +253,7 @@ def _collect_text_notes(doc, sheet):
                 continue
             rows.append((tn, bbox))
         except Exception:
-            continue
+            pass
     return rows
 
 
@@ -270,7 +270,7 @@ def _collect_horizontal_lines(doc, sheet, slop_ft):
                 continue
             rows.append((dl, p0, p1))
         except Exception:
-            continue
+            pass
     return rows
 
 
@@ -286,7 +286,7 @@ def _collect_tag_candidates(doc, sheet):
                 continue
             rows.append((fi, bbox))
         except Exception:
-            continue
+            pass
     return rows
 
 
@@ -463,7 +463,7 @@ class LazyLineTagWindow(dee_branding.DeeBrandedWindow):
                     continue
                 rows.append(SheetRow(sheet))
             except Exception:
-                continue
+                pass
         rows.sort(key=lambda r: r.number)
         self._sheet_rows = rows
         self._refresh_sheet_grid()
@@ -598,7 +598,7 @@ class LazyLineTagWindow(dee_branding.DeeBrandedWindow):
                 try:
                     groups.extend(scan_sheet(self.doc, sheet, settings))
                 except Exception:
-                    continue
+                    pass
 
         for g in groups:
             try:

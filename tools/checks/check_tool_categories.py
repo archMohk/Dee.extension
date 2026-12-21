@@ -84,9 +84,12 @@ def main():
     checked = 0
     for path in python_files(TAB):
         rel = os.path.relpath(path, ROOT)
+        skip = False
         try:
             tree = ast.parse(io.open(path, encoding="utf-8").read())
         except Exception:
+            skip = True
+        if skip:
             continue
         for lineno, tool_name in find_check_access_calls(tree):
             checked += 1

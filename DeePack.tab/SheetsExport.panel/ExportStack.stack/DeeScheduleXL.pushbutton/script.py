@@ -89,7 +89,7 @@ def _read_name(element):
                 if val:
                     return val
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -151,9 +151,12 @@ def _schedule_fields(definition):
     except Exception:
         field_ids = []
     for fid in field_ids:
+        skip = False
         try:
             f = definition.GetField(fid)
         except Exception:
+            skip = True
+        if skip:
             continue
         try:
             if f.IsHidden():
@@ -374,7 +377,7 @@ def _build_sheet_spec(doc, row, bidirectional):
                     locked_cols.add(ci + id_offset)
             rows_out.append(row_values)
         except Exception:
-            continue
+            pass
 
     fingerprint = "{0}::{1}".format(schedule.UniqueId, "|".join(headers_full)) if can_roundtrip else ""
 
@@ -428,7 +431,6 @@ def _build_editor_rows(doc, schedule_row):
         except Exception as e:
             if ei == 0:
                 diag_lines.append("FIRST ELEMENT FAILED: {0}".format(e))
-            continue
 
     return rows, fields, field_headers, locked_indices, "\n".join(diag_lines)
 
@@ -452,7 +454,7 @@ def _schedule_rows_of(doc):
             cat_name = _schedule_category_name(doc, sched)
             rows.append(ScheduleRow(sched, name, cat_name, is_itemized, len(fields)))
         except Exception:
-            continue
+            pass
     return rows
 
 
@@ -703,10 +705,13 @@ class DeeScheduleXLWindow(dee_branding.DeeBrandedWindow):
                     if not data_row:
                         continue
                     id_text = data_row[0]
+                    skip = False
                     try:
                         eid_int = int(id_text)
                     except (ValueError, TypeError):
                         results.append((False, sheet_row.sheet_name, id_text, "Invalid Element Id"))
+                        skip = True
+                    if skip:
                         continue
                     element = self.doc.GetElement(_make_element_id(eid_int))
                     if element is None:
@@ -856,10 +861,13 @@ class DeeScheduleXLWindow(dee_branding.DeeBrandedWindow):
                 if i % 50 == 0 or i == total - 1:
                     pb.update_progress(i, total)
                 id_text = row_obj.element_id
+                skip = False
                 try:
                     eid_int = int(id_text)
                 except (ValueError, TypeError):
                     results.append((False, id_text, "Invalid Element Id"))
+                    skip = True
+                if skip:
                     continue
                 element = self.doc.GetElement(_make_element_id(eid_int))
                 if element is None:

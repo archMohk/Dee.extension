@@ -233,7 +233,7 @@ def existing_link_names(doc):
                 if n:
                     names.add(n.lower())
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return names

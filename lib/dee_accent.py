@@ -539,9 +539,12 @@ def _iter_items(uiapp):
     except Exception:
         return
     for panel in panels:
+        skip = False
         try:
             items = list(panel.GetItems())
         except Exception:
+            skip = True
+        if skip:
             continue
         for item in items:
             yield item
@@ -595,9 +598,12 @@ def apply_to_ribbon(uiapp, target_hex=None, line_hex=_SAVED, style=_SAVED):
     bundles = _bundle_dirs()
     count = 0
     for item in _iter_items(uiapp):
+        skip = False
         try:
             name = item.Name
         except Exception:
+            skip = True
+        if skip:
             continue
         bundle_dir = bundles.get(name)
         if not bundle_dir:

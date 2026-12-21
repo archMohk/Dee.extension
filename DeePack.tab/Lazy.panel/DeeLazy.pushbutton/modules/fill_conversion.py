@@ -142,7 +142,7 @@ def scan(doc):
         try:
             rows.append(FillPatternRow(fp))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: (r.target_text, r.name.lower()))
     return rows
 
@@ -202,7 +202,7 @@ def _collect_existing_names(doc):
         try:
             names.add(fp.GetFillPattern().Name)
         except Exception:
-            continue
+            pass
     return names
 
 

@@ -231,7 +231,6 @@ def start():
             break
         except Exception as e:
             last_error = e
-            continue
 
     if server is None:
         return False, "Could not bind any port in {0}-{1}: {2}".format(

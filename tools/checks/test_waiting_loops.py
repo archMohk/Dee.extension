@@ -9,6 +9,15 @@ errors in the first 30 turns take Revit down. DeeViz, waiting for its window
 that way, did exactly that two minutes after it was opened; the ACC workers had
 the same form.
 
+No code anywhere in the extension may leave an except that way. Instead:
+
+    except Exception:           except Exception:
+        pass                        value = None
+                                if value is None:     # after the try
+                                    continue
+
+("pass" only where the try is the last thing the loop does.)
+
 The loops are measured with stand-ins made afresh for every case: a function
 already run some 30 times has been compiled, and then hides the growth.
 
@@ -256,13 +265,16 @@ def risky_lines(source):
 try:
     import clr                                                   # noqa: F401
 except ImportError:                              # IronPython has no full ast
-    watched = ["lib/" + name for name in sorted(os.listdir(LIB))
-               if name.startswith("dee_viz") or name == "dee_3d_export_service.py"]
     bad = []
-    for path in watched + [BROWSER, LINKS, STATUS, SPUBLISH]:
-        with io.open(os.path.join(ROOT, path), encoding="utf-8-sig") as source:
-            bad += ["{0}:{1}".format(path.split("/")[-1], line) for line in risky_lines(source.read())]
-    check("no continue or break leaves an except block {0}".format(u", ".join(bad)), not bad)
+    for folder, dirs, files in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d not in (".git", ".claude", "__pycache__")]
+        for name in sorted(files):
+            if name.endswith(".py"):
+                path = os.path.join(folder, name)
+                with io.open(path, encoding="utf-8-sig") as source:
+                    bad += ["{0}:{1}".format(os.path.relpath(path, ROOT), line)
+                            for line in risky_lines(source.read())]
+    check("no continue or break leaves an except block, anywhere in Dee {0}".format(u", ".join(bad[:8])), not bad)
 
 print("")
 print("{0} failed".format(len(FAILED)) if FAILED else "all passed")

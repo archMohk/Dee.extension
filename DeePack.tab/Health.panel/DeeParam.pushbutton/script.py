@@ -251,7 +251,7 @@ class DeeParamWindow(dee_branding.DeeBrandedWindow):
             try:
                 ids.append(self._cat_ids_by_name[str(item)])
             except Exception:
-                continue
+                pass
         return ids
 
     def _selected_category_ids(self):

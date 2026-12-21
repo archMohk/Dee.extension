@@ -70,9 +70,12 @@ def _find_preferring_onscreen(parent, name_contains, control_type=None, timeout=
         if found:
             offscreen_fallback = None
             for el in found:
+                skip = False
                 try:
                     nm = el.Current.Name or ""
                 except Exception:
+                    skip = True
+                if skip:
                     continue
                 if name_l is None or name_l in nm.lower():
                     if _is_onscreen(el):

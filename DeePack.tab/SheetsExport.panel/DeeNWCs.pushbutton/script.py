@@ -346,7 +346,7 @@ def _non_graphical_view_types():
         try:
             excluded.add(getattr(ViewType, name))
         except Exception:
-            continue
+            pass
     return excluded
 
 
@@ -363,7 +363,7 @@ def _view_names_hint(doc, limit=6):
                 if name and not name.startswith("{3D"):
                     names.append(name)
             except Exception:
-                continue
+                pass
     except Exception:
         return u""
     if not names:
@@ -416,7 +416,7 @@ def _find_matching_views(doc, contains_text):
             if hits:
                 found.append((hits[0], low, v))
         except Exception:
-            continue
+            pass
     # A steady order: the text typed first comes first, then by view name.
     found.sort(key=lambda f: (f[0], f[1]))
     return [f[2] for f in found]
@@ -618,7 +618,7 @@ def _build_nwc_options(config, view_id, best_effort_skipped):
                 applied = True
                 break
             except Exception:
-                continue
+                pass
         if not applied:
             best_effort_skipped.add(key)
     return opts
@@ -956,7 +956,7 @@ def _pick_local_documents(uiapp):
         try:
             by_title[d.Title] = d
         except Exception:
-            continue
+            pass
     selected = forms.SelectFromList.show(
         sorted(by_title.keys()),
         title="DeeNWCs - Select open document(s) to export",
@@ -1263,21 +1263,27 @@ def _run_background(uiapp, config, export_folder, acc_dest, uploader, docs, acc_
     results, items = [], []
     if docs is not None:
         for doc in docs:
+            skip = False
             try:
                 src = dee_schedule_engine.source_from_doc(doc)
             except dee_schedule_core.ScheduleError as e:
                 results.append((False, doc.Title, "-", u"{0}".format(e)))
+                skip = True
+            if skip:
                 continue
             items.append({"key": u"{0}:{1}".format(len(items), doc.Title),
                           "name": doc.Title, "source": src})
     else:
         for name in acc_ctx["selected_names"]:
+            skip = False
             try:
                 src = dee_schedule_engine.source_from_acc(
                     acc_ctx["region"], acc_ctx["project_id"], acc_ctx["all_items"][name],
                     acc_ctx["token"], name)
             except Exception as e:
                 results.append((False, name, "-", u"Could not read it from ACC: {0}".format(e)))
+                skip = True
+            if skip:
                 continue
             items.append({"key": u"{0}:{1}".format(len(items), name), "name": name, "source": src})
     if not items:
@@ -1339,12 +1345,15 @@ def _retry_uploads(uploader, results):
                 u"Try again now?".format(len(uploader.failed), uploader.failed[0][1]),
                 title="DeeNWCs", yes=True, no=True):
             return results
+        skip = False
         try:
             # Here somebody is at the screen, so signing in again is fine.
             acc_auth.get_access_token(account=uploader.dest.get("account") or None,
                                       scope=acc_auth.SCOPE_CREATE)
         except Exception as e:
             forms.alert(u"Authentication failed:\n{0}".format(e), title="DeeNWCs")
+            skip = True
+        if skip:
             continue
         with _SafeProgress(title="DeeNWCs - saving on ACC...", cancellable=True) as pb:
             uploader.progress_bar = pb
@@ -1431,10 +1440,13 @@ def scheduled_run(ctx, task):
     for i, src in enumerate(sources):
         if not ctx.progress(i, len(sources), src["label"]):
             return
+        skip = False
         try:
             doc = ctx.open_model(src)
         except Exception as e:
             ctx.add(False, src["label"], u"could not open: {0}".format(e))
+            skip = True
+        if skip:
             continue
         for ok, label, view_name, detail in _export_for_document(
                 doc, src["label"], config, folder, skipped, uploader):

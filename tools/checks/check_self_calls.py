@@ -133,9 +133,12 @@ def main():
     classes = 0
     for path in python_files(ROOT):
         rel = os.path.relpath(path, ROOT)
+        skip = False
         try:
             tree = ast.parse(io.open(path, encoding="utf-8").read())
         except Exception:
+            skip = True
+        if skip:
             continue
         for node in ast.walk(tree):
             if isinstance(node, ast.ClassDef):

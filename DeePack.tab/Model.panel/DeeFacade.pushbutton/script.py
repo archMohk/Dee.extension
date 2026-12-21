@@ -1001,11 +1001,14 @@ def main():
             except OperationCanceledException:
                 return
             wall = doc.GetElement(ref.ElementId)
+        skip = False
         try:
             wd = WallData(doc, wall)
         except ValueError as e:
             forms.alert(u"{0}".format(e), title=_TITLE)
             wall = None
+            skip = True
+        if skip:
             continue
         win = FacadeWindow(_XAML, wd)
         win.ShowDialog()

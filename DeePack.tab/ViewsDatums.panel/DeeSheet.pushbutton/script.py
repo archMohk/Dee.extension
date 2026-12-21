@@ -167,7 +167,7 @@ def _collect_titleblock_types(doc):
             if fam_name and type_name:
                 result["{0} - {1}".format(fam_name, type_name)] = t.Id
         except Exception:
-            continue
+            pass
     return result
 
 
@@ -237,7 +237,7 @@ def _scan_all_sheets(doc):
         try:
             rows.append(SuperSheetRow(sheet, sheet.SheetNumber, _read_name(sheet) or ""))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: r.number)
     return rows
 
@@ -319,7 +319,7 @@ class DeeSheetWindow(dee_branding.DeeBrandedWindow):
             try:
                 existing_numbers.add(vs.SheetNumber)
             except Exception:
-                continue
+                pass
 
         results = []
         with _SafeProgress(title="DeeSheet - creating sheets...", indeterminate=True):

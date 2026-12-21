@@ -120,10 +120,13 @@ def _find_candidate_pairs(doc, group_a_ids, group_b_ids, same_group, pb=None):
         outline = _bbox_outline(a_elem) if a_elem is not None else None
         if outline is None:
             continue
+        skip = False
         try:
             nearby_ids = FilteredElementCollector(doc, b_id_list).WherePasses(
                 BoundingBoxIntersectsFilter(outline)).ToElementIds()
         except Exception:
+            skip = True
+        if skip:
             continue
         for b_id in nearby_ids:
             if b_id == a_id:

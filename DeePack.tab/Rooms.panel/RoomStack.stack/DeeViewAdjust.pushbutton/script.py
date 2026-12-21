@@ -286,9 +286,12 @@ def _get_boundary_curve_arrays(room):
     for raw_loop in raw_loops:
         loop = []
         for seg in raw_loop:
+            skip = False
             try:
                 curve = seg.GetCurve()
             except Exception:
+                skip = True
+            if skip:
                 continue
             if curve is not None:
                 loop.append(curve)
@@ -309,9 +312,12 @@ def _tessellate_loop_to_lines(loop):
         if isinstance(curve, Line):
             lines.append(Line.CreateBound(curve.GetEndPoint(0), curve.GetEndPoint(1)))
             continue
+        skip = False
         try:
             pts = list(curve.Tessellate())
         except Exception:
+            skip = True
+        if skip:
             continue
         for i in range(len(pts) - 1):
             p0, p1 = pts[i], pts[i + 1]
@@ -573,11 +579,14 @@ def _extract_top_outer_loops(solid):
     for face in solid.Faces:
         if not isinstance(face, PlanarFace):
             continue
+        skip = False
         try:
             if face.FaceNormal.Z <= 0.99:
                 continue
             loops = face.GetEdgesAsCurveLoops()
         except Exception:
+            skip = True
+        if skip:
             continue
         if not loops:
             continue

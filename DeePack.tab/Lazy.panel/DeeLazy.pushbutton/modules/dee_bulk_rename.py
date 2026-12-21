@@ -155,17 +155,23 @@ def scan_items(doc):
     except Exception:
         return rows
     for v in collector:
+        skip = False
         try:
             if v.IsTemplate:
                 continue
         except Exception:
+            skip = True
+        if skip:
             continue
         kind = _kind_of(v)
         if kind == u"Schedule" and _is_excluded_schedule(v):
             continue
+        skip = False
         try:
             name = v.Name
         except Exception:
+            skip = True
+        if skip:
             continue
         rows.append(RenameRow(v, kind, name))
     rows.sort(key=lambda r: (r.kind, r.old_name.lower()))

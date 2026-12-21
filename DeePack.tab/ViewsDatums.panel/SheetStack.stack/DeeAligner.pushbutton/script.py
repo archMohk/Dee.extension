@@ -159,7 +159,7 @@ def _read_name(element):
                 if val:
                     return val
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -230,7 +230,7 @@ def _get_sheet_bounds(doc, sheet):
             if bbox is not None:
                 return bbox.Min.X, bbox.Max.X, bbox.Min.Y, bbox.Max.Y
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -323,7 +323,7 @@ def _scan_viewports_on_sheet(doc, sheet):
             min_x, max_x, min_y, max_y = _viewport_bbox(vp)
             rows.append(AlignableRow(vp, "Viewport", name, min_x, max_x, min_y, max_y, sheet=sheet))
         except Exception:
-            continue
+            pass
     return rows
 
 
@@ -343,7 +343,7 @@ def _scan_images_on_sheet(doc, sheet):
             name = _read_name(type_elem) or "(image)"
             rows.append(AlignableRow(img, "Image", name, min_x, max_x, min_y, max_y, sheet=sheet))
         except Exception:
-            continue
+            pass
     return rows
 
 
@@ -525,7 +525,7 @@ class DeeAlignerWindow(dee_branding.DeeBrandedWindow):
             try:
                 rows.append(SheetRow(sheet))
             except Exception:
-                continue
+                pass
         rows.sort(key=lambda r: r.number)
         self._sheet_rows = rows
         self._refresh_sheets_grid()
@@ -606,7 +606,7 @@ class DeeAlignerWindow(dee_branding.DeeBrandedWindow):
                 min_x, max_x, min_y, max_y = _viewport_bbox(el)
                 rows.append(AlignableRow(el, "Viewport", name, min_x, max_x, min_y, max_y, sheet=sheet))
             except Exception:
-                continue
+                pass
 
         if not rows:
             forms.alert("Selection doesn't contain any Viewports placed on a sheet.")
@@ -756,7 +756,7 @@ class DeeAlignerWindow(dee_branding.DeeBrandedWindow):
             try:
                 by_label[_sheet_label(sheet)] = sheet
             except Exception:
-                continue
+                pass
         return by_label
 
     def _refresh_image_sheet_dropdown(self):
@@ -809,7 +809,7 @@ class DeeAlignerWindow(dee_branding.DeeBrandedWindow):
                 name = _read_name(type_elem) or "(image)"
                 rows.append(AlignableRow(el, "Image", name, min_x, max_x, min_y, max_y, sheet=sheet))
             except Exception:
-                continue
+                pass
 
         if not rows:
             forms.alert("Selection doesn't contain any Images placed on a sheet.")

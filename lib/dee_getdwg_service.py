@@ -179,7 +179,7 @@ def scan(doc):
         try:
             rows.append(CadRow(doc, el))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: -r.distance_internal)
     return rows
 

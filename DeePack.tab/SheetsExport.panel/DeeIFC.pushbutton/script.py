@@ -288,7 +288,7 @@ def _non_graphical_view_types():
         try:
             excluded.add(getattr(ViewType, name))
         except Exception:
-            continue
+            pass
     return excluded
 
 
@@ -311,7 +311,7 @@ def _find_matching_views(doc, contains_text):
             if hits:
                 found.append((hits[0], low, v))
         except Exception:
-            continue
+            pass
     found.sort(key=lambda f: (f[0], f[1]))
     return [f[2] for f in found]
 
@@ -325,7 +325,7 @@ def _view_names_hint(doc, limit=6):
                     continue
                 names.append(v.Name)
             except Exception:
-                continue
+                pass
     except Exception:
         return u""
     if not names:
@@ -474,7 +474,7 @@ def _extent_x(doc, ids):
             hi = bb.Max.X if hi is None else max(hi, bb.Max.X)
             n += 1
         except Exception:
-            continue
+            pass
     return lo, hi, n
 
 
@@ -492,7 +492,7 @@ def _mirror_everything(doc):
                 continue       # view-only items; group members move with their group
             ids.append(e.Id)
         except Exception:
-            continue
+            pass
     if not ids:
         raise Exception(u"the linked model has no model elements to mirror")
     lo, hi, count = _extent_x(doc, ids)
@@ -516,7 +516,7 @@ def _mirror_everything(doc):
                 cat_name = cat.Name if cat is not None else u"?"
                 refused[cat_name] = refused.get(cat_name, 0) + 1
             except Exception:
-                continue
+                pass
     if not can:
         raise Exception(u"Revit would not mirror any element of the linked model")
 
@@ -667,13 +667,17 @@ class _LinkSession(object):
             group = by_type[type_id]
             first = group[0]
             where = u"mirrored link '{0}' ({1} instance(s))".format(first["name"], len(group))
+            skip = False
             try:
                 path, note = _make_mirrored_copy(self.doc.Application, first["type"], self._work, first["name"])
             except Exception as ex:
                 self._fail(group, u"{0} not exported - the mirrored copy failed: {1}".format(where, ex))
+                skip = True
+            if skip:
                 continue
             t = Transaction(self.doc, "DeeIFC - link the mirrored copy")
             t.Start()
+            skip = False
             try:
                 res = RevitLinkType.Create(self.doc, ModelPathUtils.ConvertUserVisiblePathToModelPath(path),
                                            RevitLinkOptions(False))
@@ -688,6 +692,8 @@ class _LinkSession(object):
             except Exception as ex:
                 t.RollBack()
                 self._fail(group, u"{0} not exported - {1}".format(where, ex))
+                skip = True
+            if skip:
                 continue
             for e, inst_id in made:
                 inst = self.doc.GetElement(inst_id)
@@ -1122,7 +1128,7 @@ def _pick_local_documents(uiapp):
         try:
             by_title[d.Title] = d
         except Exception:
-            continue
+            pass
     selected = forms.SelectFromList.show(
         sorted(by_title.keys()), title="DeeIFC - Select open document(s) to export",
         multiselect=True, button_name="Export Selected")
@@ -1309,19 +1315,25 @@ def _run_background(uiapp, config, export_folder, acc_dest, uploader, docs, acc_
     results, items = [], []
     if docs is not None:
         for doc in docs:
+            skip = False
             try:
                 src = dee_schedule_engine.source_from_doc(doc)
             except dee_schedule_core.ScheduleError as e:
                 results.append((False, doc.Title, "-", u"{0}".format(e)))
+                skip = True
+            if skip:
                 continue
             items.append({"key": u"{0}:{1}".format(len(items), doc.Title), "name": doc.Title, "source": src})
     else:
         for name in acc_ctx["selected_names"]:
+            skip = False
             try:
                 src = dee_schedule_engine.source_from_acc(
                     acc_ctx["region"], acc_ctx["project_id"], acc_ctx["all_items"][name], acc_ctx["token"], name)
             except Exception as e:
                 results.append((False, name, "-", u"Could not read it from ACC: {0}".format(e)))
+                skip = True
+            if skip:
                 continue
             items.append({"key": u"{0}:{1}".format(len(items), name), "name": name, "source": src})
     if not items:
@@ -1380,10 +1392,13 @@ def _retry_uploads(uploader, results):
                 u"{0} IFC file(s) were exported but could not be saved on ACC:\n\n{1}\n\nTry again now?".format(
                     len(uploader.failed), uploader.failed[0][1]), title="DeeIFC", yes=True, no=True):
             return results
+        skip = False
         try:
             acc_auth.get_access_token(account=uploader.dest.get("account") or None, scope=acc_auth.SCOPE_CREATE)
         except Exception as e:
             forms.alert(u"Authentication failed:\n{0}".format(e), title="DeeIFC")
+            skip = True
+        if skip:
             continue
         with _SafeProgress(title="DeeIFC - saving on ACC...", cancellable=True) as pb:
             uploader.progress_bar = pb
@@ -1460,10 +1475,13 @@ def scheduled_run(ctx, task):
     for i, src in enumerate(sources):
         if not ctx.progress(i, len(sources), src["label"]):
             return
+        skip = False
         try:
             doc = ctx.open_model(src)
         except Exception as e:
             ctx.add(False, src["label"], u"could not open: {0}".format(e))
+            skip = True
+        if skip:
             continue
         for ok, label, what, detail in _export_for_document(doc, src["label"], config, folder, set(), uploader):
             ctx.add(ok, u"{0} [{1}]".format(label, what), detail)

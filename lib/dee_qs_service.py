@@ -108,7 +108,7 @@ def _read_name(element_or_category):
                 if val:
                     return val
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -138,9 +138,12 @@ def _build_category_quantity_map():
         bic = getattr(BuiltInCategory, bic_name, None)
         if bic is None:
             continue
+        skip = False
         try:
             cat_id_val = _element_id_value(ElementId(bic))
         except Exception:
+            skip = True
+        if skip:
             continue
         m[cat_id_val] = (kind, bip_names)
     return m
@@ -199,7 +202,7 @@ def _spec_match_fallback(element, kind):
                     if v:
                         return v
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return None
@@ -357,7 +360,7 @@ def build_element_universe(doc, progress_cb=None):
                     if nm:
                         param_names.add(nm)
                 except Exception:
-                    continue
+                    pass
         except Exception:
             pass
     universe.category_names = sorted(cat_names)

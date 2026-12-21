@@ -330,7 +330,7 @@ def _create_working_view3d(doc, target):
             if view.CanCategoryBeHidden(cat.Id):
                 view.SetCategoryHidden(cat.Id, False)
         except Exception:
-            continue
+            pass
     return view
 
 

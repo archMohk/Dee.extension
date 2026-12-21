@@ -206,7 +206,7 @@ def scan_links(doc):
         try:
             instances_by_type.setdefault(_id_value(inst.GetTypeId()), []).append(inst)
         except Exception:
-            continue
+            pass
     rows = []
     nested = 0
     for link_type in FilteredElementCollector(doc).OfClass(RevitLinkType):

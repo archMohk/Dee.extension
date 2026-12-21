@@ -265,7 +265,7 @@ def _read_name(element):
                 if val:
                     return val
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -351,9 +351,12 @@ def _get_boundary_loops_xy(spatial_element):
         loop = []
         eids = []
         for seg in raw_loop:
+            skip = False
             try:
                 curve = seg.GetCurve()
             except Exception:
+                skip = True
+            if skip:
                 continue
             if curve is None:
                 continue
@@ -858,15 +861,21 @@ def _nearest_wall_angle(doc, x, y, outer_eids):
             wall = None
         if not isinstance(wall, Wall):
             continue
+        skip = False
         try:
             loc = wall.Location
             curve = loc.Curve
         except Exception:
+            skip = True
+        if skip:
             continue
+        skip = False
         try:
             proj = curve.Project(XYZ(x, y, curve.GetEndPoint(0).Z))
             dist = proj.Distance
         except Exception:
+            skip = True
+        if skip:
             continue
         if best_dist is None or dist < best_dist:
             best_dist = dist
@@ -965,7 +974,7 @@ def resolve_ceiling_bottom_face_reference(doc, spatial_element, outer_loop, warn
             if normal.Z < 0:
                 return ref
         except Exception:
-            continue
+            pass
     if refs:
         return refs[0]
     return None
@@ -1081,11 +1090,14 @@ def _nearest_wall_host(doc, x, y, outer_eids):
             wall = None
         if not isinstance(wall, Wall):
             continue
+        skip = False
         try:
             curve = wall.Location.Curve
             proj = curve.Project(XYZ(x, y, curve.GetEndPoint(0).Z))
             dist = proj.Distance
         except Exception:
+            skip = True
+        if skip:
             continue
         if best_dist is None or dist < best_dist:
             best_dist = dist
@@ -1594,10 +1606,13 @@ class DeeDistributorWindow(dee_branding.DeeBrandedWindow):
                     fam = fs.Family
                     if cat is None or fam is None:
                         continue
+                    skip = False
                     try:
                         if cat.CategoryType != CategoryType.Model:
                             continue
                     except Exception:
+                        skip = True
+                    if skip:
                         continue
                     cat_name = _read_name(cat)
                     fam_name = _read_name(fam)
@@ -1607,7 +1622,7 @@ class DeeDistributorWindow(dee_branding.DeeBrandedWindow):
                     type_index.setdefault(cat_name, {}).setdefault(fam_name, {})[type_name] = fs
                     family_index.setdefault(cat_name, {})[fam_name] = fam
                 except Exception:
-                    continue
+                    pass
 
         self._type_index = type_index
         self._family_index = family_index

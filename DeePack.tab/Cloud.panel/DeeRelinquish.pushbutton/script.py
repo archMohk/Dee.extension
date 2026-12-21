@@ -219,10 +219,13 @@ class DeeRelinquishWindow(dee_branding.DeeBrandedWindow):
                 row.mine, row.others, row.free, row.other_owners = \
                     core.summarize_worksets(previews, self.current_user)
                 for preview in previews:
+                    skip = False
                     try:
                         owner = (preview.Owner or "").strip()
                         name = preview.Name
                     except Exception:
+                        skip = True
+                    if skip:
                         continue
                     self._ownership_rows.append(core.OwnershipRow(
                         row.name, row.item_id, name, owner,

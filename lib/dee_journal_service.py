@@ -162,7 +162,7 @@ def _decode(data):
         try:
             return data.decode(name, "replace")
         except Exception:
-            continue
+            pass
     return data.decode("latin-1", "replace")
 
 

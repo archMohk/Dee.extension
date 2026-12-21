@@ -280,7 +280,7 @@ def find_pymupdf_python():
                 found = prefix
                 break
         except Exception:
-            continue
+            pass
     _PYTHON_CACHE["py"] = found
     return found
 

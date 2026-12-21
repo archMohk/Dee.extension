@@ -225,10 +225,13 @@ def _scan_boundary(room):
     for raw_loop in raw_loops:
         loop = []
         for segment in raw_loop:
+            skip = False
             try:
                 curve = segment.GetCurve()
                 bounding_id = segment.ElementId
             except Exception:
+                skip = True
+            if skip:
                 continue
             if curve is None:
                 continue
@@ -239,9 +242,12 @@ def _scan_boundary(room):
     best_y = None
     for loop_idx, loop in enumerate(loops):
         for seg_idx, (curve, _bounding_id) in enumerate(loop):
+            skip = False
             try:
                 length = curve.Length
             except Exception:
+                skip = True
+            if skip:
                 continue
             axis = _classify_axis(curve)
             if axis == "x" and (best_x is None or length > best_x[3]):
@@ -320,7 +326,7 @@ def scan(doc, view):
         try:
             rows.append(RoomRow(doc, room))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: r.number)
     return rows
 
@@ -393,13 +399,17 @@ def _get_element_vertical_faces(doc, element_id, cache):
             for geom_obj in geom:
                 if not isinstance(geom_obj, Solid):
                     continue
+                skip = False
                 try:
                     face_array = geom_obj.Faces
                 except Exception:
+                    skip = True
+                if skip:
                     continue
                 if face_array is None:
                     continue
                 for face in face_array:
+                    skip = False
                     try:
                         if not isinstance(face, PlanarFace):
                             continue
@@ -408,6 +418,8 @@ def _get_element_vertical_faces(doc, element_id, cache):
                         if face.Reference is None:
                             continue
                     except Exception:
+                        skip = True
+                    if skip:
                         continue
                     faces.append(face)
 
@@ -428,12 +440,15 @@ def _get_best_face_reference(doc, candidate_ids, near_point, cache):
     best_dist = None
     for element_id in candidate_ids:
         for face in _get_element_vertical_faces(doc, element_id, cache):
+            skip = False
             try:
                 result = face.Project(near_point)
                 if result is None:
                     continue
                 dist = result.Distance
             except Exception:
+                skip = True
+            if skip:
                 continue
             if best_dist is None or dist < best_dist:
                 best_dist = dist

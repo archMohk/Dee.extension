@@ -242,10 +242,13 @@ def list_view_templates(doc):
     reason as _link_display_name above."""
     out = []
     for v in FilteredElementCollector(doc).OfClass(View):
+        skip = False
         try:
             if not v.IsTemplate or isinstance(v, ViewSchedule):
                 continue
         except Exception:
+            skip = True
+        if skip:
             continue
         out.append((v.Id, _safe_name(v)))
     out.sort(key=lambda t: t[1].lower())
@@ -267,7 +270,7 @@ def list_title_blocks(doc):
             label = "{0} : {1}".format(fam, _safe_name(sym)) if fam else _safe_name(sym)
             out.append((sym.Id, label))
         except Exception:
-            continue
+            pass
     out.sort(key=lambda t: t[1].lower())
     return out
 
@@ -284,7 +287,7 @@ def existing_sheet_numbers(doc):
             if sheet.SheetNumber:
                 numbers.add(sheet.SheetNumber)
         except Exception:
-            continue
+            pass
     return numbers
 
 
@@ -312,7 +315,7 @@ def list_floor_plan_view_family_types(doc):
                 if vft.ViewFamily == ViewFamily.FloorPlan:
                     out.append((vft.Id, _safe_name(vft)))
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     out.sort(key=lambda t: t[1].lower())
@@ -366,7 +369,7 @@ def existing_view_names(doc):
             if name:
                 names.add(name)
         except Exception:
-            continue
+            pass
     return names
 
 
@@ -1019,17 +1022,23 @@ def _fit_and_center_viewport(doc, sheet, view, probe_scale=100, fixed_scale=None
                 pass
         guard = 0
         while (w > cell_w + 1e-9 or h > cell_h + 1e-9) and guard < 4:
+            stop = False
             try:
                 idx = STANDARD_SCALES.index(int(view.Scale))
             except Exception:
+                stop = True
+            if stop:
                 break
             if idx >= len(STANDARD_SCALES) - 1:
                 break
+            stop = False
             try:
                 view.Scale = STANDARD_SCALES[idx + 1]
                 doc.Regenerate()
                 w, h = measured()
             except Exception:
+                stop = True
+            if stop:
                 break
             guard += 1
 
@@ -1201,12 +1210,15 @@ def create_sheets_and_views(doc, plan_rows, floorplan_vft_id, titleblock_id,
                 break
             try:
                 sheet = ViewSheet.Create(doc, titleblock_id)
+                skip = False
                 try:
                     sheet.SheetNumber = row.sheet_number
                 except Exception as e:
                     result.row_results.append(SheetBuildRowResult(
                         row, False, "sheet number '{0}' rejected: {1}".format(row.sheet_number, e)))
                     result.skipped += 1
+                    skip = True
+                if skip:
                     continue
                 try:
                     sheet.Name = row.sheet_name

@@ -69,7 +69,7 @@ def _scan_view_templates(doc):
             if v.IsTemplate:
                 rows.append(TemplateRow(v))
         except Exception:
-            continue
+            pass
     return rows
 
 
@@ -84,7 +84,7 @@ def _other_open_documents(doc):
                 continue
             others.append(DocRow(d))
         except Exception:
-            continue
+            pass
     return others
 
 
@@ -94,7 +94,7 @@ def _existing_template_by_name(dest_doc, name):
             if v.IsTemplate and _read_name(v) == name:
                 return v
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -134,11 +134,14 @@ def _transfer_to_document(source_doc, dest_doc_row, template_rows, dup_mode):
                 results.append((None, row.name, dest_doc_row.title,
                                  "Skipped - already exists in '{0}'".format(dest_doc_row.title)))
                 continue
+            skip = False
             try:
                 dest_doc.Delete(existing.Id)
             except Exception as e:
                 results.append((False, row.name, dest_doc_row.title,
                                  "FAILED deleting existing template: {0}".format(e)))
+                skip = True
+            if skip:
                 continue
         to_copy.append(row)
 

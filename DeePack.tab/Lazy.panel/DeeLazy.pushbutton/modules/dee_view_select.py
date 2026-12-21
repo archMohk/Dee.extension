@@ -191,7 +191,7 @@ def scan_sheets(doc):
                 name=utils.read_name(sheet) or "(unnamed)",
                 view_count=len(placements.get(eid_int(sheet.Id), []))))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: r.number.lower())
     return rows
 
@@ -206,7 +206,7 @@ def _placements_by_sheet(doc):
             try:
                 out.setdefault(eid_int(vp.SheetId), []).append((vp.ViewId, vp.Id))
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     try:
@@ -219,7 +219,7 @@ def _placements_by_sheet(doc):
             try:
                 out.setdefault(eid_int(ssi.SheetId), []).append((ssi.ScheduleId, None))
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return out
@@ -293,7 +293,7 @@ def collect_view_templates(doc):
             if v.IsTemplate:
                 out.append((v.Id, utils.read_name(v) or "(unnamed)"))
         except Exception:
-            continue
+            pass
     out.sort(key=lambda t: t[1].lower())
     return out
 
@@ -307,7 +307,7 @@ def collect_viewport_types(doc):
             try:
                 out.append((t.Id, utils.read_name(t) or "(unnamed)"))
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     out.sort(key=lambda t: t[1].lower())

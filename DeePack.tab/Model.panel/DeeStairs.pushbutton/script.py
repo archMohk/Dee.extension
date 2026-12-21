@@ -924,9 +924,12 @@ def _railing_side(rail, polys):
         return 0
     total = 0.0
     for c in loop:
+        skip = False
         try:
             pts = list(c.Tessellate())
         except Exception:
+            skip = True
+        if skip:
             continue
         for i in range(len(pts) - 1):
             a, b = pts[i], pts[i + 1]
@@ -1878,10 +1881,13 @@ def _place(uidoc, doc, o):
     placed = 0
     status = u"Nothing placed."
     while True:
+        stop = False
         try:
             p0 = uidoc.Selection.PickPoint(
                 _SNAP, u"DeeStairs: click the START of the stairs (Esc = back to the options)")
         except OperationCanceledException:
+            stop = True
+        if stop:
             break
         ang = o["angle"]
         if o["dir_pick"]:
@@ -1889,6 +1895,8 @@ def _place(uidoc, doc, o):
                 p1 = uidoc.Selection.PickPoint(
                     _SNAP, u"DeeStairs: click a point the stairs head towards (Esc = skip this one)")
             except OperationCanceledException:
+                p1 = None
+            if p1 is None:                                 # Esc
                 if o["multi_place"]:
                     continue
                 break

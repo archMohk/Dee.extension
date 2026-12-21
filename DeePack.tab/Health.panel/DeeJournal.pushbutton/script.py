@@ -102,7 +102,7 @@ def _session_info():
                 info["files"].append({"title": title, "path": path, "guid": guid,
                                       "active": title == active_title and path == active_path})
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return info

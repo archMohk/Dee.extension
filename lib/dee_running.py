@@ -283,7 +283,7 @@ def dee_windows():
             if isinstance(win, Window) and win.IsVisible and win.Resources.Contains("DeeBar"):
                 found.append(win)
         except Exception:
-            continue
+            pass
     return found
 
 

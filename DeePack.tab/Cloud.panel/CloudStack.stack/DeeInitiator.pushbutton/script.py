@@ -1000,11 +1000,14 @@ class DeeInitiatorWindow(dee_branding.DeeBrandedWindow):
                         break
                     party_folder = os.path.join(
                         root_folder, "{0:02d} - {1}".format(party.id, _safe_folder_name(party.name)))
+                    skip = False
                     try:
                         if not os.path.isdir(party_folder):
                             os.makedirs(party_folder)
                     except Exception as e:
                         self._log("Delivery Party {0}: could not create output folder - {1}".format(party.id, e))
+                        skip = True
+                    if skip:
                         continue
                     for name in party.names():
                         if prog.cancelled:
@@ -1070,11 +1073,14 @@ class DeeInitiatorWindow(dee_branding.DeeBrandedWindow):
         for party in self._parties:
             party_folder = os.path.join(
                 root_folder, "{0:02d} - {1}".format(party.id, _safe_folder_name(party.name)))
+            skip = False
             try:
                 if not os.path.isdir(party_folder):
                     os.makedirs(party_folder)
             except Exception as e:
                 self._log("Delivery Party {0}: could not create output folder - {1}".format(party.id, e))
+                skip = True
+            if skip:
                 continue
             destination = dict(party.destination or {})
             destination.pop("token", None)
@@ -1405,10 +1411,13 @@ class DeeInitiatorWindow(dee_branding.DeeBrandedWindow):
                     for folder_id, folder_names in folders.items():
                         if not folder_id:
                             continue
+                        skip = False
                         try:
                             _subfolders, items = acc_api.list_folder_contents(project_id, folder_id, token)
                         except Exception as e:
                             self.logger.exception("list_folder_contents fallback failed", e)
+                            skip = True
+                        if skip:
                             continue
                         by_name = {}
                         for item_id, item_name in items:

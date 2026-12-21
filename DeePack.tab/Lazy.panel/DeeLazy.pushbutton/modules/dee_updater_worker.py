@@ -112,9 +112,12 @@ def clean_model_cache(ctx, project_guid, model_guid):
     freed = 0
     for d in _project_dirs(ctx, project_guid):
         for parent in (d, os.path.join(d, "CentralCache")):
+            skip = False
             try:
                 names = os.listdir(parent)
             except Exception:
+                skip = True
+            if skip:
                 continue
             for n in names:
                 if n.lower().startswith(mg):

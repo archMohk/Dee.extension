@@ -343,15 +343,21 @@ def _collect_family_types(doc):
     type), which is why a normal open skips it entirely via the cache."""
     rows = []
     for fam in FilteredElementCollector(doc).OfClass(Family):
+        skip = False
         try:
             cat = fam.FamilyCategory
             cat_name = cat.Name if cat is not None else None
             fam_name = _read_name(fam)
         except Exception:
+            skip = True
+        if skip:
             continue
+        skip = False
         try:
             type_ids = fam.GetFamilySymbolIds()
         except Exception:
+            skip = True
+        if skip:
             continue
         for tid in type_ids:
             try:
@@ -361,7 +367,7 @@ def _collect_family_types(doc):
                 type_name = _read_name(symbol) or "(unnamed type)"
                 rows.append(FamilyTypeRow(doc, tid, fam_name, cat_name, type_name))
             except Exception:
-                continue
+                pass
     rows.sort(key=lambda r: (r.discipline, r.family_name, r.type_name))
     return rows
 

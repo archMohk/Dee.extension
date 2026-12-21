@@ -245,7 +245,7 @@ def _link_model_path(link_type):
             if model_path is not None:
                 return model_path
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -536,7 +536,7 @@ def _all_taken_view_names(doc):
             if n:
                 names.add(n)
         except Exception:
-            continue
+            pass
     return names
 
 
@@ -648,7 +648,7 @@ def list_view_templates(doc):
                 continue
             out.append((utils.read_name(v) or "(unnamed template)", v.Id))
         except Exception:
-            continue
+            pass
     out.sort(key=lambda t: t[0].lower())
     return out
 

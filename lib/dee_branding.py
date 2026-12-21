@@ -291,7 +291,7 @@ def active_window():
             if win.IsVisible and getattr(win, "_dee_strip", None) is not None:
                 return win
         except Exception:
-            continue
+            pass
     return None
 
 

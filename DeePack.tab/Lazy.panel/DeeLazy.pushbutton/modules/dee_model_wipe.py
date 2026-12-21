@@ -150,7 +150,7 @@ def _skip_ids():
         try:
             ids.add(int(getattr(BuiltInCategory, name)))
         except Exception:
-            continue
+            pass
     return ids
 
 
@@ -209,7 +209,7 @@ def scan_document(doc, progress=None):
                 pass
             by_label[label] = by_label.get(label, 0) + 1
         except Exception:
-            continue
+            pass
     if sheets:
         rows.append(WipeRow(K_SHEETS, G_SHEETS, "All sheets (their viewports go with them)", sheets, selected=True))
     for label, types in _VIEW_LABELS:
@@ -246,7 +246,7 @@ def scan_document(doc, progress=None):
             else:
                 rec[1] += 1
         except Exception:
-            continue
+            pass
     for (cid, vs), (name, count, cat_id) in sorted(stats.items(), key=lambda kv: (kv[0][1], kv[1][0].lower())):
         bic = _bic_name(cid)
         row = WipeRow(K_CAT, G_ANNO if vs else G_MODEL, name, count, key=(cat_id, vs), bic=bic, selected=False)
@@ -294,14 +294,14 @@ def _collect_elements(doc, row):
                         pass
                     out.append(v)
             except Exception:
-                continue
+                pass
     elif row.kind == K_TEMPLATES:
         for v in FilteredElementCollector(doc).OfClass(View):
             try:
                 if v.IsTemplate:
                     out.append(v)
             except Exception:
-                continue
+                pass
     elif row.kind == K_CAT:
         cat_id, vs = row.key
         for e in FilteredElementCollector(doc).WherePasses(ElementCategoryFilter(cat_id)).WhereElementIsNotElementType():
@@ -309,7 +309,7 @@ def _collect_elements(doc, row):
                 if bool(e.ViewSpecific) == vs:
                     out.append(e)
             except Exception:
-                continue
+                pass
     elif row.kind == K_RVTLINKS:
         out = list(FilteredElementCollector(doc).OfClass(RevitLinkType))
     elif row.kind == K_CADLINKS:
@@ -359,7 +359,7 @@ def _delete_elements(doc, elements, label, protect):
                 continue
             todo.append(e)
         except Exception:
-            continue
+            pass
 
     # unpin pinned elements (a pinned element refuses deletion)
     def _unpin():
@@ -368,7 +368,7 @@ def _delete_elements(doc, elements, label, protect):
                 if e.Pinned:
                     e.Pinned = False
             except Exception:
-                continue
+                pass
     _run_in_transaction(doc, label + " (unpin)", _unpin)
 
     for start in range(0, len(todo), CHUNK):
@@ -378,7 +378,7 @@ def _delete_elements(doc, elements, label, protect):
             try:
                 ids.Add(e.Id)
             except Exception:
-                continue
+                pass
         # skip ids already gone (deleted as a dependent of an earlier chunk)
         live = List[ElementId]()
         for i in ids:
@@ -428,10 +428,13 @@ def _delete_split(doc, ids, label, notes):
 def _purge_unused(doc, log):
     total = 0
     for p in range(5):
+        stop = False
         try:
             unused = doc.GetUnusedElements(HashSet[ElementId]())
         except Exception as e:
             log("  purge not available: {0}".format(e))
+            stop = True
+        if stop:
             break
         if unused is None or unused.Count == 0:
             break
@@ -559,9 +562,12 @@ def wipe_document(doc, rules, protect, log, progress=None):
                     progress(len(picked) - 1, len(picked), u"{0} (pass {1})".format(row.name, rnd))
                 except Exception:
                     pass
+            skip = False
             try:
                 status = wipe_row(doc, row, protect, log)
             except Exception:
+                skip = True
+            if skip:
                 continue
             if status.startswith("Deleted"):
                 progressed = True
@@ -824,7 +830,7 @@ class ModelWipeWindow(dee_branding.DeeBrandedWindow):
                     if d.PathName:
                         paths.add(os.path.normcase(os.path.normpath(d.PathName)))
                 except Exception:
-                    continue
+                    pass
         except Exception:
             pass
         return titles, paths

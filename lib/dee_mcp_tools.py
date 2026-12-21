@@ -253,7 +253,7 @@ def _set_view_template_link_display(doc, uidoc, uiapp, arguments):
                 continue
             templates.append(v)
         except Exception:
-            continue
+            pass
 
     links = []
     for inst in FilteredElementCollector(doc).OfClass(RevitLinkInstance):

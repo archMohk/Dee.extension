@@ -57,10 +57,13 @@ def main():
         checked += 1
         rel = os.path.relpath(path, ROOT)
         text = io.open(path, encoding="utf-8").read()
+        skip = False
         try:
             data = yaml.safe_load(text)
         except Exception as e:
             broken.append((rel, str(e).replace("\n", " ")[:200]))
+            skip = True
+        if skip:
             continue
 
         # A parse can succeed and still have swallowed something: a plain

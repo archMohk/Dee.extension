@@ -209,7 +209,7 @@ def _titleblock_instances_by_sheet(doc):
                 if owner >= 0 and owner not in result:
                     result[owner] = tb
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return result
@@ -228,15 +228,18 @@ def _iter_param_names_and_values(sheet, tb):
             continue
         try:
             for p in source.Parameters:
+                skip = False
                 try:
                     name = p.Definition.Name
                 except Exception:
+                    skip = True
+                if skip:
                     continue
                 if not name or name in _NOISE_PARAM_NAMES:
                     continue
                 yield name, _param_value_str(p)
         except Exception:
-            continue
+            pass
 
 
 def _find_classifying_parameter(sheets, label, tb_by_sheet):
@@ -334,14 +337,20 @@ def clone_sheet_parameters(doc, template_sheet, new_sheet, old_value=None, new_v
     for src_elem, dst_elem in ((template_sheet, new_sheet), (template_tb, new_tb)):
         if src_elem is None or dst_elem is None:
             continue
+        skip = False
         try:
             src_params = list(src_elem.Parameters)
         except Exception:
+            skip = True
+        if skip:
             continue
         for sp in src_params:
+            skip = False
             try:
                 name = sp.Definition.Name
             except Exception:
+                skip = True
+            if skip:
                 continue
             if not name or name in _NOISE_PARAM_NAMES:
                 continue
@@ -435,7 +444,7 @@ def scan_tree(doc, param_overrides=None):
                 continue
             sheets.append(sheet)
         except Exception:
-            continue
+            pass
 
     bo = _get_browser_organization(doc)
     root_label = u"All Sheets"
@@ -650,9 +659,12 @@ def detect_group_sequence(node):
     pad_width = 0
     found_any = False
     for sheet in node.group_sheets:
+        skip = False
         try:
             number = sheet.SheetNumber or ""
         except Exception:
+            skip = True
+        if skip:
             continue
         parsed = _split_trailing_number(number)
         if parsed is None:
@@ -722,7 +734,7 @@ def duplicate_group(doc, node, new_value):
         try:
             existing_numbers.add(vs.SheetNumber)
         except Exception:
-            continue
+            pass
 
     t = Transaction(doc, "DeeSheet - SmartSheet Duplicate Group")
     t.Start()
@@ -783,7 +795,7 @@ def add_sheet(doc, chain, number, name, titleblock_id, template_sheet=None):
             if vs.SheetNumber == number:
                 return False, number, "Sheet Number already exists"
         except Exception:
-            continue
+            pass
 
     t = Transaction(doc, "DeeSheet - SmartSheet Add Sheet")
     t.Start()
@@ -828,7 +840,7 @@ def bulk_add_sheets(doc, groups, sheet_names):
         try:
             existing_numbers.add(vs.SheetNumber)
         except Exception:
-            continue
+            pass
 
     t = Transaction(doc, "DeeSheet - SmartSheet Add Sheets to All Groups")
     t.Start()

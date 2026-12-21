@@ -174,7 +174,7 @@ def build_view_to_sheet_map(doc):
                 if sheet is not None:
                     mapping[id_value(vp.ViewId)] = sheet
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     try:
@@ -184,7 +184,7 @@ def build_view_to_sheet_map(doc):
                 if sheet is not None:
                     mapping[id_value(ssi.ScheduleId)] = sheet
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return mapping
@@ -217,7 +217,7 @@ def build_view_to_sheets_map(doc):
                 if existing.Id == sheet.Id:
                     return
             except Exception:
-                continue
+                pass
         bucket.append(sheet)
 
     try:
@@ -225,7 +225,7 @@ def build_view_to_sheets_map(doc):
             try:
                 add(vp.ViewId, doc.GetElement(vp.SheetId))
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     try:
@@ -233,7 +233,7 @@ def build_view_to_sheets_map(doc):
             try:
                 add(ssi.ScheduleId, doc.GetElement(ssi.SheetId))
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return mapping

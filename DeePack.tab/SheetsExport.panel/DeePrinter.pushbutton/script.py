@@ -215,9 +215,9 @@ def _discover_sheet_parameters(sheets):
                     if nm:
                         names.add(nm)
                 except Exception:
-                    continue
+                    pass
         except Exception:
-            continue
+            pass
     return sorted(names)
 
 
@@ -1417,11 +1417,14 @@ def _retry_uploads(uploader, all_results):
                 u"Try again now?".format(len(uploader.failed), uploader.failed[0][1]),
                 title="DeePrinter", yes=True, no=True):
             return
+        skip = False
         try:
             acc_auth.get_access_token(account=uploader.dest.get("account") or None,
                                       scope=acc_auth.SCOPE_CREATE)
         except Exception as e:
             forms.alert(u"Authentication failed:\n{0}".format(e), title="DeePrinter")
+            skip = True
+        if skip:
             continue
         for old_detail, ok, detail in uploader.retry():
             for i, (label, steps) in enumerate(all_results):

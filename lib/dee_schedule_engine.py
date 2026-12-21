@@ -169,7 +169,7 @@ def _project_docs(app):
             if not doc.IsLinked and not doc.IsFamilyDocument:
                 docs.append(doc)
         except Exception:
-            continue
+            pass
     return docs
 
 
@@ -191,7 +191,7 @@ def find_open(app, src):
                     _same_path(_central_path(doc), src["path"]):
                 return doc
         except Exception:
-            continue
+            pass
     return None
 
 

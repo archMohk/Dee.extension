@@ -189,7 +189,7 @@ def build_relinquish_options(flags):
         try:
             setattr(options, name, bool(flags.get(name, False)))
         except Exception:
-            continue
+            pass
     return options
 
 
@@ -267,9 +267,12 @@ def relinquish_document(doc, flags, logger=None):
                             ("ViewWorksets", "view workset"),
                             ("FamilyWorksets", "family workset"),
                             ("StandardWorksets", "standards workset")):
+            skip = False
             try:
                 value = len(list(getattr(items, attr)))
             except Exception:
+                skip = True
+            if skip:
                 continue
             if value:
                 counts.append("{0} {1}(s)".format(value, label))

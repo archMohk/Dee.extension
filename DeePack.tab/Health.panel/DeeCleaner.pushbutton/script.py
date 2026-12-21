@@ -114,7 +114,7 @@ def _read_name(element):
                 if val:
                     return val
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -229,7 +229,7 @@ def _placed_view_ids(doc):
             try:
                 placed.add(vp.ViewId)
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     try:
@@ -237,7 +237,7 @@ def _placed_view_ids(doc):
             try:
                 placed.add(ssi.ScheduleId)
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return placed
@@ -277,10 +277,13 @@ def _find_3d_view(doc, name):
 
 def _ensure_3d_view_type(doc):
     for vft in FilteredElementCollector(doc).OfClass(ViewFamilyType):
+        skip = False
         try:
             if vft.ViewFamily != ViewFamily.ThreeDimensional:
                 continue
         except Exception:
+            skip = True
+        if skip:
             continue
         return _as_element_id(vft.Id)
     raise Exception("No usable 3D ViewFamilyType found in this project")
@@ -317,7 +320,7 @@ def _scan_inplace_families(doc):
             if _is_in_place(fi):
                 rows.append(InPlaceRow(fi, doc))
         except Exception:
-            continue
+            pass
     return rows
 
 
@@ -328,7 +331,7 @@ def _scan_unused_groups(doc):
             try:
                 used_type_ids.add(g.GetTypeId())
             except Exception:
-                continue
+                pass
     except Exception:
         pass
 
@@ -339,7 +342,7 @@ def _scan_unused_groups(doc):
                 continue
             rows.append(GroupRow(gt))
         except Exception:
-            continue
+            pass
     return rows
 
 
@@ -352,7 +355,7 @@ def _scan_views(doc):
                 continue
             rows.append(ViewRow(v, placed_ids))
         except Exception:
-            continue
+            pass
     return rows
 
 
@@ -362,7 +365,7 @@ def _scan_sheets(doc):
         try:
             rows.append(SheetRow(doc, sheet))
         except Exception:
-            continue
+            pass
     return rows
 
 

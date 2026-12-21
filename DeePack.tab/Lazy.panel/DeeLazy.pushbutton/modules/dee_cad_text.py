@@ -75,9 +75,12 @@ def _decode(raw):
 def _pairs(text):
     lines = text.split(u"\n")
     for i in range(0, len(lines) - 1, 2):
+        skip = False
         try:
             code = int(lines[i])
         except ValueError:
+            skip = True
+        if skip:
             continue
         yield code, lines[i + 1].rstrip(u"\r")
 

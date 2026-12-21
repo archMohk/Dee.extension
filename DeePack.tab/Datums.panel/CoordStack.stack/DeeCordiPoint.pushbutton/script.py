@@ -138,7 +138,7 @@ def _read_name(element):
                 if val:
                     return val
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -303,10 +303,13 @@ def _find_3d_view(doc, name):
 
 def _ensure_3d_view_type(doc):
     for vft in FilteredElementCollector(doc).OfClass(ViewFamilyType):
+        skip = False
         try:
             if vft.ViewFamily != ViewFamily.ThreeDimensional:
                 continue
         except Exception:
+            skip = True
+        if skip:
             continue
         return _as_element_id(vft.Id)
     raise Exception("No usable 3D ViewFamilyType found in this project")
@@ -345,7 +348,7 @@ def _build_coordinates_view(doc, pbp, sp, io):
             for el in FilteredElementCollector(doc, view.Id).OfCategory(bic).WhereElementIsNotElementType():
                 ids.append(el.Id)
         except Exception:
-            continue
+            pass
 
     if not ids:
         raise Exception("Could not find any Levels/Site elements or coordinate points to isolate.")
@@ -429,11 +432,14 @@ def _scan_link_points(doc):
         rows.append(LinkRow(doc, "Revit Link", name, link.Id, origin, own_pbp_pos, own_survey_pos))
 
     for imp in FilteredElementCollector(doc).OfClass(ImportInstance):
+        skip = False
         try:
             if not imp.IsLinked:
                 continue
             name = _read_name(imp) or "(unnamed CAD link)"
         except Exception:
+            skip = True
+        if skip:
             continue
         origin = None
         try:

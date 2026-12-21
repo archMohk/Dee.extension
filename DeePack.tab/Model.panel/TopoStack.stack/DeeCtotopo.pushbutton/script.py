@@ -145,12 +145,12 @@ def _walk_points(geom, out, depth=0):
                             for p in mesh.Vertices:
                                 out.append((p.X, p.Y, p.Z))
                     except Exception:
-                        continue
+                        pass
             elif isinstance(obj, PolyLine):
                 for p in obj.GetCoordinates():
                     out.append((p.X, p.Y, p.Z))
         except Exception:
-            continue
+            pass
 
 
 def _walk_meshes(geom, out, depth=0):
@@ -172,9 +172,9 @@ def _walk_meshes(geom, out, depth=0):
                         if mesh is not None:
                             out.append(_read_mesh(mesh))
                     except Exception:
-                        continue
+                        pass
         except Exception:
-            continue
+            pass
 
 
 def _read_mesh(mesh):
@@ -185,7 +185,7 @@ def _read_mesh(mesh):
             t = mesh.get_Triangle(i)
             tris.append((int(t.get_Index(0)), int(t.get_Index(1)), int(t.get_Index(2))))
         except Exception:
-            continue
+            pass
     return verts, tris
 
 
@@ -473,7 +473,7 @@ def _create_toposolid(doc, rings, points, topo_type, level):
             try:
                 editor.DrawPoint(XYZ(x, y, z))
             except Exception:
-                continue
+                pass
         return created
 
 
@@ -536,7 +536,7 @@ def _element_name(element):
             if p is not None and p.AsString():
                 return p.AsString()
         except Exception:
-            continue
+            pass
     return ""
 
 
@@ -759,12 +759,15 @@ def _run_join(uidoc, doc, first_source):
     while forms.alert(
             u"Pick another surface to join into the same Toposolid?",
             title=_TOOL, yes=True, no=True):
+        stop = False
         try:
             ref = uidoc.Selection.PickObject(
                 ObjectType.Element, _SourceFilter(),
                 "Pick another Civil 3D surface to join in")
         except Exception:
-            break  # Esc - stop adding, keep what's picked so far
+            stop = True  # Esc - stop adding, keep what's picked so far
+        if stop:
+            break
         el = doc.GetElement(ref.ElementId)
         if el is not None and el.Id not in [s.Id for s in sources]:
             sources.append(el)

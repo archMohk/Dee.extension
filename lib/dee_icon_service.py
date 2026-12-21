@@ -111,7 +111,7 @@ def _find_view_by_name(doc, name):
             if not v.IsTemplate and v.Name == name:
                 return v
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -122,7 +122,7 @@ def _drafting_view_family_type_id(doc):
             if vft.ViewFamily == ViewFamily.Drafting:
                 return vft.Id
         except Exception:
-            continue
+            pass
     return None
 
 

@@ -142,7 +142,7 @@ def _category_names(binding):
             try:
                 names.append(cat.Name)
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return sorted(names)
@@ -224,7 +224,7 @@ def _probe_usage(doc, binding, is_shared, guid_text, name, probe_limit):
                         if len(values) < 500:
                             values.add(text)
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return total, probed, carrying, used, len(values), storage_text
@@ -277,7 +277,7 @@ def scan_parameters(doc, probe_limit=DEFAULT_PROBE_LIMIT, progress=None):
                 if it.Key is not None and it.Key.Name:
                     names.append(it.Key.Name)
             except Exception:
-                continue
+                pass
     except Exception:
         pass
 
@@ -290,6 +290,7 @@ def scan_parameters(doc, probe_limit=DEFAULT_PROBE_LIMIT, progress=None):
         definition, binding = _find_binding(doc, name)
         if definition is None:
             continue
+        skip = False
         try:
             info = _new_info(name)
             is_shared, guid_text, pe_id = _definition_identity(doc, definition)
@@ -317,6 +318,8 @@ def scan_parameters(doc, probe_limit=DEFAULT_PROBE_LIMIT, progress=None):
             if guid_text:
                 seen_guids.add(guid_text.lower())
         except Exception:
+            skip = True
+        if skip:
             continue
         definition = None
         binding = None
@@ -363,7 +366,7 @@ def scan_parameters(doc, probe_limit=DEFAULT_PROBE_LIMIT, progress=None):
                 info["element_id"] = pe_id
                 infos.append(info)
             except Exception:
-                continue
+                pass
     except Exception:
         pass
 
@@ -381,7 +384,7 @@ def _find_binding(doc, name):
                 if definition is not None and definition.Name == name:
                     return definition, it.Current
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return None, None
@@ -424,9 +427,9 @@ def read_shared_param_file(app):
                             "guid": guid_text,
                         }
                     except Exception:
-                        continue
+                        pass
             except Exception:
-                continue
+                pass
     except Exception as e:
         return None, "could not read the shared parameter file: {0}".format(e)
     return defs, "{0} definition(s) in {1}".format(len(defs), shared_param_file_path(app))
@@ -479,7 +482,7 @@ def bindable_categories(doc):
                 if cat.AllowsBoundParameters:
                     out.append((cat.Name, eid_int(cat.Id)))
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return sorted(out, key=lambda t: t[0].lower())
@@ -492,7 +495,7 @@ def _category_by_id(doc, id_int):
                 if eid_int(cat.Id) == id_int:
                     return cat
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return None
@@ -683,7 +686,7 @@ def _file_definition(app, guid_text):
                     if _guid_text(d.GUID).lower() == target:
                         return d
                 except Exception:
-                    continue
+                    pass
     except Exception:
         pass
     return None
@@ -940,7 +943,7 @@ def empty_element_ids(doc, name, limit=5000):
                     if not _value_text(p):
                         ids.Add(element.Id)
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return ids
@@ -995,9 +998,12 @@ def group_options():
              "Geometry", "Other"]
     out = []
     for n in names:
+        skip = False
         try:
             gid = getattr(GroupTypeId, n)
         except Exception:
+            skip = True
+        if skip:
             continue
         if gid is None:
             continue

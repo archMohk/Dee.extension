@@ -603,7 +603,7 @@ class DeeFilterWindow(dee_branding.DeeBrandedWindow):
                             except Exception:
                                 pass
                 except Exception:
-                    continue
+                    pass
         self._param_names = sorted(names, key=core.natural_key)
 
     def _refill_rule_params(self):

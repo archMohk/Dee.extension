@@ -619,7 +619,7 @@ def list_3d_views(doc):
                 continue
             views.append(v)
         except Exception:
-            continue
+            pass
     views.sort(key=lambda v: (element_name(v) or "").lower())
     return views
 
@@ -653,7 +653,7 @@ def view_categories(doc, view):
             counts[key] = counts.get(key, 0) + 1
             cats[key] = cat
         except Exception:
-            continue
+            pass
     return sorted(((cats[k], counts[k]) for k in cats), key=lambda t: t[0].Name.lower())
 
 
@@ -668,7 +668,7 @@ def solid_fill_pattern_id(doc):
                 if fp.GetFillPattern().IsSolidFill:
                     return fp.Id
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return ElementId.InvalidElementId

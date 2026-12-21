@@ -171,7 +171,7 @@ def _viewports_showing(doc, view_id):
             if vp.ViewId == view_id:
                 out.append(vp)
         except Exception:
-            continue
+            pass
     return out
 
 
@@ -249,7 +249,7 @@ def _unique_view_name(doc, base_name):
             if n:
                 taken.add(n)
         except Exception:
-            continue
+            pass
     if base_name not in taken:
         return base_name
     n = 2

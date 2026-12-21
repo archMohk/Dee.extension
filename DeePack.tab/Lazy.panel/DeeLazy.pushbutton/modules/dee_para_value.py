@@ -354,7 +354,7 @@ def collect_bound_elements(doc, binding):
                              else collector.WhereElementIsNotElementType())
                 elements.extend(collector.ToElements())
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return elements, is_type_scope
@@ -367,7 +367,7 @@ def category_names_text(binding):
             try:
                 names.append(cat.Name)
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return ", ".join(sorted(names)) or "(none)"
@@ -470,7 +470,7 @@ def discover_all_parameter_values(doc):
                     "value_display": display,
                 }
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return results

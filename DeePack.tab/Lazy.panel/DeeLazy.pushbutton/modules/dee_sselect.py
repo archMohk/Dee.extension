@@ -151,7 +151,7 @@ def _build_cat_excluded():
         try:
             ids.append(int(getattr(BuiltInCategory, name)))
         except Exception:
-            continue
+            pass
     ids.append(-2000278)
     ids.append(-1)
     return tuple(ids)
@@ -219,7 +219,7 @@ def scan_categories(doc, view):
                     if par.Definition.BuiltInParameter not in _EXCLUDED_PARAMS:
                         parameters.append(ParameterInfo(0, par.Definition, par))
                 except Exception:
-                    continue
+                    pass
             typ = doc.GetElement(ele.GetTypeId())
             if typ is not None:
                 for par in typ.Parameters:
@@ -227,14 +227,14 @@ def scan_categories(doc, view):
                         if par.Definition.BuiltInParameter not in _EXCLUDED_PARAMS:
                             parameters.append(ParameterInfo(1, par.Definition, par))
                     except Exception:
-                        continue
+                        pass
             parameters.sort(key=lambda p: p.name.upper())
 
             info = CategoryInfo(cat)
             info.parameters = parameters
             cats_by_id[cat_id_val] = info
         except Exception:
-            continue
+            pass
     result = list(cats_by_id.values())
     result.sort(key=lambda c: c.name)
     return result
@@ -368,7 +368,7 @@ def scan_values(doc, view, category_info, param_info):
             if matched.StorageType == StorageType.Double:
                 row.raw_doubles.append(matched.AsDouble())
         except Exception:
-            continue
+            pass
 
     none_row = rows_by_value.pop("None", None)
     rows = [rows_by_value[v] for v in order if v in rows_by_value]
@@ -455,7 +455,7 @@ def _solid_fill_pattern_id(doc):
             if fp.GetFillPattern().IsSolidFill:
                 return fp.Id
         except Exception:
-            continue
+            pass
     return ElementId.InvalidElementId
 
 
@@ -550,7 +550,7 @@ def reset_colors(doc, view, category_info):
                 view.SetElementOverrides(eid, ogs)
                 result.ok_count += 1
             except Exception:
-                continue
+                pass
 
         # Fix for a real Color Splasher bug (see module docstring):
         # match filters by the naming scheme create_view_filters()
@@ -568,7 +568,7 @@ def reset_colors(doc, view, category_info):
                     except Exception:
                         pass
             except Exception:
-                continue
+                pass
         t.Commit()
     except Exception:
         t.RollBack()
@@ -858,7 +858,7 @@ def load_scheme(path, rows, by_value=True):
                 if row is not None:
                     row.color = rgb
             except Exception:
-                continue
+                pass
     else:
         for i, line in enumerate(lines):
             if i >= len(rows):
@@ -867,7 +867,7 @@ def load_scheme(path, rows, by_value=True):
                 _key, rgb = _parse_scheme_line(line)
                 rows[i].color = rgb
             except Exception:
-                continue
+                pass
 
 
 # ==========================================================================

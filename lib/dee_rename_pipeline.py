@@ -120,7 +120,7 @@ def _case_method(name, cfg):
         try:
             result = re.sub(re.escape(word), word, result, flags=re.IGNORECASE)
         except Exception:
-            continue
+            pass
     return result
 
 
@@ -217,7 +217,7 @@ def apply_methods(old_name, idx, methods):
         try:
             name = fn(name, cfg)
         except Exception:
-            continue
+            pass
     numbering = methods.get("numbering")
     if numbering and numbering.get("enabled"):
         try:

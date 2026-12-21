@@ -114,7 +114,7 @@ def _delete_views(doc, keep_views):
                 keep_one = ts._eid(v.Id)
                 break
         except Exception:
-            continue
+            pass
     ids = []
     for v in views:
         try:
@@ -126,7 +126,7 @@ def _delete_views(doc, keep_views):
                 continue
             ids.append(v.Id)
         except Exception:
-            continue
+            pass
     return _delete_in_chunks(doc, ids, "URS Files - Delete Views")
 
 
@@ -160,7 +160,7 @@ def _model_element_ids(doc, keep_views, keep_scope_boxes=False):
                 pass
             ids.append(e.Id)
         except Exception:
-            continue
+            pass
     return ids
 
 
@@ -241,7 +241,7 @@ def _grid_anchor(doc, mode):
             if isinstance(c, Line):
                 lines.append((g.Name, c))
         except Exception:
-            continue
+            pass
     if not pts:
         return None
     min_x = min(p.X for p in pts)
@@ -296,7 +296,7 @@ def _move_ids(doc, ids, vector):
                 ElementTransformUtils.MoveElement(doc, eid, vector)
                 moved += 1
             except Exception:
-                continue
+                pass
     for e in pinned:
         try:
             e.Pinned = True

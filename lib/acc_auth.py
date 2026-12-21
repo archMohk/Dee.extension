@@ -172,7 +172,7 @@ def _dpapi():
             from System.Security.Cryptography import ProtectedData, DataProtectionScope
             return ProtectedData, DataProtectionScope.CurrentUser
         except Exception:
-            continue
+            pass
     return None, None
 
 

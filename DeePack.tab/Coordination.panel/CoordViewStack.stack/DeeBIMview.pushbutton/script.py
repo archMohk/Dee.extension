@@ -135,10 +135,13 @@ def _ensure_3d_view_type(doc, type_name):
     a fallback to duplicate from."""
     fallback_id = None
     for vft in FilteredElementCollector(doc).OfClass(ViewFamilyType):
+        skip = False
         try:
             if vft.ViewFamily != ViewFamily.ThreeDimensional:
                 continue
         except Exception:
+            skip = True
+        if skip:
             continue
         if fallback_id is None:
             fallback_id = _as_element_id(vft.Id)
@@ -146,7 +149,7 @@ def _ensure_3d_view_type(doc, type_name):
             if vft.Name == type_name:
                 return _as_element_id(vft.Id), type_name
         except Exception:
-            continue
+            pass
 
     if fallback_id is None:
         raise Exception("No usable 3D ViewFamilyType found in this project")
@@ -454,10 +457,13 @@ def _open_project_documents(uiapp):
     real project: linked-model copies and family documents are skipped."""
     docs = []
     for d in uiapp.Application.Documents:
+        skip = False
         try:
             if d.IsLinked or d.IsFamilyDocument:
                 continue
         except Exception:
+            skip = True
+        if skip:
             continue
         docs.append(d)
     return docs

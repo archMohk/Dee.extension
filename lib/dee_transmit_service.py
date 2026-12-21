@@ -119,9 +119,12 @@ class SilentDeletionFailures(IFailuresPreprocessor):
 
         acted = False
         for message in messages:
+            skip = False
             try:
                 severity = message.GetSeverity()
             except Exception:
+                skip = True
+            if skip:
                 continue
             if severity == FailureSeverity.Warning:
                 try:
@@ -290,7 +293,7 @@ def delete_ids(doc, ids, name):
                     doc.Delete(one)
                     deleted += 1
                 except Exception:
-                    continue
+                    pass
         t.Commit()
     except Exception:
         try:
@@ -324,12 +327,12 @@ def _placed_view_ids(doc):
         try:
             placed.add(_eid(vp.ViewId))
         except Exception:
-            continue
+            pass
     for si in _collect(doc, cls=ScheduleSheetInstance):
         try:
             placed.add(_eid(si.ScheduleId))
         except Exception:
-            continue
+            pass
     return placed
 
 
@@ -346,7 +349,7 @@ def _sheet_is_used(doc, sheet):
             if _eid(si.OwnerViewId) == _eid(sheet.Id):
                 return True
         except Exception:
-            continue
+            pass
     return False
 
 
@@ -375,7 +378,7 @@ def delete_sheets(doc, scope):
             if _wanted(scope, _sheet_is_used(doc, sheet)):
                 ids.append(sheet.Id)
         except Exception:
-            continue
+            pass
     return delete_ids(doc, ids, "DeeTransmit - Delete Sheets")
 
 
@@ -409,7 +412,7 @@ def _delete_view_bucket(doc, scope, bucket, name):
             if _wanted(scope, _eid(view.Id) in placed):
                 ids.append(view.Id)
         except Exception:
-            continue
+            pass
     return delete_ids(doc, ids, name)
 
 
@@ -483,7 +486,7 @@ def _project_parameter_names(doc):
                 if definition is not None and definition.Name:
                     names.append(definition.Name)
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return names
@@ -501,7 +504,7 @@ def _find_binding(doc, name):
                 if definition is not None and definition.Name == name:
                     return definition
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return None
@@ -521,10 +524,13 @@ def remove_bindings_by_name(doc, names, transaction_name):
             definition = _find_binding(doc, name)
             if definition is None:
                 continue
+            skip = False
             try:
                 if doc.ParameterBindings.Remove(definition):
                     removed += 1
             except Exception:
+                skip = True
+            if skip:
                 continue
             definition = None
         t.Commit()
@@ -547,9 +553,12 @@ def _parameter_has_any_value(doc, definition):
             checked += 1
             if checked > _PARAM_PROBE_LIMIT:
                 break
+            skip = False
             try:
                 p = element.get_Parameter(definition)
             except Exception:
+                skip = True
+            if skip:
                 continue
             if p is None or not p.HasValue:
                 continue
@@ -568,7 +577,7 @@ def _parameter_has_any_value(doc, definition):
                     if _eid(p.AsElementId()) > 0:
                         return True
             except Exception:
-                continue
+                pass
     except Exception:
         return False
     return False
@@ -614,14 +623,14 @@ def delete_unused_families(doc):
         try:
             used.add(_eid(inst.GetTypeId()))
         except Exception:
-            continue
+            pass
     ids = []
     for symbol in _collect(doc, cls=FamilySymbol, instances_only=False):
         try:
             if _eid(symbol.Id) not in used:
                 ids.append(symbol.Id)
         except Exception:
-            continue
+            pass
     return delete_ids(doc, ids, "DeeTransmit - Delete Unused Families")
 
 
@@ -638,14 +647,14 @@ def delete_unused_materials(doc, progress=None):
             for mid in element.GetMaterialIds(False):
                 used.add(_eid(mid))
         except Exception:
-            continue
+            pass
     ids = []
     for material in _collect(doc, cls=Material, instances_only=False):
         try:
             if _eid(material.Id) not in used:
                 ids.append(material.Id)
         except Exception:
-            continue
+            pass
     return delete_ids(doc, ids, "DeeTransmit - Delete Unused Materials")
 
 
@@ -655,14 +664,14 @@ def delete_unused_view_templates(doc):
         try:
             used.add(_eid(view.ViewTemplateId))
         except Exception:
-            continue
+            pass
     ids = []
     for view in _collect(doc, cls=View):
         try:
             if view.IsTemplate and _eid(view.Id) not in used:
                 ids.append(view.Id)
         except Exception:
-            continue
+            pass
     return delete_ids(doc, ids, "DeeTransmit - Delete Unused View Templates")
 
 
@@ -673,14 +682,14 @@ def delete_unused_filters(doc):
             for fid in view.GetFilters():
                 used.add(_eid(fid))
         except Exception:
-            continue
+            pass
     ids = []
     for f in _collect(doc, cls=ParameterFilterElement, instances_only=False):
         try:
             if _eid(f.Id) not in used:
                 ids.append(f.Id)
         except Exception:
-            continue
+            pass
     return delete_ids(doc, ids, "DeeTransmit - Delete Unused View Filters")
 
 
@@ -715,7 +724,7 @@ def delete_secondary_design_options(doc):
             if not option.IsPrimary:
                 ids.append(option.Id)
         except Exception:
-            continue
+            pass
     return delete_ids(doc, ids, "DeeTransmit - Delete Secondary Design Options")
 
 
@@ -746,7 +755,7 @@ def delete_unplaced_rooms_and_areas(doc):
                 if element.Area <= 0:
                     ids.append(element.Id)
             except Exception:
-                continue
+                pass
     return delete_ids(doc, ids, "DeeTransmit - Delete Unplaced Rooms and Areas")
 
 
@@ -809,7 +818,7 @@ def strip_to_geometry(doc, progress=None):
                                 p.Set("")
                                 cleared += 1
                     except Exception:
-                        continue
+                        pass
             t.Commit()
         except Exception:
             try:
@@ -817,7 +826,6 @@ def strip_to_geometry(doc, progress=None):
                     t.RollBack()
             except Exception:
                 pass
-            continue
     return removed + cleared
 
 

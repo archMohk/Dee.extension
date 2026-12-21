@@ -138,7 +138,7 @@ def scan_view_templates(doc):
             if utils.is_view_template(v):
                 rows.append(TemplateRow(v))
         except Exception:
-            continue
+            pass
     return rows
 
 

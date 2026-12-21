@@ -105,7 +105,7 @@ def _orientation_map():
         try:
             out[key] = getattr(AssemblyDetailViewOrientation, names[key])
         except AttributeError:
-            continue
+            pass
     return out
 
 
@@ -309,11 +309,14 @@ def index_assembly_views(doc):
     views_by_assembly = {}
     sheets_by_assembly = {}
     for v in FilteredElementCollector(doc).OfClass(View):
+        skip = False
         try:
             if v.IsTemplate:
                 continue
             aid = v.AssociatedAssemblyInstanceId
         except Exception:
+            skip = True
+        if skip:
             continue
         if aid is None or aid == ElementId.InvalidElementId:
             continue
@@ -366,7 +369,7 @@ def collect_assemblies(doc, progress_cb=None):
                 sheet_count=len(sheets_by_assembly.get(key, [])),
             ))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: (r.type_name.lower(), r.name.lower()))
     return rows
 
@@ -402,7 +405,7 @@ def collect_titleblocks(doc):
             out.append((sym.Id, label, _param_mm(sym, "Sheet Width"),
                         _param_mm(sym, "Sheet Height")))
         except Exception:
-            continue
+            pass
     out.sort(key=lambda t: t[1].lower())
     return out
 
@@ -414,10 +417,13 @@ def collect_view_templates(doc):
     model_templates = []
     schedule_templates = []
     for v in FilteredElementCollector(doc).OfClass(View):
+        skip = False
         try:
             if not v.IsTemplate:
                 continue
         except Exception:
+            skip = True
+        if skip:
             continue
         entry = (v.Id, _safe_name(v))
         if isinstance(v, ViewSchedule):
@@ -443,7 +449,7 @@ def collect_schedulable_categories(doc):
                     continue
                 out.append((cat.Id, cat.Name))
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     out.sort(key=lambda t: t[1].lower())
@@ -608,17 +614,23 @@ def _fit_and_place_viewport(doc, sheet_id, view_id, cell, probe_scale, warnings,
         # after a single jump - step down until it fits or we run out.
         guard = 0
         while (w > cell_w + 1e-9 or h > cell_h + 1e-9) and guard < 4 and not scale_locked:
+            stop = False
             try:
                 idx = STANDARD_SCALES.index(int(view.Scale))
             except Exception:
+                stop = True
+            if stop:
                 break
             if idx >= len(STANDARD_SCALES) - 1:
                 break
+            stop = False
             try:
                 view.Scale = STANDARD_SCALES[idx + 1]
                 doc.Regenerate()
                 w, h = measured()
             except Exception:
+                stop = True
+            if stop:
                 break
             guard += 1
 
@@ -836,10 +848,13 @@ def build_for_assembly(doc, row, opts, index):
         created = []      # (key, view_id, kind)
         for key in opts.view_keys:
             label = VIEW_KIND_LABELS.get(key, key)
+            skip = False
             try:
                 view, detail = _create_view(doc, row.element_id, key, opts)
             except Exception as e:
                 result.warnings.append("{0}: not created - {1}".format(label, e))
+                skip = True
+            if skip:
                 continue
             if view is None:
                 result.warnings.append("{0}: not created - {1}".format(label, detail))

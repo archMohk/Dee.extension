@@ -134,7 +134,7 @@ def _read_name(element):
                 if val:
                     return val
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -208,7 +208,7 @@ def _find_param_by_display_name(el, name_options, storage_type):
                 if p.Definition.Name in name_options:
                     return p
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return None
@@ -410,10 +410,13 @@ def _find_3d_view(doc, name):
 def _ensure_3d_view_type(doc):
     fallback_id = None
     for vft in FilteredElementCollector(doc).OfClass(ViewFamilyType):
+        skip = False
         try:
             if vft.ViewFamily != ViewFamily.ThreeDimensional:
                 continue
         except Exception:
+            skip = True
+        if skip:
             continue
         fallback_id = _as_element_id(vft.Id)
         break
@@ -442,7 +445,7 @@ def _get_solid_fill_pattern_id(doc):
             if pat.IsSolidFill:
                 return fp.Id
         except Exception:
-            continue
+            pass
     return ElementId.InvalidElementId
 
 
@@ -526,10 +529,13 @@ class DeeRehosterWindow(dee_branding.DeeBrandedWindow):
                     cat = el.Category
                     if cat is None:
                         continue
+                    skip = False
                     try:
                         if cat.CategoryType != CategoryType.Model:
                             continue
                     except Exception:
+                        skip = True
+                    if skip:
                         continue
                     level_id = _get_element_level_id(el)
                     level_info = level_by_id.get(level_id)
@@ -542,7 +548,7 @@ class DeeRehosterWindow(dee_branding.DeeBrandedWindow):
                     elements_by_level.setdefault(level_id, []).append(row)
                     level_info.element_count += 1
                 except Exception:
-                    continue
+                    pass
 
         palette = generate_level_colors(len(level_infos))
         for i, info in enumerate(level_infos):
@@ -686,7 +692,7 @@ class DeeRehosterWindow(dee_branding.DeeBrandedWindow):
                     try:
                         view.SetElementOverrides(row.id, ogs)
                     except Exception:
-                        continue
+                        pass
 
         if show_progress:
             with _SafeProgress(title="DeeRehoster — coloring elements...", cancellable=True) as pb:
@@ -806,7 +812,7 @@ class DeeRehosterWindow(dee_branding.DeeBrandedWindow):
                     if correct_level is not None and correct_level.id != current_level.id:
                         mismatches.append((row, current_level, correct_level))
                 except Exception:
-                    continue
+                    pass
 
         if not mismatches:
             forms.alert(
@@ -848,7 +854,7 @@ class DeeRehosterWindow(dee_branding.DeeBrandedWindow):
                 try:
                     view.HideElements(List[ElementId]([eid]))
                 except Exception:
-                    continue
+                    pass
         except Exception as e:
             results.append((False, "-", "Could not build '{0}' view: {1}".format(_CORRECTED_VIEW_NAME, e)))
         t.Commit()

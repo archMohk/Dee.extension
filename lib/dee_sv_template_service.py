@@ -617,5 +617,5 @@ def views_on_sheets(doc, sheets):
                 if view is not None:
                     result.append(view)
         except Exception:
-            continue
+            pass
     return result

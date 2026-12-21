@@ -203,7 +203,7 @@ def _read_name(element):
                 if val:
                     return val
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -245,7 +245,7 @@ def scan_cad_instances(doc):
         try:
             rows.append(CadFileRow(doc, el))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: r.file_name.lower())
     return rows
 
@@ -739,10 +739,13 @@ def build_family_index(doc, progress_cb=None):
             fam = fs.Family
             if cat is None or fam is None:
                 continue
+            skip = False
             try:
                 if cat.CategoryType != CategoryType.Model:
                     continue
             except Exception:
+                skip = True
+            if skip:
                 continue
             cat_name = _read_name(cat)
             fam_name = _read_name(fam)
@@ -759,7 +762,7 @@ def build_family_index(doc, progress_cb=None):
             type_index.setdefault(cat_name, {}).setdefault(fam_name, {})[type_name] = entry
             family_index.setdefault(cat_name, {})[fam_name] = True
         except Exception:
-            continue
+            pass
     return type_index, family_index
 
 
@@ -796,7 +799,7 @@ def list_level_entries(doc):
             if name:
                 entries.append(LevelEntry(lvl.Id, name, lvl.Elevation))
         except Exception:
-            continue
+            pass
     return entries
 
 
@@ -895,7 +898,7 @@ def _build_ceiling_cache(doc):
                 continue
             cache.append((bb.Min.X, bb.Min.Y, bb.Min.Z, bb.Max.X, bb.Max.Y, bb.Max.Z, c))
         except Exception:
-            continue
+            pass
     return cache
 
 
@@ -978,7 +981,7 @@ def _find_existing_horizontal_plane(doc, z, tol=1e-4):
             if abs(rp.BubbleEnd.Z - z) <= tol:
                 return rp
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -1053,7 +1056,7 @@ class _WarningSwallower(IFailuresPreprocessor):
                         failures_accessor.DeleteWarning(fm)
                         self.swallowed += 1
                 except Exception:
-                    continue
+                    pass
         except Exception:
             pass
         return FailureProcessingResult.Continue

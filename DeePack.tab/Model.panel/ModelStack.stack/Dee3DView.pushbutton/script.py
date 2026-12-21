@@ -139,7 +139,7 @@ def _hide_non_model(doc, views, hide):
                     view.SetCategoryHidden(cat.Id, hide)
                     changed += 1
                 except Exception:
-                    continue
+                    pass
             note = None
             if changed == 0:
                 has_template = False
@@ -173,7 +173,7 @@ class Clear3DWindow(dee_branding.DeeBrandedWindow):
                     if not v.IsTemplate:
                         out.append(v)
                 except Exception:
-                    continue
+                    pass
         except Exception:
             pass
         return out

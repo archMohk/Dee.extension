@@ -442,6 +442,7 @@ def convert(doc, rows, o, style=None, progress=None):
         if name is None:
             result.skipped.append((row.file_name, "a view named '{0}' already exists".format(row.view_name)))
             continue
+        skip = False
         try:
             texts, unit, factor, text_problem = [], o.get("unit"), None, None
             if o.get("text"):
@@ -477,6 +478,8 @@ def convert(doc, rows, o, style=None, progress=None):
                 doc, name, o, flat, texts, style)
         except Exception as ex:
             result.skipped.append((row.file_name, str(ex)))
+            skip = True
+        if skip:
             continue
         if view_id is None:
             result.skipped.append((row.file_name, "Revit refused everything: {0}".format(first_error)))

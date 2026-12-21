@@ -116,7 +116,7 @@ def _read_name(element):
                 if val:
                     return val
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -153,7 +153,7 @@ def _collect_plan_view_family_types(doc):
                 if nm:
                     result.append((nm, t))
         except Exception:
-            continue
+            pass
     return result
 
 
@@ -167,7 +167,7 @@ def _collect_templates(doc):
                 if nm:
                     result.append((nm, v))
         except Exception:
-            continue
+            pass
     return result
 
 
@@ -239,7 +239,7 @@ def _existing_view_names(doc):
             if not v.IsTemplate:
                 names.add(v.Name)
         except Exception:
-            continue
+            pass
     return names
 
 
@@ -262,7 +262,7 @@ def _find_view_by_name(doc, name):
             if not v.IsTemplate and v.Name == name:
                 return v
         except Exception:
-            continue
+            pass
     return None
 
 

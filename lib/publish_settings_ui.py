@@ -78,9 +78,12 @@ def _find(parent, name_contains=None, control_type=None,
             found = None
         if found:
             for el in found:
+                skip = False
                 try:
                     nm = el.Current.Name or ""
                 except Exception:
+                    skip = True
+                if skip:
                     continue
                 if name_l is None or name_l in nm.lower():
                     return el
@@ -123,9 +126,12 @@ def _find_preferring_onscreen(parent, name_contains, control_type=None, timeout=
         if found:
             offscreen_fallback = None
             for el in found:
+                skip = False
                 try:
                     nm = el.Current.Name or ""
                 except Exception:
+                    skip = True
+                if skip:
                     continue
                 if name_l is None or name_l in nm.lower():
                     if _is_onscreen(el):
@@ -166,9 +172,12 @@ def _find_exact_or_contains(parent, name, control_type=None, timeout=8):
         if found:
             substring_match = None
             for el in found:
+                skip = False
                 try:
                     nm = el.Current.Name or ""
                 except Exception:
+                    skip = True
+                if skip:
                     continue
                 if nm == name:
                     return el
@@ -335,10 +344,13 @@ def _click_ribbon_tab_verified(main_window, tab_name, verify_marker,
     doesn't prove the tab visually switched."""
     last_err = None
     for attempt in range(max_attempts):
+        skip = False
         try:
             _click_ribbon_tab(main_window, tab_name, timeout_each=timeout_each)
         except Exception as e:
             last_err = e
+            skip = True
+        if skip:
             continue
         marker = _find_optional(main_window, name_contains=verify_marker, timeout=6)
         if marker is not None and _is_onscreen(marker):

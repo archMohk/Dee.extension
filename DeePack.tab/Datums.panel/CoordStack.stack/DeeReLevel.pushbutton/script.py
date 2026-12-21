@@ -595,9 +595,12 @@ def build_relationship_index(doc, active_design_option_id, progress=None):
     for i, rule in enumerate(_CATEGORY_RULES):
         if progress is not None:
             progress.update(i, total, step_name="Scanning: {0}".format(rule.label))
+        skip = False
         try:
             collector = FilteredElementCollector(doc).OfCategory(rule.bic).WhereElementIsNotElementType()
         except Exception:
+            skip = True
+        if skip:
             continue
         for el in collector:
             try:
@@ -674,9 +677,9 @@ def _get_connected_neighbor_ids(element):
                     if owner is not None and eid_int(owner.Id) != eid_int(element.Id):
                         neighbor_ids.add(eid_int(owner.Id))
                 except Exception:
-                    continue
+                    pass
         except Exception:
-            continue
+            pass
     return neighbor_ids
 
 
@@ -847,9 +850,12 @@ class FailureProcessor(IFailuresPreprocessor):
             return FailureProcessingResult.Continue
         had_error = False
         for f in failures:
+            skip = False
             try:
                 severity = f.GetSeverity()
             except Exception:
+                skip = True
+            if skip:
                 continue
             if severity == FailureSeverity.Error:
                 had_error = True

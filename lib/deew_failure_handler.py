@@ -217,9 +217,12 @@ class DeeWFailuresPreprocessor(IFailuresPreprocessor):
         had_error = False
         resolved = False
         for f in failures:
+            skip = False
             try:
                 severity = f.GetSeverity()
             except Exception:
+                skip = True
+            if skip:
                 continue
             if severity == FailureSeverity.Error:
                 if self.resolve_delete:

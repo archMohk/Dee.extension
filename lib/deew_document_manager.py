@@ -288,7 +288,6 @@ def open_document_best_detach(application, file_path, audit=False, logger=None):
             return document, label
         except Exception as e:
             errors.append("{0}: {1}".format(label, e))
-            continue
     if logger is not None:
         logger.error("Could not open document in any detach mode: {0}".format(file_path))
     return None, " | ".join(errors)

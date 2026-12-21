@@ -106,7 +106,7 @@ def _build_not_copyable():
         try:
             out[int(getattr(BuiltInCategory, member))] = note
         except Exception:
-            continue
+            pass
     return out
 
 
@@ -217,6 +217,7 @@ def analyse_selection(doc, selected_ids):
         element = doc.GetElement(eid)
         if element is None:
             continue
+        skip = False
         try:
             if not element.ViewSpecific:
                 non_sheet += 1
@@ -224,6 +225,8 @@ def analyse_selection(doc, selected_ids):
             owner_id = element.OwnerViewId
         except Exception:
             non_sheet += 1
+            skip = True
+        if skip:
             continue
         if owner_id is None or owner_id == ElementId.InvalidElementId:
             non_sheet += 1
@@ -279,7 +282,7 @@ def collect_target_sheets(doc, exclude_sheet_id):
             rows.append(TargetSheetRow(sheet.Id, sheet.SheetNumber,
                                        utils.read_name(sheet) or "(unnamed)"))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: r.number.lower())
     return rows
 

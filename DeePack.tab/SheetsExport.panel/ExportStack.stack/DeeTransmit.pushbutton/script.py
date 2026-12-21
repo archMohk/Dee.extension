@@ -337,7 +337,7 @@ def _session_targets(app):
                     continue
                 docs.append(doc)
             except Exception:
-                continue
+                pass
     except Exception:
         return None
     if not docs:
@@ -349,7 +349,7 @@ def _session_targets(app):
         try:
             by_name[doc.Title] = doc
         except Exception:
-            continue
+            pass
     picked = forms.SelectFromList.show(
         sorted(by_name.keys()), title="Models open in this session",
         button_name="Use these", multiselect=True)
@@ -812,12 +812,15 @@ def main():
     if finish_mode == FINISH_COPY_OPEN:
         for target in live:
             if target.saved_to and os.path.isfile(target.saved_to):
+                stop = False
                 try:
                     uiapp.OpenAndActivateDocument(target.saved_to)
                     opened_copy = target.saved_to
                     break
                 except Exception as e:
                     opened_copy = "could not open the copy: {0}".format(e)
+                    stop = True
+                if stop:
                     break
 
     _report(targets, options, finish_mode, dialogs)

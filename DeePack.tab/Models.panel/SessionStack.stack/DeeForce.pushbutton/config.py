@@ -27,10 +27,13 @@ def main():
         )
         if entered is None:
             return
+        skip = False
         try:
             minutes = float(entered)
         except Exception:
             forms.alert("Enter a number.", title="Dee.extension - DeeForce Configuration")
+            skip = True
+        if skip:
             continue
         if not (state.MIN_INTERVAL_MINUTES <= minutes <= state.MAX_INTERVAL_MINUTES):
             forms.alert(

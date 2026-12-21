@@ -207,7 +207,7 @@ def _read_name(element):
                 if val:
                     return val
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -223,7 +223,7 @@ def _dict_lookup(net_dict, keys):
             if net_dict.ContainsKey(k):
                 return net_dict[k]
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -266,9 +266,12 @@ class LinkRow(object):
             ref_map = self.link_type.GetExternalResourceReferences()
             for key in ref_map.Keys:
                 ref = ref_map[key]
+                skip = False
                 try:
                     info = ref.GetReferenceInformation()
                 except Exception:
+                    skip = True
+                if skip:
                     continue
                 project_guid = _dict_lookup(info, ("ProjectGUID", "ProjectId", "projectGuid", "project_guid"))
                 model_guid = _dict_lookup(info, ("ModelGUID", "ModelId", "modelGuid", "model_guid"))
@@ -291,7 +294,7 @@ def _scan_revit_links(doc):
         try:
             rows.append(LinkRow(link_type))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: r.file_name.lower())
     return rows
 

@@ -136,7 +136,7 @@ def _read_name(element):
                 if val:
                     return val
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -285,9 +285,12 @@ def _get_boundary_curve_arrays(room):
     for raw_loop in raw_loops:
         loop = []
         for seg in raw_loop:
+            skip = False
             try:
                 curve = seg.GetCurve()
             except Exception:
+                skip = True
+            if skip:
                 continue
             if curve is None:
                 continue
@@ -521,7 +524,7 @@ def _find_existing_by_tag(doc, category, room_id, kind):
                 if val and val.startswith(tag_prefix):
                     found.append(e)
         except Exception:
-            continue
+            pass
     return found
 
 

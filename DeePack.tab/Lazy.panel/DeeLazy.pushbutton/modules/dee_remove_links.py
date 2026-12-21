@@ -195,7 +195,7 @@ def read_cad_links(doc):
                 if inst.IsLinked:
                     linked[tid] = True
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     out = []
@@ -239,7 +239,7 @@ def read_links(doc, include_cad=False):
                 tid = _eid(inst.GetTypeId())
                 counts[tid] = counts.get(tid, 0) + 1
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     out = []
@@ -305,7 +305,7 @@ def remove_cad_links(doc, type_ids):
                     _unpin_elements(doc, [inst])
                 ids.append(inst.Id)
         except Exception:
-            continue
+            pass
     ids += [ct.Id for ct in types]
     ts.delete_ids(doc, ids, "DeeLazy - Remove CAD Links")
     removed, reasons = 0, {}
@@ -345,7 +345,7 @@ def _unpin_instances(doc, type_ids):
             if inst.Pinned and _eid(inst.GetTypeId()) in type_ids:
                 pinned.append(inst)
         except Exception:
-            continue
+            pass
     return _unpin_elements(doc, pinned)
 
 
@@ -619,7 +619,7 @@ class RemoveLinksWindow(dee_branding.DeeBrandedWindow):
                 if d.PathName:
                     paths.add(_norm(d.PathName))
             except Exception:
-                continue
+                pass
         return titles, paths
 
     # ---------------- links grid ----------------
@@ -874,10 +874,13 @@ class RemoveLinksWindow(dee_branding.DeeBrandedWindow):
         self._ses_docs = []
         rows = []
         for d in self.application.Documents:
+            skip = False
             try:
                 if d.IsLinked or d.IsFamilyDocument:
                     continue
             except Exception:
+                skip = True
+            if skip:
                 continue
             index = len(self._ses_docs)
             self._ses_docs.append(d)
@@ -909,11 +912,14 @@ class RemoveLinksWindow(dee_branding.DeeBrandedWindow):
             title = doc.Title
             self._log("{0}:".format(title))
             self._rep(host, loc, "[model]", "Open in this session")
+            skip = False
             try:
                 self._apply(doc, MODE_SESSION, key, by_host[key])
             except Exception as e:
                 self._log(u"  ✗ " + str(e))
                 self._rep(host, loc, "[apply]", "Failed", str(e))
+                skip = True
+            if skip:
                 continue
             saved = False
             if save:

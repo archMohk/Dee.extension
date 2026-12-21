@@ -93,20 +93,26 @@ def purge_unused(doc, transaction_name="DeeW.Clean - Purge Unused Elements", max
         return 0, False
     total_deleted = 0
     for _pass in range(max_passes):
+        stop = False
         try:
             unused_ids = doc.GetUnusedElements(HashSet[ElementId]())
         except Exception:
+            stop = True
+        if stop:
             break
         if not unused_ids or unused_ids.Count == 0:
             break
         t = Transaction(doc, transaction_name)
         t.Start()
+        stop = False
         try:
             doc.Delete(unused_ids)
             t.Commit()
             total_deleted += unused_ids.Count
         except Exception:
             t.RollBack()
+            stop = True
+        if stop:
             break
     return total_deleted, True
 
@@ -121,7 +127,7 @@ def delete_zero_area_rooms(doc, transaction_name="DeeW.Clean - Delete Zero-Area 
             if r.Area <= 0:
                 ids.append(r.Id)
         except Exception:
-            continue
+            pass
     if not ids:
         return 0
     t = Transaction(doc, transaction_name)
@@ -132,7 +138,7 @@ def delete_zero_area_rooms(doc, transaction_name="DeeW.Clean - Delete Zero-Area 
             doc.Delete(rid)
             deleted += 1
         except Exception:
-            continue
+            pass
     t.Commit()
     return deleted
 
@@ -147,7 +153,7 @@ def delete_unused_groups(doc, transaction_name="DeeW.Clean - Delete Unused Group
             try:
                 used_type_ids.add(g.GetTypeId())
             except Exception:
-                continue
+                pass
     except Exception:
         pass
 
@@ -157,7 +163,7 @@ def delete_unused_groups(doc, transaction_name="DeeW.Clean - Delete Unused Group
             if gt.Id not in used_type_ids:
                 ids.append(gt.Id)
         except Exception:
-            continue
+            pass
     if not ids:
         return 0
     t = Transaction(doc, transaction_name)
@@ -168,7 +174,7 @@ def delete_unused_groups(doc, transaction_name="DeeW.Clean - Delete Unused Group
             doc.Delete(gid)
             deleted += 1
         except Exception:
-            continue
+            pass
     t.Commit()
     return deleted
 
@@ -222,7 +228,7 @@ def _view_ids_placed_on_sheets(doc):
             try:
                 placed.add(vp.ViewId)
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return placed
@@ -241,7 +247,7 @@ def _delete_ids(doc, ids, transaction_name):
         except Exception:
             # Revit refuses the last/active view, views owned by an open
             # UI tab, etc. - skip and keep going.
-            continue
+            pass
     t.Commit()
     return deleted
 
@@ -254,7 +260,7 @@ def delete_all_sheets(doc, transaction_name="DeeW - Delete All Sheets"):
                 continue
             ids.append(s.Id)
         except Exception:
-            continue
+            pass
     return _delete_ids(doc, ids, transaction_name)
 
 
@@ -266,7 +272,7 @@ def delete_all_views(doc, transaction_name="DeeW - Delete All Views"):
             if _is_deletable_view(v):
                 ids.append(v.Id)
         except Exception:
-            continue
+            pass
     return _delete_ids(doc, ids, transaction_name)
 
 
@@ -283,7 +289,7 @@ def delete_unused_views(doc, transaction_name="DeeW - Delete Unused Views"):
                 continue
             ids.append(v.Id)
         except Exception:
-            continue
+            pass
     return _delete_ids(doc, ids, transaction_name)
 
 
@@ -295,7 +301,7 @@ def count_inplace_families(doc):
             if _is_in_place(fi):
                 count += 1
         except Exception:
-            continue
+            pass
     return count
 
 

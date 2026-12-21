@@ -208,7 +208,7 @@ def read_links_no_open(model_path):
                 display = str(path)
             targets.append(display)
         except Exception:
-            continue
+            pass
     return targets
 
 
@@ -240,7 +240,7 @@ def read_links_by_opening(doc):
             try:
                 targets.append(link_type.Name)
             except Exception:
-                continue
+                pass
     return targets
 
 
@@ -272,7 +272,7 @@ def closed_workset_note(doc):
             if not ws.IsOpen:
                 closed += 1
         except Exception:
-            continue
+            pass
     if not closed:
         return ""
     return ("read with {0} of {1} worksets closed - a link placed only on a "

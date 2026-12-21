@@ -277,7 +277,7 @@ def _collect_families(doc):
                 continue
             index.setdefault(cat_name, {})[name] = fam
         except Exception:
-            continue
+            pass
     return index
 
 

@@ -66,7 +66,7 @@ def _read_name(element):
                 if val:
                     return val
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -125,7 +125,7 @@ def _find_offset_parameter(el):
                 if p.Definition.Name in _OFFSET_PARAM_NAME_FALLBACK:
                     return p
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return None
@@ -247,7 +247,7 @@ def purgeable_elements(doc, ctx):
         try:
             instance_type_ids.add(inst.GetTypeId())
         except Exception:
-            continue
+            pass
     unused_types = 0
     total_types = 0
     for fam in FilteredElementCollector(doc).OfClass(Family):
@@ -257,7 +257,7 @@ def purgeable_elements(doc, ctx):
                 if type_id not in instance_type_ids:
                     unused_types += 1
         except Exception:
-            continue
+            pass
     detail = (
         "{0} unused Family Type(s) out of {1} (APPROXIMATE - counts unused Family "
         "Types with zero placed instances only; Revit's own Purge Unused also "
@@ -290,7 +290,7 @@ def duplicate_elements(doc, ctx):
                    round(pt.X, 2), round(pt.Y, 2), round(pt.Z, 2))
             groups.setdefault(key, []).append(el.Id)
         except Exception:
-            continue
+            pass
     dup_groups = [ids for ids in groups.values() if len(ids) > 1]
     dup_count = sum(len(ids) - 1 for ids in dup_groups)
     detail = (
@@ -327,7 +327,7 @@ def model_lines(doc, ctx):
             if cl.CurveElementType == CurveElementType.ModelCurve:
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} model line(s)".format(count)
 
 
@@ -358,7 +358,7 @@ def largest_family(doc, ctx):
                 continue
             instance_counts[fam.Id] = instance_counts.get(fam.Id, 0) + 1
         except Exception:
-            continue
+            pass
 
     ranked = []
     for fam in FilteredElementCollector(doc).OfClass(Family):
@@ -367,7 +367,7 @@ def largest_family(doc, ctx):
             type_count = len(list(fam.GetFamilySymbolIds()))
             ranked.append((name, type_count, instance_counts.get(fam.Id, 0)))
         except Exception:
-            continue
+            pass
     ranked.sort(key=lambda r: (r[1] + r[2]), reverse=True)
     top = ranked[:10]
     detail = (
@@ -387,7 +387,7 @@ def project_organization(doc, ctx):
                 try:
                     names.append("{0} (Views)".format(bo.Name))
                 except Exception:
-                    continue
+                    pass
         except Exception:
             pass
         try:
@@ -395,7 +395,7 @@ def project_organization(doc, ctx):
                 try:
                     names.append("{0} (Sheets)".format(bo.Name))
                 except Exception:
-                    continue
+                    pass
         except Exception:
             pass
     except Exception:
@@ -417,7 +417,7 @@ def in_place_families(doc, ctx):
             if fam is not None and fam.IsInPlace:
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} in-place family instance(s)".format(count)
 
 
@@ -437,7 +437,7 @@ def imported_skp(doc, ctx):
             if name.endswith(".skp"):
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} imported SKP file(s)".format(count)
 
 
@@ -453,7 +453,7 @@ def imported_cad(doc, ctx):
                 continue
             count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} imported CAD file(s) (excluding SKP)".format(count)
 
 
@@ -464,7 +464,7 @@ def linked_cad(doc, ctx):
             if ii.IsLinked:
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} linked CAD file instance(s)".format(count)
 
 
@@ -477,7 +477,7 @@ def linked_cad_visible_all_views(doc, ctx):
             if ii.OwnerViewId == ElementId.InvalidElementId:
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} linked CAD file(s) visible in all views (not Current View Only)".format(count)
 
 
@@ -489,7 +489,7 @@ def linked_revit_method(doc, ctx):
             attach = lt.AttachmentType
             details.append("{0}: {1}".format(name, attach))
         except Exception:
-            continue
+            pass
     return len(details), ("; ".join(details) if details else "No Revit links found")
 
 
@@ -500,7 +500,7 @@ def linked_revit_unpinned(doc, ctx):
             if not li.Pinned:
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} linked Revit file instance(s) not pinned in place".format(count)
 
 
@@ -511,7 +511,7 @@ def linked_cad_unpinned(doc, ctx):
             if ii.IsLinked and not ii.Pinned:
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} linked CAD file(s) not pinned in place".format(count)
 
 
@@ -536,7 +536,7 @@ def project_information(doc, ctx):
                 val = p.AsString() or ""
             sample.append("{0}={1}".format(name, val))
         except Exception:
-            continue
+            pass
     return len(params), "{0} Project Information parameter(s): {1}".format(len(params), "; ".join(sample))
 
 
@@ -555,14 +555,14 @@ def design_options(doc, ctx):
             if do is not None:
                 counts[do.Id] = counts.get(do.Id, 0) + 1
         except Exception:
-            continue
+            pass
     details = []
     for opt in options:
         try:
             name = _read_name(opt) or "(unnamed)"
             details.append("{0}: {1} element(s)".format(name, counts.get(opt.Id, 0)))
         except Exception:
-            continue
+            pass
     return len(options), ("; ".join(details) if details else "No Design Options defined")
 
 
@@ -597,7 +597,7 @@ def worksets_list(doc, ctx):
         try:
             names.append(w.Name)
         except Exception:
-            continue
+            pass
     return len(names), "{0} user workset(s): {1}".format(len(names), ", ".join(names))
 
 
@@ -617,13 +617,13 @@ def phase_elements(doc, ctx):
                 key = p.AsElementId()
                 counts[key] = counts.get(key, 0) + 1
         except Exception:
-            continue
+            pass
     details = []
     for ph in phases:
         try:
             details.append("{0}: {1} element(s)".format(_read_name(ph) or "(unnamed)", counts.get(ph.Id, 0)))
         except Exception:
-            continue
+            pass
     return len(phases), ("; ".join(details) if details else "No phases found")
 
 
@@ -636,7 +636,7 @@ def _real_views(doc):
                 continue
             result.append(v)
         except Exception:
-            continue
+            pass
     return result
 
 
@@ -646,13 +646,13 @@ def _views_on_sheets(doc):
         try:
             on_sheet_ids.add(vp.ViewId)
         except Exception:
-            continue
+            pass
     for sheet in FilteredElementCollector(doc).OfClass(ViewSheet):
         try:
             for vid in sheet.GetAllPlacedViews():
                 on_sheet_ids.add(vid)
         except Exception:
-            continue
+            pass
     return on_sheet_ids
 
 
@@ -689,11 +689,11 @@ def views_hidden_elements(doc, ctx):
                         found_hidden = True
                         break
                 except Exception:
-                    continue
+                    pass
             if found_hidden:
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} view(s) with at least one hidden element (out of {1} checked)".format(count, checked)
 
 
@@ -708,7 +708,7 @@ def views_not_on_sheets(doc, ctx):
             if v.Id not in on_sheet_ids:
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} view(s) not placed on any sheet (out of {1} checked)".format(count, len(views))
 
 
@@ -724,7 +724,7 @@ def views_no_template(doc, ctx):
             if v.ViewTemplateId == ElementId.InvalidElementId:
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} view(s) on sheets with no View Template assigned (out of {1} on sheets)".format(count, checked)
 
 
@@ -748,7 +748,7 @@ def unplaced_rooms(doc, ctx):
             if r.Area <= 0 or r.Location is None:
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} unplaced room(s) out of {1}".format(count, total)
 
 
@@ -756,19 +756,22 @@ def overlapping_rooms(doc, ctx):
     rooms = list(FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType())
     overlap_count = 0
     for i, r1 in enumerate(rooms):
+        skip = False
         try:
             loc1 = r1.Location
             if loc1 is None or not hasattr(loc1, "Point") or loc1.Point is None:
                 continue
             pt1 = loc1.Point
         except Exception:
+            skip = True
+        if skip:
             continue
         for r2 in rooms[i + 1:]:
             try:
                 if r2.IsPointInRoom(pt1):
                     overlap_count += 1
             except Exception:
-                continue
+                pass
     return overlap_count, (
         "{0} room(s) whose center point falls inside another room "
         "(APPROXIMATE - matches the rubric's own description, not a full "
@@ -781,7 +784,7 @@ def duplicate_room_numbers(doc, ctx):
         try:
             numbers.setdefault(r.Number, []).append(r.Id)
         except Exception:
-            continue
+            pass
     dups = dict((k, v) for k, v in numbers.items() if len(v) > 1)
     dup_count = sum(len(v) for v in dups.values())
     return dup_count, "{0} room(s) sharing a duplicate Number ({1} duplicate number(s))".format(
@@ -797,7 +800,7 @@ def unplaced_spaces(doc, ctx):
             if s.Area <= 0 or s.Location is None:
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} unplaced space(s) out of {1}".format(count, total)
 
 
@@ -805,19 +808,22 @@ def overlapping_spaces(doc, ctx):
     spaces = list(FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_MEPSpaces).WhereElementIsNotElementType())
     overlap_count = 0
     for i, s1 in enumerate(spaces):
+        skip = False
         try:
             loc1 = s1.Location
             if loc1 is None or not hasattr(loc1, "Point") or loc1.Point is None:
                 continue
             pt1 = loc1.Point
         except Exception:
+            skip = True
+        if skip:
             continue
         for s2 in spaces[i + 1:]:
             try:
                 if s2.IsPointInSpace(pt1):
                     overlap_count += 1
             except Exception:
-                continue
+                pass
     return overlap_count, (
         "{0} space(s) whose center point falls inside another space "
         "(APPROXIMATE, same method as the Rooms check)".format(overlap_count))
@@ -829,7 +835,7 @@ def duplicate_space_numbers(doc, ctx):
         try:
             numbers.setdefault(s.Number, []).append(s.Id)
         except Exception:
-            continue
+            pass
     dups = dict((k, v) for k, v in numbers.items() if len(v) > 1)
     dup_count = sum(len(v) for v in dups.values())
     return dup_count, "{0} space(s) sharing a duplicate Number".format(dup_count)
@@ -844,7 +850,7 @@ def areas_not_placed(doc, ctx):
             if a.Area <= 0:
                 count += 1
         except Exception:
-            continue
+            pass
     return count, "{0} unplaced area(s) out of {1}".format(count, total)
 
 
@@ -864,7 +870,7 @@ def unhosted_elements(doc, ctx):
                 if inst.Host is None:
                     count += 1
             except Exception:
-                continue
+                pass
     return count, "{0} Door/Window element(s) with no Host, out of {1} checked".format(count, total)
 
 
@@ -902,7 +908,7 @@ def mishosted_elements(doc, ctx):
             if correct_level.Id != current_level_id:
                 mismatch_count += 1
         except Exception:
-            continue
+            pass
     return mismatch_count, (
         "{0} element(s) whose Level doesn't match their actual physical elevation, "
         "out of {1} checked".format(mismatch_count, checked))

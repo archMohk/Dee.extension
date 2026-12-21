@@ -475,9 +475,12 @@ def scan_categories(doc, progress_cb=None):
         if bucket is None:
             bucket = {"ids": [], "type_label": _category_type_label(el, name)}
             buckets[name] = bucket
+        skip = False
         try:
             bucket["ids"].append(el.Id)
         except Exception:
+            skip = True
+        if skip:
             continue
         done += 1
         if progress_cb is not None and total and done % _SCAN_PROGRESS_STEP == 0:
@@ -506,7 +509,7 @@ def _pinned_among(doc, ids):
             if el.Pinned:
                 out.append(eid)
         except Exception:
-            continue
+            pass
     return out
 
 
@@ -518,7 +521,7 @@ def _set_pinned(doc, ids, value):
         try:
             el.Pinned = value
         except Exception:
-            continue
+            pass
 
 
 def _join_partners_outside(doc, ids):
@@ -548,14 +551,20 @@ def _join_partners_outside(doc, ids):
         el = doc.GetElement(eid)
         if el is None:
             continue
+        skip = False
         try:
             if el.Category is None or el.Category.CategoryType != CategoryType.Model:
                 continue
         except Exception:
+            skip = True
+        if skip:
             continue
+        skip = False
         try:
             partners = JoinGeometryUtils.GetJoinedElements(doc, el)
         except Exception:
+            skip = True
+        if skip:
             continue
         for partner_id in partners:
             if eid_int(partner_id) not in id_set:

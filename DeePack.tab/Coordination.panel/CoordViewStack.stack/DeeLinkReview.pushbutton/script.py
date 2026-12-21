@@ -318,7 +318,7 @@ def _get_link_names(doc):
             if nm:
                 names.add(nm)
         except Exception:
-            continue
+            pass
     return names
 
 

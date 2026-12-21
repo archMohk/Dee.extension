@@ -262,7 +262,7 @@ def _sample_bbox_points(bbox):
                 minp.Y + (maxp.Y - minp.Y) * fy,
                 midz))
         except Exception:
-            continue
+            pass
     return pts
 
 
@@ -317,7 +317,7 @@ def _resolve_element_level_id(el):
                 if lid is not None and lid != ElementId.InvalidElementId:
                     return lid
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -379,10 +379,13 @@ def build_room_index(doc):
         pass
 
     for r in FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType():
+        skip = False
         try:
             if r.Area <= 0 or r.Location is None:
                 continue
         except Exception:
+            skip = True
+        if skip:
             continue
         index.all_rooms.append(r)
         try:
@@ -401,9 +404,12 @@ def build_room_index(doc):
         if loops:
             for loop in loops:
                 for seg in loop:
+                    skip = False
                     try:
                         seg_id = seg.ElementId
                     except Exception:
+                        skip = True
+                    if skip:
                         continue
                     if seg_id is None or seg_id == ElementId.InvalidElementId:
                         continue
@@ -439,7 +445,7 @@ def _test_candidates(pt, rooms):
             if room.IsPointInRoom(pt):
                 return room
         except Exception:
-            continue
+            pass
     # Tier 2 - retry with a Z known to sit inside each room's own range
     for room in rooms:
         try:
@@ -447,7 +453,7 @@ def _test_candidates(pt, rooms):
             if room.IsPointInRoom(safe_pt):
                 return room
         except Exception:
-            continue
+            pass
     return None
 
 
@@ -594,10 +600,13 @@ def collect_string_param_universe_and_elements(doc, progress_cb=None):
             cat = el.Category
             if cat is None:
                 continue
+            skip = False
             try:
                 if cat.CategoryType != CategoryType.Model:
                     continue
             except Exception:
+                skip = True
+            if skip:
                 continue
 
             pts = get_representative_points(doc, el)
@@ -612,9 +621,9 @@ def collect_string_param_universe_and_elements(doc, progress_cb=None):
                         if pname:
                             names.add(pname)
                 except Exception:
-                    continue
+                    pass
         except Exception:
-            continue
+            pass
     return sorted(names), cached
 
 
@@ -753,10 +762,13 @@ def _find_3d_view(doc, name):
 
 def _ensure_3d_view_type(doc):
     for vft in FilteredElementCollector(doc).OfClass(ViewFamilyType):
+        skip = False
         try:
             if vft.ViewFamily != ViewFamily.ThreeDimensional:
                 continue
         except Exception:
+            skip = True
+        if skip:
             continue
         return _as_element_id(vft.Id)
     raise Exception("No usable 3D ViewFamilyType found in this project")

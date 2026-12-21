@@ -69,10 +69,13 @@ with _SafeProgress(title="DeeGUID - searching hubs/projects...", indeterminate=T
         if found_item_id:
             break
         output.print_md("Scanning hub `{0}` ({1})…".format(hname, hid))
+        skip = False
         try:
             projects = acc_api.list_projects(hid, token)
         except Exception as ex:
             output.print_md("  list_projects failed: {0}".format(ex))
+            skip = True
+        if skip:
             continue
 
         for pid, pname in projects:

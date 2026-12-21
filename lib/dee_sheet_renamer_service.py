@@ -123,7 +123,7 @@ def scan(doc):
                 continue
             rows.append(SheetRenameRow(sheet))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: r.original_number)
     return rows
 
@@ -142,9 +142,9 @@ def list_common_parameter_names(rows, max_sheets=40):
                     if name and name not in _NOISE_PARAM_NAMES:
                         names.add(name)
                 except Exception:
-                    continue
+                    pass
         except Exception:
-            continue
+            pass
     return sorted(names)
 
 
@@ -480,7 +480,7 @@ def find_replace(rows, find_text, replace_text, target, case_sensitive, whole_wo
             if target in ("name", "both"):
                 r.new_name = re.sub(pattern, safe_replace, r.new_name, flags=flags)
         except Exception:
-            continue
+            pass
 
 
 def add_text(rows, text, target, position):

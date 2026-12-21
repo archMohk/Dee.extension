@@ -164,7 +164,7 @@ def scan_placed_views(doc):
                 continue
             rows.append(ViewRow(view, sheets))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: (r.sheet_number, r.view_name))
     return rows
 
@@ -197,9 +197,9 @@ def list_view_text_parameters(doc, rows, limit=400):
                     if nm:
                         names.add(nm)
                 except Exception:
-                    continue
+                    pass
         except Exception:
-            continue
+            pass
     return sorted(names)
 
 
@@ -335,7 +335,7 @@ def get_param_element_id(doc, rows, param_name):
             try:
                 return p.Id
             except Exception:
-                continue
+                pass
     return None
 
 
@@ -409,7 +409,7 @@ def templates_used_by(doc, rows):
             if tid is not None and tid != ElementId.InvalidElementId:
                 seen[eid_int(tid)] = tid
         except Exception:
-            continue
+            pass
     return list(seen.values())
 
 

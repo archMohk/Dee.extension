@@ -136,7 +136,7 @@ def _not_copyable_sheet_categories():
         try:
             out.add(int(getattr(BuiltInCategory, member)))
         except Exception:
-            continue
+            pass
     return out
 
 
@@ -251,7 +251,7 @@ def _collect_sheets(doc):
             rows.append(PickerRow(sh, "Sheet", sh.SheetNumber or "",
                                    _read_name(sh) or "", "Sheet", False))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: r.number)
     return rows
 
@@ -274,7 +274,7 @@ def _collect_views(doc):
             rows.append(PickerRow(v, "View", "", _read_name(v) or "",
                                    _view_type_text(v), has_tmpl))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: r.name)
     return rows
 
@@ -290,7 +290,7 @@ def _collect_schedules(doc):
         try:
             rows.append(PickerRow(s, "Schedule", "", _read_name(s) or "", "Schedule", False))
         except Exception:
-            continue
+            pass
     rows.sort(key=lambda r: r.name)
     return rows
 
@@ -308,7 +308,7 @@ def _all_taken_names(doc):
             if n:
                 names.add(n)
         except Exception:
-            continue
+            pass
     return names
 
 
@@ -319,7 +319,7 @@ def _all_taken_numbers(doc):
             if sh.SheetNumber:
                 numbers.add(sh.SheetNumber)
         except Exception:
-            continue
+            pass
     return numbers
 
 
@@ -333,7 +333,7 @@ def _placements_by_sheet(doc):
         try:
             vp_by_sheet.setdefault(eid_int(vp.SheetId), []).append(vp)
         except Exception:
-            continue
+            pass
     ssi_by_sheet = {}
     for ssi in FilteredElementCollector(doc).OfClass(ScheduleSheetInstance):
         try:
@@ -344,7 +344,7 @@ def _placements_by_sheet(doc):
         try:
             ssi_by_sheet.setdefault(eid_int(ssi.SheetId), []).append(ssi)
         except Exception:
-            continue
+            pass
     return vp_by_sheet, ssi_by_sheet
 
 
@@ -364,7 +364,7 @@ def _sheet_owned_annotation_ids(doc, sheet_id):
                 continue
             ids.append(el.Id)
         except Exception:
-            continue
+            pass
     return ids
 
 
@@ -616,9 +616,12 @@ def _duplicate_templates(doc, view_elements):
     distinct_ids = []
     seen = set()
     for el in view_elements:
+        skip = False
         try:
             tid = el.ViewTemplateId
         except Exception:
+            skip = True
+        if skip:
             continue
         if tid is None or tid == ElementId.InvalidElementId:
             continue
@@ -638,7 +641,6 @@ def _duplicate_templates(doc, view_elements):
             template_map[eid_int(tid)] = new_id
         except Exception:
             t.RollBack()
-            continue
     return template_map
 
 
@@ -1248,13 +1250,13 @@ class DeeVSDuplWindow(dee_branding.DeeBrandedWindow):
                 try:
                     host_by_element[eid_int(vp.ViewId)] = (sid, vp.GetBoxCenter())
                 except Exception:
-                    continue
+                    pass
         for sid, ssis in ssi_by_sheet.items():
             for ssi in ssis:
                 try:
                     host_by_element[eid_int(ssi.ScheduleId)] = (sid, ssi.Point)
                 except Exception:
-                    continue
+                    pass
 
         # {original sheet id -> new ViewSheet}, filled in as Sheet rows are
         # processed - Sheets go first so it's ready by the time any

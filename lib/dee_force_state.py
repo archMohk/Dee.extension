@@ -156,16 +156,19 @@ def _find_deeforce_button(uiapp):
     except Exception:
         return None
     for panel in panels:
+        skip = False
         try:
             items = panel.GetItems()
         except Exception:
+            skip = True
+        if skip:
             continue
         for item in items:
             try:
                 if item.Name == _BUTTON_NAME:
                     return item
             except Exception:
-                continue
+                pass
     return None
 
 

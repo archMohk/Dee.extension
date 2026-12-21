@@ -124,7 +124,7 @@ def read_text(path):
         try:
             return raw.decode(enc)
         except Exception:
-            continue
+            pass
     return raw.decode("latin-1", "replace")
 
 
@@ -169,10 +169,13 @@ def parse_pat(text):
         code = line.split(";")[0]
         parts = [p.strip() for p in code.split(",")]
         parts = [p for p in parts if p]
+        skip = False
         try:
             nums = [float(p) for p in parts]
         except ValueError:
             cur.warnings.append(u"Skipped unreadable line: " + line)
+            skip = True
+        if skip:
             continue
         if len(nums) < 5:
             cur.warnings.append(u"Skipped short line (needs 5+ numbers): " + line)

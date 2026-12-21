@@ -170,10 +170,13 @@ def _apply_favorites(uiapp, panels):
     favorites = load_favorite_names()
     debug = ["favorites: {0}".format(sorted(favorites))]
     for panel in panels:
+        skip = False
         try:
             panel_name = panel.Name
         except Exception as e:
             debug.append("PANEL - could not read name: {0}".format(e))
+            skip = True
+        if skip:
             continue
 
         if panel_name in ALWAYS_VISIBLE:
@@ -186,10 +189,13 @@ def _apply_favorites(uiapp, panels):
 
         any_favorited = False
         for item in _iter_ribbon_items(panel):
+            skip = False
             try:
                 item_name = item.Name
             except Exception as e:
                 debug.append("{0} - item.Name read FAILED: {1}".format(panel_name, e))
+                skip = True
+            if skip:
                 continue
             want = item_name in favorites
             if want:
@@ -337,9 +343,12 @@ def apply_category(uiapp, category):
 
     keep = CATEGORY_PANELS.get(category, None)
     for panel in panels:
+        skip = False
         try:
             name = panel.Name
         except Exception:
+            skip = True
+        if skip:
             continue
         try:
             if name in ALWAYS_VISIBLE or keep is None:

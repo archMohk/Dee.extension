@@ -181,7 +181,7 @@ class ProjectLineStyles(object):
                 self.items.append((label, int(w), solid, gs))
                 self.by_label[label] = gs
             except Exception:
-                continue
+                pass
         self.items.sort(key=lambda it: (it[1], it[0]))
         self._cache = {}
 

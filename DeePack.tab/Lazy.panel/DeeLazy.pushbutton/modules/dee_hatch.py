@@ -373,9 +373,12 @@ class PatRow(object):
 def _ids_from(obj, attrs):
     out = set()
     for a in attrs:
+        skip = False
         try:
             v = getattr(obj, a)
         except Exception:
+            skip = True
+        if skip:
             continue
         if v is not None and v != ElementId.InvalidElementId:
             out.add(_idv(v))
@@ -415,15 +418,21 @@ def scan_patterns(doc):
         pass
     try:
         for v in FilteredElementCollector(doc).OfClass(View):
+            skip = False
             try:
                 fids = list(v.GetFilters())
             except Exception:
+                skip = True
+            if skip:
                 continue
             hit = set()
             for fid in fids:
+                skip = False
                 try:
                     ogs = v.GetFilterOverrides(fid)
                 except Exception:
+                    skip = True
+                if skip:
                     continue
                 hit |= _ids_from(ogs, ("SurfaceForegroundPatternId", "SurfaceBackgroundPatternId",
                                        "CutForegroundPatternId", "CutBackgroundPatternId",
@@ -1040,10 +1049,13 @@ class DeeHatchWindow(dee_branding.DeeBrandedWindow):
         try:
             for name, rgrids in items:
                 name = _revit_name(name)
+                skip = False
                 try:
                     fpe, how = make_fill_pattern(self.doc, name, model, rgrids, mode)
                 except Exception as e:
                     failed.append(u"{0}: {1}".format(name, e))
+                    skip = True
+                if skip:
                     continue
                 if how == "skipped":
                     skipped.append(name)
@@ -1427,10 +1439,13 @@ def pick_lines(uidoc):
     scale = _view_scale(view)
     for e in elems:
         if isinstance(e, CurveElement):
+            skip = False
             try:
                 c = e.GeometryCurve
                 pts = [c.GetEndPoint(0), c.GetEndPoint(1)] if isinstance(c, Line) else list(c.Tessellate())
             except Exception:
+                skip = True
+            if skip:
                 continue
             for a, b in zip(pts[:-1], pts[1:]):
                 (ax, ay), (bx, by) = uv(a), uv(b)

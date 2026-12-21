@@ -70,9 +70,12 @@ def find_autocad():
         if base in seen:
             continue
         seen.add(base)
+        skip = False
         try:
             names = os.listdir(base)
         except OSError:
+            skip = True
+        if skip:
             continue
         for n in names:
             m = re.match(r"^AutoCAD (\d{4})$", n)
