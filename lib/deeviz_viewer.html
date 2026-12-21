@@ -711,7 +711,7 @@ body.clean.touch #b_show{display:block;position:fixed;right:10px;top:calc(10px +
     <tr><td>M</td><td>Measure: length, angle, laser X Y Z</td></tr>
     <tr><td>O</td><td>Switch perspective and ortho</td></tr>
     <tr><td>C</td><td>Comments</td></tr>
-    <tr><td>Section</td><td>Boxes and X Y Z cuts; drag the round handles</td></tr>
+    <tr><td>Section</td><td>Boxes, X Y Z cuts, or a cut into a face you click; drag the round handles</td></tr>
     <tr><td>Show all</td><td>Unhides everything and switches the cuts off</td></tr>
   </table>
   <div class="note">Walking follows floors and stairs. Walls do not block you.</div>
@@ -1144,8 +1144,14 @@ var CLIP = [
 "uniform int u_nbox;",
 "uniform vec3 u_sbMin[8];",
 "uniform vec3 u_sbMax[8];",
+"uniform int u_nplane;",
+"uniform vec4 u_plane[8];",
 "void clipTest(vec3 p){",
 "  if (p.z > u_cutZ) discard;",
+"  for (int i = 0; i < 8; i++){",
+"    if (i >= u_nplane) break;",
+"    if (dot(p, u_plane[i].xyz) > u_plane[i].w) discard;",
+"  }",
 "  if (u_cutOn > 0.5 && (any(lessThan(p, u_cutMin)) || any(greaterThan(p, u_cutMax)))) discard;",
 "  if (u_nbox > 0){",
 "    bool kept = false;",
@@ -2533,8 +2539,8 @@ function wireInput(){
     if (drag && drag.button === 0 && performance.now() - drag.t < 600 &&
         Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < slack(e)){
       var pin = pinAt(e.clientX, e.clientY), mark = issueAt(e.clientX, e.clientY), tool = activeTool();
-      if (mark && !ISSUES.placing) openIssue(mark);
-      else if (pin) openNote(pin);
+      if (mark && !ISSUES.placing && !SECTIONS.picking) openIssue(mark);
+      else if (pin && !SECTIONS.picking) openNote(pin);
       else if (tool && tool.click) tool.click(e.clientX, e.clientY, e);
       else clickSelect(e.clientX, e.clientY, e.ctrlKey || e.metaKey || e.shiftKey);
     }
@@ -2552,7 +2558,7 @@ function wireInput(){
     if (!at) return;
     var tool = activeTool();
     if (tool && tool.move) tool.move(at[0], at[1]);
-    if (issueAt(at[0], at[1]) || pinAt(at[0], at[1])) cv.style.cursor = "pointer";
+    if (!SECTIONS.picking && (issueAt(at[0], at[1]) || pinAt(at[0], at[1]))) cv.style.cursor = "pointer";
     else if (cv.style.cursor === "pointer" && TOOL.name !== "mat") cv.style.cursor = TOOL.name === "note" ? "crosshair" : "";
   }
   on(cv, "pointermove", function(e){
@@ -6758,9 +6764,9 @@ function openShared(){
    inside any of them shows); every cut then trims what is left.
    ================================================================== */
 var ORIGIN = isPoint3(VIZ.origin) ? VIZ.origin : [0,0,0];
-var SECTIONS = { list:[], current:null };
-var CLIPNOW = { boxes:[], lo:[-1e9,-1e9,-1e9], hi:[1e9,1e9,1e9], cutting:false };
-var MAX_BOXES = 8, AXES = ["X","Y","Z"];
+var SECTIONS = { list:[], current:null, picking:null, hover:null };
+var CLIPNOW = { boxes:[], planes:[], lo:[-1e9,-1e9,-1e9], hi:[1e9,1e9,1e9], cutting:false };
+var MAX_BOXES = 8, MAX_PLANES = 8, AXES = ["X","Y","Z"];
 
 function isPoint3(p){ return Array.isArray(p) && p.length === 3 && p.every(function(v){ return typeof v === "number"; }); }
 /* what was stored while the scene had another origin, moved to this one */
@@ -6773,12 +6779,14 @@ function rebaseItem(x){
 function validSection(s){
   if (!s || typeof s.id !== "string") return false;
   if (s.type === "cut") return (s.axis === 0 || s.axis === 1 || s.axis === 2) && typeof s.at === "number";
+  if (s.type === "face") return isPoint3(s.n) && isPoint3(s.p) && typeof s.depth === "number";
   return s.type === "box" && isPoint3(s.lo) && isPoint3(s.hi);
 }
 /* a copy of one section, in this scene's coordinates; o: the origin it was in */
 function sectionHere(s, o){
   var c = JSON.parse(JSON.stringify(s)), d = shiftOf(o || s.o);
   if (c.type === "cut") c.at += d[c.axis];
+  else if (c.type === "face") c.p = v3add(c.p, d);
   else { c.lo = v3add(c.lo, d); c.hi = v3add(c.hi, d); }
   c.o = ORIGIN.slice();
   return c;
@@ -6788,15 +6796,59 @@ function loadSections(){
   refreshClip();
 }
 function saveSections(){ store(modelKey("deeviz-sections"), SECTIONS.list); }
+/* a face cut as [nx, ny, nz, d]: what has n.x <= d stays. n points out of
+   the face, so the side it was picked from goes; depth is measured into it */
+function facePlane(s){
+  var d = v3dot(s.n, s.p) - s.depth;
+  return s.flip ? [-s.n[0], -s.n[1], -s.n[2], -d] : [s.n[0], s.n[1], s.n[2], d];
+}
+/* a box met by a plane: the corners that stay, and where the edges cross */
+function planePoints(lo, hi, pl){
+  var corner = [], kept = [], cross = [];
+  function side(p){ return pl[0]*p[0] + pl[1]*p[1] + pl[2]*p[2] - pl[3]; }
+  for (var i = 0; i < 8; i++) corner.push([i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]]);
+  corner.forEach(function(c, i){
+    var u = side(c);
+    if (u <= 0) kept.push(c);
+    [1, 2, 4].forEach(function(bit){
+      if (i & bit) return;
+      var other = corner[i | bit], v = side(other);
+      if ((u < 0) !== (v < 0)) cross.push(v3add(c, v3mul(v3sub(other, c), u/(u - v))));
+    });
+  });
+  return { kept:kept.concat(cross), cross:cross };
+}
+/* the box round what a plane leaves of [lo, hi]; the box itself if nothing */
+function planeBox(lo, hi, pl){
+  var pts = planePoints(lo, hi, pl).kept;
+  if (!pts.length) return { lo:lo.slice(), hi:hi.slice() };
+  var l = pts[0].slice(), h = pts[0].slice();
+  pts.forEach(function(p){
+    for (var a = 0; a < 3; a++){ l[a] = Math.min(l[a], p[a]); h[a] = Math.max(h[a], p[a]); }
+  });
+  return { lo:l, hi:h };
+}
+/* the outline of the plane inside a box, corners in order round it */
+function planeOutline(lo, hi, pl){
+  var pts = planePoints(lo, hi, pl).cross;
+  if (pts.length < 3) return [];
+  var mid = v3mul(pts.reduce(function(a, p){ return v3add(a, p); }, [0,0,0]), 1/pts.length);
+  var u = v3norm(v3sub(pts[0], mid)), w = v3cross([pl[0], pl[1], pl[2]], u);
+  function angle(p){ var r = v3sub(p, mid); return Math.atan2(v3dot(r, w), v3dot(r, u)); }
+  return pts.sort(function(a, b){ return angle(a) - angle(b); });
+}
 /* the boxes and cuts that are on, ready for drawing and picking */
 function refreshClip(){
   var lo = [-1e9,-1e9,-1e9], hi = [1e9,1e9,1e9], cutting = false;
+  var planes = [];
   SECTIONS.list.forEach(function(s){
-    if (!s.on || s.type !== "cut") return;
+    if (!s.on || s.type === "box") return;
     cutting = true;
-    if (s.flip) lo[s.axis] = Math.max(lo[s.axis], s.at);
+    if (s.type === "face") planes.push(facePlane(s));
+    else if (s.flip) lo[s.axis] = Math.max(lo[s.axis], s.at);
     else hi[s.axis] = Math.min(hi[s.axis], s.at);
   });
+  CLIPNOW.planes = planes.slice(0, MAX_PLANES);
   CLIPNOW.boxes = SECTIONS.list.filter(function(s){ return s.on && s.type === "box"; }).slice(0, MAX_BOXES);
   CLIPNOW.lo = lo; CLIPNOW.hi = hi; CLIPNOW.cutting = cutting;
 }
@@ -6810,6 +6862,10 @@ function sectionsChanged(){
 function sectionClipped(x, y, z){
   var c = CLIPNOW;
   if (c.cutting && (x < c.lo[0] || y < c.lo[1] || z < c.lo[2] || x > c.hi[0] || y > c.hi[1] || z > c.hi[2])) return true;
+  for (var k = 0; c.planes && k < c.planes.length; k++){
+    var n = c.planes[k];
+    if (n[0]*x + n[1]*y + n[2]*z > n[3]) return true;
+  }
   if (!c.boxes.length) return false;
   for (var i = 0; i < c.boxes.length; i++){
     var b = c.boxes[i];
@@ -6821,6 +6877,12 @@ function setSectionUniforms(pr){
   var c = CLIPNOW;
   gl.uniform1f(pr.u.u_cutOn, c.cutting ? 1 : 0);
   if (c.cutting){ gl.uniform3fv(pr.u.u_cutMin, c.lo); gl.uniform3fv(pr.u.u_cutMax, c.hi); }
+  gl.uniform1i(pr.u.u_nplane, c.planes.length);
+  if (c.planes.length){
+    var planes = new Float32Array(MAX_PLANES*4);
+    c.planes.forEach(function(p, i){ planes.set(p, i*4); });
+    gl.uniform4fv(pr.u.u_plane, planes);
+  }
   gl.uniform1i(pr.u.u_nbox, c.boxes.length);
   if (!c.boxes.length) return;
   var lo = new Float32Array(MAX_BOXES*3), hi = new Float32Array(MAX_BOXES*3);
@@ -6843,6 +6905,7 @@ function sectionBounds(lo, hi){
   for (var a = 0; a < 3; a++) if (Math.max(l[a], c.lo[a]) < Math.min(h[a], c.hi[a])){
     l[a] = Math.max(l[a], c.lo[a]); h[a] = Math.min(h[a], c.hi[a]);
   }
+  (c.planes || []).forEach(function(pl){ var b = planeBox(l, h, pl); l = b.lo; h = b.hi; });
   return { lo:l, hi:h };
 }
 
@@ -6916,6 +6979,74 @@ function addCut(axis){
   SECTIONS.current = s.id;
   saveSections(); sectionsChanged(); refreshTool();
 }
+/* ---- a cut into a picked face ---- */
+function faceAt(x, y){
+  var ray = rayAt(x, y);
+  return castRay(ray.o, ray.d);
+}
+/* every triangle of the hit part that lies in the hit face, to light it up */
+function faceTriangles(hit){
+  var n = faceNormal(hit.v), d = v3dot(n, vert(hit.v)), out = [];
+  var v0 = parts[hit.part*4+2]*3, end = v0 + parts[hit.part*4+3]*3;
+  for (var v = v0; v < end && out.length < 1500; v += 3){
+    if (Math.abs(v3dot(faceNormal(v), n)) < 0.999 || Math.abs(v3dot(n, vert(v)) - d) > 0.01) continue;
+    out.push([vert(v), vert(v+1), vert(v+2)]);
+  }
+  return out;
+}
+/* id: the cut to move onto the face; without one a new cut is made */
+function startFacePick(id){
+  SECTIONS.picking = { id:id || null };
+  SECTIONS.hover = null;
+  $("gl").style.cursor = "crosshair";
+  refreshTool();
+  toast("Click the face to cut into");
+}
+function stopFacePick(){
+  if (!SECTIONS.picking) return;
+  SECTIONS.picking = null;
+  SECTIONS.hover = null;
+  $("gl").style.cursor = "";
+  redrawOverlay();
+}
+function cutAtFace(hit){
+  var want = SECTIONS.picking && SECTIONS.picking.id;
+  var old = SECTIONS.list.filter(function(s){ return s.id === want; })[0];
+  var faces = SECTIONS.list.filter(function(s){ return s.type === "face"; }).length;
+  if (faces >= MAX_PLANES && !(old && old.type === "face")) return toast("Eight face cuts is the most: delete one first");
+  /* a face a hair off an axis is on that axis */
+  var n = hit.n.map(function(v){ return Math.abs(v) > 0.9995 ? (v < 0 ? -1 : 1) : (Math.abs(v) < 0.001 ? 0 : v); });
+  var s = { id:old ? old.id : uid(), name:old && old.type === "face" ? old.name : sectionName("Face cut"),
+            type:"face", on:true, lines:true, flip:false, n:v3norm(n), p:hit.p, depth:0.05, o:ORIGIN.slice() };
+  if (old) SECTIONS.list[SECTIONS.list.indexOf(old)] = s; else SECTIONS.list.push(s);
+  SECTIONS.current = s.id;
+  stopFacePick();
+  saveSections(); sectionsChanged(); refreshTool();
+}
+function paintFacePick(g){
+  var h = SECTIONS.picking && SECTIONS.hover;
+  if (!h) return;
+  g.fillStyle = "rgba(255,160,50,.38)";
+  g.beginPath();
+  h.tris.forEach(function(t){
+    var a = project(t[0]), b = project(t[1]), c = project(t[2]);
+    if (!a || !b || !c) return;
+    /* all wound one way, so that neighbours fill as one patch */
+    if ((b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]) < 0){ var swap_ = b; b = c; c = swap_; }
+    g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c[0], c[1]); g.closePath();
+  });
+  g.fill();
+  /* an arrow into the face: the way the cut will go */
+  var tip = project(h.p), tail = project(v3add(h.p, v3mul(h.n, Math.max(0.3, cam.dist*0.06))));
+  if (!tip || !tail) return;
+  var ang = Math.atan2(tip[1]-tail[1], tip[0]-tail[0]);
+  g.strokeStyle = "#fff"; g.fillStyle = "#fff"; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(tail[0], tail[1]); g.lineTo(tip[0], tip[1]); g.stroke();
+  g.beginPath(); g.moveTo(tip[0], tip[1]);
+  g.lineTo(tip[0] - 10*Math.cos(ang - 0.45), tip[1] - 10*Math.sin(ang - 0.45));
+  g.lineTo(tip[0] - 10*Math.cos(ang + 0.45), tip[1] - 10*Math.sin(ang + 0.45));
+  g.closePath(); g.fill();
+}
 function currentSection(){
   return SECTIONS.list.filter(function(s){ return s.id === SECTIONS.current; })[0] || null;
 }
@@ -6937,12 +7068,14 @@ function sectionHandles(s){
   if (s.type === "cut"){
     var core_ = coreBounds(), p = v3mul(v3add(core_.lo, core_.hi), 0.5);
     p[s.axis] = s.at;
-    return [{ p:p, axis:s.axis, key:"at" }];
+    return [{ p:p, axis:s.axis, key:"at", dir:[s.axis === 0 ? 1 : 0, s.axis === 1 ? 1 : 0, s.axis === 2 ? 1 : 0],
+              label:AXES[s.axis] }];
   }
+  if (s.type === "face") return [{ p:v3sub(s.p, v3mul(s.n, s.depth)), key:"depth", dir:s.n, label:"F" }];
   for (var a = 0; a < 3; a++) ["lo","hi"].forEach(function(end){
     var p = v3mul(v3add(s.lo, s.hi), 0.5);
     p[a] = s[end][a];
-    out.push({ p:p, axis:a, key:end });
+    out.push({ p:p, axis:a, key:end, dir:[a === 0 ? 1 : 0, a === 1 ? 1 : 0, a === 2 ? 1 : 0], label:AXES[a] });
   });
   return out;
 }
@@ -6954,7 +7087,12 @@ function paintSections(g){
     var colour = mine ? "#ffb347" : (s.on ? "rgba(120,190,255,.95)" : "rgba(190,190,190,.55)");
     g.setLineDash(s.on ? [] : [5, 5]);
     if (s.type === "box") drawBox(g, s.lo.concat(s.hi), colour, mine ? 2 : 1.3);
-    else {
+    else if (s.type === "face"){
+      var around = coreBounds(), ring = planeOutline(around.lo, around.hi, facePlane(s));
+      ring.forEach(function(p, i){
+        line(g, p, ring[(i+1) % ring.length], colour, mine ? 2 : 1.3, s.on ? null : [5,5]);
+      });
+    } else {
       var u = (s.axis + 1) % 3, v = (s.axis + 2) % 3;
       var b = coreBounds();
       var corner = [[b.lo[u],b.lo[v]], [b.hi[u],b.lo[v]], [b.hi[u],b.hi[v]], [b.lo[u],b.hi[v]]].map(function(c){
@@ -6966,22 +7104,23 @@ function paintSections(g){
     }
     g.setLineDash([]);
   });
+  paintFacePick(g);
   var s = currentSection();
-  if (!s || !s.lines) return;
+  if (!s || !s.lines || SECTIONS.picking) return;
   sectionHandles(s).forEach(function(h){
     var at = project(h.p);
     if (!at) return;
     g.beginPath(); g.arc(at[0], at[1], 9, 0, Math.PI*2);
     g.fillStyle = "#fff"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#d9822b"; g.stroke();
     g.fillStyle = "#10141a"; g.font = "bold 10px Segoe UI, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(AXES[h.axis], at[0], at[1] + 0.5);
+    g.fillText(h.label, at[0], at[1] + 0.5);
     g.textBaseline = "alphabetic";
   });
 }
 var sectionDrag = null;
 function sectionDown(x, y, e){
   var s = currentSection();
-  if (!s || !s.lines || (e && e.button)) return false;
+  if (!s || !s.lines || SECTIONS.picking || (e && e.button)) return false;
   var reach = e && e.pointerType === "touch" ? 24 : 14, best = null;
   sectionHandles(s).forEach(function(h){
     var at = project(h.p);
@@ -6990,17 +7129,18 @@ function sectionDown(x, y, e){
     if (d < reach && (!best || d < best.d)) best = { h:h, at:at, d:d };
   });
   if (!best) return false;
-  var h = best.h, one = [0,0,0];
-  one[h.axis] = 1;
-  var next = project(v3add(h.p, one));
+  var h = best.h;
+  var next = project(v3add(h.p, h.dir));
   var dir = next ? [next[0] - best.at[0], next[1] - best.at[1]] : [0, -20];
   /* a face seen edge on moves with an up and down drag instead */
   if (Math.hypot(dir[0], dir[1]) < 4) dir = [0, -600/Math.max(1, cam.dist)];
-  sectionDrag = { s:s, h:h, x:x, y:y, dir:dir, start:h.key === "at" ? s.at : s[h.key][h.axis] };
+  sectionDrag = { s:s, h:h, x:x, y:y, dir:dir,
+                  start:h.key === "at" ? s.at : (h.key === "depth" ? s.depth : s[h.key][h.axis]) };
   return true;
 }
 function sectionMoveTo(s, key, axis, value){
   if (key === "at") s.at = value;
+  else if (key === "depth") s.depth = value;
   else if (key === "lo") s.lo[axis] = Math.min(value, s.hi[axis] - 0.2);
   else s.hi[axis] = Math.max(value, s.lo[axis] + 0.2);
 }
@@ -7008,7 +7148,8 @@ function sectionDragged(x, y){
   var d = sectionDrag;
   if (!d) return;
   var metres_ = ((x - d.x)*d.dir[0] + (y - d.y)*d.dir[1]) / (d.dir[0]*d.dir[0] + d.dir[1]*d.dir[1]);
-  sectionMoveTo(d.s, d.h.key, d.h.axis, d.start + metres_);
+  /* the handle moves out of the face, its depth is counted into it */
+  sectionMoveTo(d.s, d.h.key, d.h.axis, d.h.key === "depth" ? d.start - metres_ : d.start + metres_);
   sectionsChanged();
 }
 function sectionUp(){
@@ -7031,6 +7172,17 @@ function sectionSlider(s, label, key, axis){
   show();
   return add(row, node("label", "", label), range, out);
 }
+function depthSlider(s){
+  var row = node("div", "row"), range = node("input"), out = node("output");
+  function show(){ out.textContent = s.depth.toFixed(2) + " m"; }
+  range.type = "range"; range.step = "0.01";
+  range.min = Math.min(-0.5, s.depth); range.max = Math.max(4, s.depth + 2); range.value = s.depth;
+  range.setAttribute("aria-label", s.name + " depth into the face");
+  on(range, "input", function(){ s.depth = +range.value; show(); sectionsChanged(); });
+  on(range, "change", saveSections);
+  show();
+  return add(row, node("label", "", "Depth"), range, out);
+}
 function sectionCard(s){
   var mine = s.id === SECTIONS.current;
   var card = node("div", "card" + (mine ? " on" : "") + (s.on ? "" : " done"));
@@ -7048,10 +7200,11 @@ function sectionCard(s){
           button(s.lines ? "Outline shown" : "Outline hidden", function(){
             s.lines = !s.lines; saveSections(); redrawOverlay(); refreshTool(); }, s.lines ? "on" : "")));
   if (!mine) return card;
-  if (s.type === "cut"){
-    add(card, sectionSlider(s, AXES[s.axis] + " position", "at", s.axis),
-        add(node("div", "btns"), button("Keep the other side", function(){
-          s.flip = !s.flip; saveSections(); sectionsChanged(); })));
+  if (s.type !== "box"){
+    add(card, s.type === "face" ? depthSlider(s) : sectionSlider(s, AXES[s.axis] + " position", "at", s.axis),
+        add(node("div", "btns"),
+            button("Keep the other side", function(){ s.flip = !s.flip; saveSections(); sectionsChanged(); }),
+            button(s.type === "face" ? "Pick another face" : "Pick a face", function(){ startFacePick(s.id); })));
   } else {
     [0, 1, 2].forEach(function(a){
       add(card, sectionSlider(s, AXES[a] + " from", "lo", a), sectionSlider(s, AXES[a] + " to", "hi", a));
@@ -7065,7 +7218,12 @@ TOOLS.section = {
     add(body, add(node("div", "btns"), button("+ Section box", function(){ addSectionBox(false); }, "on"),
                   button("Box on selection", function(){ addSectionBox(true); })),
         add(node("div", "btns"), button("+ Cut X", function(){ addCut(0); }), button("+ Cut Y", function(){ addCut(1); }),
-            button("+ Cut Z", function(){ addCut(2); })));
+            button("+ Cut Z", function(){ addCut(2); })),
+        add(node("div", "btns"), SECTIONS.picking
+              ? button("Cancel face pick", function(){ stopFacePick(); refreshTool(); }, "on")
+              : button("+ Cut into a face", function(){ startFacePick(null); }, "on")));
+    if (SECTIONS.picking)
+      add(body, node("div", "note warn", "Click the face on the model. The cut goes into it. Esc cancels."));
     if (!SECTIONS.list.length){
       add(body, node("div", "note", "A section box keeps what is inside it; a cut removes everything past one plane. Add as many as you like."));
       return;
@@ -7080,8 +7238,24 @@ TOOLS.section = {
         button("All on", function(){
           SECTIONS.list.forEach(function(s){ s.on = true; }); saveSections(); sectionsChanged(); refreshTool(); })));
   },
-  close:function(){ sectionDrag = null; },
-  click:function(x, y, e){ clickSelect(x, y, !!e && (e.ctrlKey || e.metaKey || e.shiftKey)); },
+  close:function(){ sectionDrag = null; stopFacePick(); },
+  click:function(x, y, e){
+    if (!SECTIONS.picking) return clickSelect(x, y, !!e && (e.ctrlKey || e.metaKey || e.shiftKey));
+    var hit = faceAt(x, y);
+    if (hit) cutAtFace(hit); else toast("Click on a face of the model");
+  },
+  move:function(x, y){
+    if (!SECTIONS.picking) return;
+    var hit = faceAt(x, y);
+    SECTIONS.hover = hit ? { tris:faceTriangles(hit), p:hit.p, n:hit.n } : null;
+    redrawOverlay();
+  },
+  escape:function(){
+    if (!SECTIONS.picking) return false;
+    stopFacePick();
+    refreshTool();
+    return true;
+  },
   down:sectionDown, drag:sectionDragged, up:sectionUp
 };
 
@@ -7131,6 +7305,7 @@ function sectionShifted(s, d){
   var c = JSON.parse(JSON.stringify(s));
   delete c.o;
   if (c.type === "cut") c.at += d[c.axis];
+  else if (c.type === "face") c.p = v3add(c.p, d);
   else { c.lo = v3add(c.lo, d); c.hi = v3add(c.hi, d); }
   return c;
 }
@@ -7170,6 +7345,7 @@ function regionOf(item){
       if (s.flip) lo[s.axis] = Math.max(lo[s.axis], s.at); else hi[s.axis] = Math.min(hi[s.axis], s.at);
     });
     box = { lo:lo, hi:hi };
+    here.forEach(function(s){ if (s.type === "face") box = planeBox(box.lo, box.hi, facePlane(s)); });
   }
   var about = (item.els || []).map(function(k){ return keyIndex().get(k); }).filter(function(e){ return e !== undefined; });
   if (!box && about.length) box = boxOfElements(about, 1.5);

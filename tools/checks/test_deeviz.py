@@ -618,11 +618,12 @@ def one_function(name):
 def sections_and_revit():
     """section boxes, cuts, and what Revit is told"""
     names = ("v3add", "v3sub", "v3mul", "isPoint3", "shiftOf", "validSection", "sectionHere", "refreshClip",
-             "sectionClipped", "sectionBounds", "gone", "sentMap", "forget", "toModel", "fromModel",
+             "sectionClipped", "sectionBounds", "v3dot", "v3len", "v3norm", "v3cross", "facePlane", "planePoints", "planeBox",
+             "planeOutline", "gone", "sentMap", "forget", "toModel", "fromModel",
              "sectionShifted", "cameraToModel", "cameraFromModel", "regionOf", "revitIssue", "numberNotes",
              "revitNote", "signature", "revitItems", "pendingItems", "markSent")
     script = u"""
-var KEPT = {}, MAX_BOXES = 8, ORIGIN = [100, 200, 0];
+var KEPT = {}, MAX_BOXES = 8, MAX_PLANES = 8, ORIGIN = [100, 200, 0];
 function stored(k, d){ return k in KEPT ? JSON.parse(KEPT[k]) : d; }
 function store(k, v){ KEPT[k] = JSON.stringify(v); return true; }
 function modelKey(p){ return p; }
@@ -643,6 +644,24 @@ out.clip = [sectionClipped(2,4,2), sectionClipped(7,4,2), sectionClipped(12,4,2)
 out.bounds = sectionBounds(bmin, bmax);
 SECTIONS.list[2].flip = true; refreshClip();
 out.flipped = [sectionClipped(2,4,2), sectionClipped(2,4,7)];
+
+/* a wall face at x = 8 seen from +x, cut half a metre into it */
+SECTIONS.list = [{ id:"f", type:"face", on:true, n:[1,0,0], p:[8,3,2], depth:0.5 }];
+refreshClip();
+out.face = [sectionClipped(9,1,1), sectionClipped(7.8,1,1), sectionClipped(7.4,1,1), CLIPNOW.cutting];
+out.faceBounds = sectionBounds(bmin, bmax);
+SECTIONS.list[0].flip = true; refreshClip();
+out.faceFlipped = [sectionClipped(9,1,1), sectionClipped(7.4,1,1)];
+/* a face turned 45 degrees in plan: kept is x + y <= 10 */
+var r = Math.SQRT1_2;
+SECTIONS.list = [{ id:"t", type:"face", on:true, n:[r,r,0], p:[5,5,0], depth:0 }];
+refreshClip();
+out.tilted = [sectionClipped(4,4,1), sectionClipped(6,6,1), sectionClipped(9.9,0,1), sectionClipped(0,10.1,1)];
+out.ring = planeOutline([0,0,0], [20,10,8], facePlane(SECTIONS.list[0])).length;
+var moved = sectionShifted(SECTIONS.list[0], [100,200,0]);
+out.shifted = [moved.p, moved.n, moved.depth, validSection(moved)];
+out.region = regionOf({ els:[], cam:{ sec:[{ id:"f", type:"face", on:true, n:[1,0,0], p:[8,3,2], depth:1,
+                                              o:[100,200,0] }] } });
 
 ISSUES.list = [{ id:"i1", n:1, title:"Door", desc:"", status:"Open", priority:"High", who:"", due:"", by:"A",
   at:"2026-01-01", els:["Host model/1"], p:[2,3,1], o:[100,200,0], replies:[],
@@ -671,6 +690,14 @@ console.log(JSON.stringify(out));
     out = json.loads(run_node(script))
     check("section: boxes add up and cuts trim",
           out["clip"] == [False, True, False, True, True] and out["flipped"] == [True, False])
+    check("section: a face cut removes the side it was picked from, depth counted inwards",
+          out["face"] == [True, True, False, True] and out["faceFlipped"] == [False, True]
+          and out["faceBounds"] == {"lo": [0, 0, 0], "hi": [7.5, 10, 8]})
+    check("section: a turned face cuts on the slant",
+          out["tilted"] == [False, True, False, True] and out["ring"] == 4)
+    check("section: a face cut travels to the model and boxes the Revit view",
+          out["shifted"][0] == [105, 205, 0] and out["shifted"][3] is True
+          and out["region"] == [100, 200, 0, 107, 210, 8])
     check("section: the view is framed on what is left",
           out["bounds"] == {"lo": [0, 0, 0], "hi": [15, 10, 6]})
     check("revit: items go out in the model's own coordinates",
