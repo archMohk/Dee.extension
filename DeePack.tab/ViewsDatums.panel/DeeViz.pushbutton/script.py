@@ -7,9 +7,15 @@ styles, walk and fly, and full control of the sun's date, time and
 place. If the active view is not 3D, the default 3D view opens.
 
 In the window: click an element for its data; hide or isolate it or its
-category; fix a flickering surface; and see it in a plan, section, 3D view
-or sheet. A key plan at the bottom left shows where you are, and V V opens
-Visibility/Graphics, laid out like Revit's own dialog.
+category; fix a flickering surface; and see it in the plans, sections, 3D
+views and sheets that show it. A key plan at the bottom left shows where you
+are, and V V opens Visibility/Graphics, laid out like Revit's own dialog.
+
+The bar at the bottom also has perspective or ortho, measuring (length,
+angle and an X Y Z laser), an interference check, a material editor, pinned
+comments, presets to save and load, short video recording, and the sky and
+ground around the model. All of it stays in the window and its browser
+storage; nothing is written back to the model.
 
 Shift+Click to choose the view, mesh quality and what is included (see
 config.py).

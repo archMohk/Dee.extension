@@ -598,6 +598,7 @@ def build(doc, view, settings, progress=None):
         "include_params": bool(settings.get("include_data", True)),
         "params_reader": element_data_reader(),
         "include_filters": False,
+        "material_names": True,
         "max_triangles": ceiling,
     }, progress)
     return scene, terrain, left_out
@@ -635,8 +636,17 @@ def make_payload(doc, view, scene, terrain, model_name, cad_left_out=0,
         "views": views,
         "sheets": sheets,
         "cad": cad_left_out,
+        "user": revit_user(doc),
     }
     return payload
+
+
+def revit_user(doc):
+    """The name new comments are signed with."""
+    try:
+        return u"{0}".format(doc.Application.Username)
+    except Exception:
+        return u""
 
 
 def output_folder():

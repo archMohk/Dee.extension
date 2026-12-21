@@ -626,21 +626,36 @@ def collect_link_elements(doc, view):
 # colours
 # ==========================================================================
 class ColorBook(object):
-    def __init__(self, doc, mode):
+    def __init__(self, doc, mode, named=False):
         self.doc = doc
         self.mode = mode
         self.colors = []
+        # named: keep materials of the same colour apart and say what each
+        # entry is, so that a viewer can change one material at a time
+        self.named = named
+        self.names = []
         self._index = {}
         self._mat_cache = {}
+        self._name_cache = {}
 
-    def intern(self, rgba):
-        key = tuple(rgba)
+    def intern(self, rgba, name=u""):
+        key = (tuple(rgba), name) if self.named else tuple(rgba)
         got = self._index.get(key)
         if got is None:
             got = len(self.colors)
             self._index[key] = got
-            self.colors.append(list(key))
+            self.colors.append(list(rgba))
+            self.names.append(name)
         return got
+
+    def _material_name(self, mat_id):
+        key = _eid(mat_id)                     # asked once per face: remember
+        if key not in self._name_cache:
+            try:
+                self._name_cache[key] = element_name(self.doc.GetElement(mat_id))
+            except Exception:
+                self._name_cache[key] = u""
+        return self._name_cache[key]
 
     def _from_material(self, mat_id):
         key = _eid(mat_id)
@@ -671,16 +686,17 @@ class ColorBook(object):
         if face_material_id is not None and _eid(face_material_id) > 0:
             rgba = self._from_material(face_material_id)
             if rgba:
-                return self.intern(rgba)
+                return self.intern(rgba, self._material_name(face_material_id) if self.named else u"")
         try:
             cat = element.Category
             if cat is not None and cat.Material is not None:
                 rgba = self._from_material(cat.Material.Id)
                 if rgba:
-                    return self.intern(rgba)
+                    return self.intern(rgba, self._material_name(cat.Material.Id) if self.named else u"")
         except Exception:
             pass
-        return self.intern(category_palette_color(category_name))
+        name = u"<By Category> {0}".format(category_name) if self.named else u""
+        return self.intern(category_palette_color(category_name), name)
 
 
 # ==========================================================================
@@ -1288,7 +1304,7 @@ def build_scene(doc, view, options, progress=None):
     # the export dialog picked - the viewer needs them to offer its
     # Material style at all, and it derives Category/Plain/Hatch from the
     # category names it already carries.
-    scene.book = ColorBook(doc, COLOR_BY_MATERIAL)
+    scene.book = ColorBook(doc, COLOR_BY_MATERIAL, named=options.get("material_names", False))
     if options.get("include_filters", True):
         try:
             scene.overrides = ViewOverrides(doc, view, scene.book)
@@ -1539,6 +1555,8 @@ def build_payload(doc, scene, meta):
     }
     if local:
         payload["ebf"] = deflate_b64(b64_array(array.array("f", scene.ebox)))
+    if scene.book.named:
+        payload["mats"] = scene.book.names
     if scene.params:
         payload["prm"] = scene.params
     if scene.overrides is not None:

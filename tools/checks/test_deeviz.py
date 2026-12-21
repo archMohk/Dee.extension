@@ -228,6 +228,45 @@ def precision():
 precision()
 
 
+# ---- materials the viewer changes one at a time ----------------------------
+def material_names():
+    grey = (120, 120, 120, 255)
+    plain = core.ColorBook(None, core.COLOR_BY_MATERIAL)
+    check("materials: Dee3D still merges equal colours",
+          plain.intern(grey, u"Concrete") == plain.intern(grey, u"Steel"))
+    named = core.ColorBook(None, core.COLOR_BY_MATERIAL, named=True)
+    first, second = named.intern(grey, u"Concrete"), named.intern(grey, u"Steel")
+    check("materials: same colour, two materials kept apart",
+          first != second and named.intern(grey, u"Concrete") == first
+          and named.names == [u"Concrete", u"Steel"])
+
+    class Doc(object):
+        pass
+
+    scene = core.Scene()                              # one triangle is enough
+    scene.origin, scene.book, scene.tri_opaque = (0.0, 0.0, 0.0), named, 1
+    scene.els.append([0, 0, 0, 0, 1, 0])
+    scene.ebox.extend([0.0, 0.0, 0.0, 1.0, 1.0, 0.0])
+    scene.parts_opaque.append([0, first, 0, 1])
+    scene.f_opaque.extend([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0])
+    check("materials: names travel with the colours",
+          core.build_payload(Doc(), scene, {}).get("mats") == [u"Concrete", u"Steel"])
+    scene.book = plain
+    check("materials: Dee3D pages carry no names",
+          "mats" not in core.build_payload(Doc(), scene, {}))
+
+
+material_names()
+
+
+class _UserDoc(object):
+    Application = type("App", (object,), {"Username": u"sara"})()
+
+
+check("comments are signed with the Revit user",
+      viz.revit_user(_UserDoc()) == u"sara" and viz.revit_user(object()) == u"")
+
+
 # ---- how a 2D view frames the model -----------------------------------------
 FT = viz.FEET_TO_M
 frame = viz.view_frame((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0),
@@ -455,6 +494,30 @@ check("template has one payload slot and stays ASCII-safe for data",
       "__DEE3D_PAYLOAD__" not in page and u"\u0627\u0644\u0631" not in page)
 check("template has no external references",
       not re.search(r"""(src|href)\s*=\s*["']https?:""", template))
+
+
+check("viewer has its tool buttons",
+      all('id="{0}"'.format(i) in template for i in
+          ("b_proj", "t_measure", "t_clash", "t_mat", "t_note", "t_preset", "b_capture")))
+
+
+def script_errors():
+    """what node says about the viewer's scripts; empty when they parse"""
+    import subprocess
+    handle, path = tempfile.mkstemp(suffix=".js")
+    os.close(handle)
+    try:
+        with io.open(path, "w", encoding="utf-8") as target:
+            target.write(u"\n".join(re.findall(r"<script>([\s\S]*?)</script>", page)))
+        run = subprocess.Popen(["node", "--check", path], stderr=subprocess.PIPE)
+        said = run.communicate()[1]
+        return said if run.returncode else b""
+    finally:
+        os.remove(path)
+
+
+if not IRONPYTHON and shutil.which("node"):
+    check("viewer scripts parse", not script_errors())
 
 
 # ---- sun maths, run by node -----------------------------------------------
