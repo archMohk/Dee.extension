@@ -455,6 +455,20 @@ def _read_view(doc, view, kind, scene_origin):
     return frame
 
 
+def read_levels(doc, scene_origin):
+    """[{n, z}]: every level and its height in viewer metres, lowest first,
+    for the key plan."""
+    out = []
+    try:
+        for level in FilteredElementCollector(doc).OfClass(Level):
+            out.append({"n": core.to_text(core.element_name(level)),
+                        "z": level.ProjectElevation * FEET_TO_M - scene_origin[2]})
+    except Exception:
+        return []
+    out.sort(key=lambda entry: entry["z"])
+    return out
+
+
 def _indices_of(scene):
     """(host element id -> index in the page, indices of linked elements)."""
     host_name = scene.strings.add("Host model")
@@ -617,6 +631,7 @@ def make_payload(doc, view, scene, terrain, model_name, cad_left_out=0,
         "sun": read_sun(view, site["tz"]),
         "ground": read_ground(doc, origin),
         "groundOn": not terrain,
+        "levels": read_levels(doc, origin),
         "views": views,
         "sheets": sheets,
         "cad": cad_left_out,

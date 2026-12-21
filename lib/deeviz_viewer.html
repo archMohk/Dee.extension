@@ -52,7 +52,8 @@ select option{background:#171b23}
 #bar{position:fixed;left:calc(50% - 152px);bottom:12px;transform:translateX(-50%);display:flex;gap:5px;padding:6px;white-space:nowrap}
 #bar button{padding:6px 11px}
 #bar .gap{width:1px;background:rgba(255,255,255,.14);margin:2px 3px}
-#legend{position:fixed;left:12px;bottom:70px;padding:8px 10px;max-height:40vh;overflow-y:auto;display:none;min-width:150px}
+body:has(#preview.show) #legend{display:none !important}
+#legend{position:fixed;left:324px;bottom:calc(22px + var(--barh,44px));padding:8px 10px;max-height:40vh;overflow-y:auto;display:none;min-width:150px}
 #legend div.li{display:flex;align-items:center;gap:7px;margin:2px 0}
 #legend i{width:12px;height:12px;border-radius:3px;display:inline-block;flex:0 0 12px}
 #ramp{width:180px;height:12px;border-radius:3px;margin:5px 0 2px;
@@ -98,12 +99,78 @@ input[type=text]{width:100%;background:rgba(255,255,255,.07);color:#e8ebf0;borde
 #preview .ih{width:0;min-width:100%}
 #p_canvas{display:block;background:#fff;cursor:zoom-in;align-self:center}
 #preview .note{padding:3px 10px 6px;width:0;min-width:100%}
-body.clean #info,body.clean #preview{display:none}
+body.clean #info,body.clean #preview,body.clean #keyplan,body.clean #vg{display:none}
+#keyplan{position:fixed;left:12px;bottom:calc(22px + var(--barh,44px));width:300px;z-index:2;overflow:hidden}
+#keyplan .ih{padding:4px 6px 4px 10px}
+#keyplan .ih b{flex:0 0 auto}
+#keyplan .ih span{flex:1;min-width:0;opacity:.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#keyplan select{max-width:96px;padding:1px 4px}
+#keyplan button{padding:0 8px}
+#keyplan .kb{position:relative;width:300px;height:200px;background:#fff}
+#keyplan canvas{position:absolute;left:0;top:0;width:300px;height:200px}
+#k_top{cursor:crosshair;touch-action:none}
+#keyplan.min .kb,#keyplan.min select,#keyplan.min .ih span{display:none}
+#keyplan.min{width:auto}
+body.selected #compass{display:none}
+body.selected #info{top:92px;max-height:calc(100% - 356px - var(--barh,44px))}
+body.selected.kpmin #info{max-height:calc(100% - 162px - var(--barh,44px))}
+/* short windows: a smaller key plan leaves room for the element data */
+@media (max-height:720px){
+  #keyplan:not(.min),#keyplan .kb,#keyplan canvas{width:220px}
+  #keyplan .kb,#keyplan canvas{height:147px}
+  body.selected:not(.kpmin) #info{max-height:calc(100% - 304px - var(--barh,44px))}
+}
+@media (min-height:1000px){
+  body.selected #compass{display:block}
+  body.selected #info{top:256px;max-height:calc(100% - 520px - var(--barh,44px))}
+  body.selected.kpmin #info{max-height:calc(100% - 326px - var(--barh,44px))}
+}
+/* Visibility/Graphics: light, like the Revit dialog it mirrors */
+#vg{position:fixed;inset:0;display:none;z-index:8;background:rgba(0,0,0,.28)}
+#vg.show{display:flex;align-items:center;justify-content:center}
+.vg-win{width:min(760px,96vw);height:min(600px,94vh);display:flex;flex-direction:column;color-scheme:light;
+  background:#f0f0f0;color:#111;border:1px solid #6e6e6e;box-shadow:0 18px 55px rgba(0,0,0,.5)}
+.vg-title{display:flex;align-items:center;justify-content:space-between;background:#fff;padding:6px 6px 6px 12px}
+.vg-win button{background:#e1e1e1;color:#111;border:1px solid #adadad;border-radius:2px;padding:3px 14px}
+.vg-win button:hover{background:#e5f1fb;border-color:#0078d7}
+.vg-win .vg-title button{background:none;border:0;font-size:17px;padding:0 9px}
+.vg-win input[type=text],.vg-win input[type=number]{background:#fff;color:#111;border:1px solid #7a7a7a;border-radius:0;padding:2px 5px}
+.vg-win input[type=text]{width:180px}
+.vg-win input[type=checkbox]{accent-color:#0067c0;vertical-align:middle;margin:0}
+.vg-tabs{display:flex;padding:8px 12px 0;border-bottom:1px solid #acacac;background:#f0f0f0}
+.vg-win .vg-tabs button{border-radius:0;border-bottom:0;margin-right:-1px;background:#e9e9e9;padding:4px 12px}
+.vg-win .vg-tabs button.on{background:#fff;padding-top:6px;margin-bottom:-1px}
+.vg-top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px 2px}
+.vg-top label{display:flex;align-items:center;gap:6px}
+.vg-hint{padding:0 12px 6px;color:#444}
+.vg-grid{flex:1;min-height:0;margin:0 12px;overflow:auto;background:#fff;border:1px solid #828790}
+.vg-grid.dim tbody{opacity:.4}
+.vg-grid table{width:100%;border-collapse:collapse;table-layout:fixed}
+.vg-grid thead{position:sticky;top:0;z-index:1}
+.vg-grid th{background:#f7f7f7;font-weight:400;border:1px solid #d5d5d5;padding:2px 6px}
+.vg-grid td{border:1px solid #e4e4e4;padding:1px 6px;height:24px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.vg-grid tr.sel td{background:#cce8ff}
+.vg-grid tr.sub .vg-name{padding-left:30px}
+.vg-plus{display:inline-block;width:11px;height:11px;line-height:9px;text-align:center;border:1px solid #919191;
+  background:#fff;margin-right:6px;cursor:pointer;vertical-align:middle}
+.vg-plus.none{border-color:transparent;background:none;cursor:default}
+.vg-label{margin-left:6px;vertical-align:middle}
+.vg-name i{font-style:normal;color:#8a8a8a;margin-left:8px;vertical-align:middle}
+.vg-colour button{width:100%;padding:0}
+.vg-win .vg-colour button.swatch{height:18px;border-color:#444}
+.vg-fade input{width:58px;margin-right:3px}
+.vg-half{text-align:center}
+.vg-none{color:#555;white-space:normal;padding:10px}
+.vg-row{display:flex;gap:6px;padding:8px 12px 0;flex-wrap:wrap}
+.vg-row span{flex:1}
+.vg-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 12px 12px}
+.vg-foot button{min-width:86px}
+#vg_color{position:absolute;left:50%;top:50%;width:1px;height:1px;opacity:0;pointer-events:none;border:0}
 @media (max-width:950px){#preview{left:12px}}
 @media (max-width:1010px){#bar{gap:3px}#bar button{padding:6px 6px}}
 @media (max-width:950px){#bar{left:12px;transform:none;flex-wrap:wrap;max-width:calc(100% - 328px)}
-  #bar .gap{display:none}#legend{bottom:130px}}
-body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.clean #legend{display:none}
+  #bar .gap{display:none}}
+body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.clean #legend{display:none !important}
 </style>
 </head>
 <body>
@@ -121,15 +188,14 @@ body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.cle
   </section>
 
   <section>
-    <h3>Visibility (VV) <span>X / Z / R</span></h3>
+    <h3 id="vv_head" title="Open Visibility/Graphics">Visibility / Graphics <span>VV</span></h3>
     <div class="body">
+      <div class="btns"><button id="v_open" class="on">Visibility/Graphics&hellip; (VV)</button></div>
       <div class="btns">
         <button id="v_all">Show all</button>
-        <button id="v_none">Hide all</button>
         <button id="v_undo">Undo fixes</button>
       </div>
-      <input type="text" id="v_find" placeholder="Find a category">
-      <div id="v_list"></div>
+      <div class="note" id="v_state"></div>
       <div class="note" id="v_cad"></div>
     </div>
   </section>
@@ -205,6 +271,38 @@ body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.cle
 
 <div id="legend" class="glass"></div>
 
+<div id="keyplan" class="glass">
+  <div class="ih"><b>Key plan</b><span id="k_name"></span><select id="k_level" title="Level"></select><button id="k_min" title="Fold the key plan">&ndash;</button></div>
+  <div class="kb"><canvas id="k_base" width="300" height="200"></canvas><canvas id="k_top" width="300" height="200"
+    title="Click to look there (drag to move). Double-click to stand there."></canvas></div>
+</div>
+
+<div id="vg">
+  <div class="vg-win">
+    <div class="vg-title"><span id="vg_name"></span><button id="vg_x">&times;</button></div>
+    <div class="vg-tabs" id="vg_tabs"></div>
+    <div class="vg-top">
+      <label><input type="checkbox" id="vg_show"><span id="vg_showtext"></span></label>
+      <label>Search: <input type="text" id="vg_find"></label>
+    </div>
+    <div class="vg-hint">If a category is unchecked, it will not be visible. Highlight several rows (Ctrl, Shift or All) to change them together.</div>
+    <div class="vg-grid" id="vg_grid"><table>
+      <colgroup><col style="width:50%"><col style="width:22%"><col style="width:16%"><col style="width:12%"></colgroup>
+      <thead>
+        <tr><th rowspan="2">Visibility</th><th colspan="2">Projection/Surface</th><th rowspan="2">Halftone</th></tr>
+        <tr><th>Colour</th><th>Transparency</th></tr>
+      </thead>
+      <tbody id="vg_body"></tbody>
+    </table></div>
+    <div class="vg-row">
+      <button id="vg_all" title="Highlight every row">All</button><button id="vg_none" title="Highlight no row">None</button><button id="vg_inv" title="Swap which rows are highlighted">Invert</button>
+      <button id="vg_exp">Expand All</button><span></span><button id="vg_clear">Clear Overrides</button>
+    </div>
+    <div class="vg-foot"><button id="vg_ok">OK</button><button id="vg_cancel">Cancel</button><button id="vg_apply">Apply</button></div>
+  </div>
+  <input type="color" id="vg_color">
+</div>
+
 <div id="info" class="glass">
   <div class="ih"><b id="i_title"></b><button id="i_close" title="Clear the selection (Esc)">&times;</button></div>
   <div class="acts">
@@ -241,6 +339,7 @@ body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.cle
   <button id="nav_walk">Walk</button>
   <button id="nav_fly">Fly</button>
   <div class="gap"></div>
+  <button id="b_vv" title="Visibility/Graphics (type V V)">VV</button>
   <button id="b_fit">Fit (F)</button>
   <button id="b_shot">Screenshot (P)</button>
   <button id="b_4k">Render 4K</button>
@@ -256,6 +355,8 @@ body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.cle
   <h2>DeeViz controls</h2>
   <table>
     <tr><td>Click</td><td>Select an element; Ctrl+click adds or removes</td></tr>
+    <tr><td>V V</td><td>Visibility/Graphics, as in Revit</td></tr>
+    <tr><td>Key plan</td><td>Click to look there, double-click to stand there</td></tr>
     <tr><td>X, Z, R</td><td>Hide, isolate, show everything again</td></tr>
     <tr><td>Left drag</td><td>Orbit (look around when walking or flying)</td></tr>
     <tr><td>Right / middle drag</td><td>Pan</td></tr>
@@ -658,6 +759,15 @@ var STATE = [
 "layout(location=3) in uint a_el;",
 "vec4 elState(){ return texelFetch(u_state, ivec2(int(a_el & 1023u), int(a_el >> 10u)), 0); }"].join("\n");
 
+var FADE = [
+"flat in float v_fade;",
+"uniform float u_seed;",
+"void fadeTest(){",
+"  if (v_fade <= 0.0) return;",
+"  float r = fract(52.9829189*fract(dot(gl_FragCoord.xy + u_seed*5.588238, vec2(0.06711056, 0.00583715))));",
+"  if (r < v_fade) discard;",
+"}"].join("\n");
+
 var VS_SCENE = GLSL + [
 STATE,
 "layout(location=0) in vec3 a_pos;",
@@ -672,15 +782,18 @@ STATE,
 "out vec3 v_n;",
 "out vec4 v_c;",
 "flat out int v_flags;",
+"flat out float v_fade;",
 "void main(){",
 "  v_p = u_qmin + a_pos * u_qscale;",
 "  v_n = a_nrm.xyz;",
 "  v_c = a_col;",
 "  v_flags = 0;",
+"  v_fade = 0.0;",
 "  vec3 p = v_p;",
 "  if (u_ground == 0){",
 "    vec4 st = elState();",
 "    v_flags = int(st.g + 0.5);",
+"    v_fade = st.a;",
 "    if ((v_flags & 1) != 0){ gl_Position = vec4(0.0, 0.0, 3.0, 1.0); return; }",
 "    if ((v_flags & 2) != 0){",
 "      int c = int(st.b + 0.5);",
@@ -701,6 +814,7 @@ var FS_SCENE = GLSL + [
 "in vec3 v_n;",
 "in vec4 v_c;",
 "flat in int v_flags;",
+FADE,
 "uniform vec3 u_eye;",
 "uniform vec3 u_fwd;",
 "uniform vec3 u_right;",
@@ -736,7 +850,7 @@ CLIP,
 "  return sum/9.0;",
 "}",
 "void main(){",
-"  if (u_ground == 0) clipTest(v_p);",
+"  if (u_ground == 0){ clipTest(v_p); fadeTest(); }",
 "  vec3 n = normalize(v_n);",
 "  vec3 V = normalize(u_eye - v_p);",
 "  if (dot(n, V) < 0.0) n = -n;",
@@ -770,6 +884,7 @@ CLIP,
 "  if (u_style == 4){",
 "    float k = 0.38 + 0.62*abs(dot(n, normalize(V + vec3(0.25,0.15,0.55))));",
 "    o_col = vec4(pow(base.rgb, vec3(2.2))*k, glass ? base.a : 1.0);",
+"    if ((v_flags & 8) != 0) o_col.rgb = mix(o_col.rgb, vec3(dot(o_col.rgb, vec3(0.2126,0.7152,0.0722))*0.5 + 0.55), 0.65);",
 "    if (picked) o_col = vec4(mix(o_col.rgb, vec3(1.0,0.36,0.02), 0.65), max(o_col.a, 0.75));",
 "    return;",
 "  }",
@@ -788,6 +903,7 @@ CLIP,
 "    col += vec3(1.0,0.68,0.34)*u_glow*0.85;",
 "    a = max(a, u_glow*0.8);",
 "  }",
+"  if ((v_flags & 8) != 0) col = mix(col, vec3(dot(col, vec3(0.2126,0.7152,0.0722))*0.5 + 0.55), 0.65);",
 "  if (picked){ col = vec3(1.0,0.32,0.01)*clamp(0.4 + dot(col, vec3(0.2126,0.7152,0.0722))*0.4, 0.4, 1.0); a = max(a, 0.75); }",
 "  o_col = vec4(col, a);",
 "}"].join("\n");
@@ -801,20 +917,25 @@ STATE,
 "uniform vec3 u_qscale;",
 "out vec3 v_p;",
 "out float v_a;",
+"flat out float v_fade;",
 "void main(){",
 "  v_p = u_qmin + a_pos * u_qscale;",
 "  v_a = a_col.a;",
-"  if ((int(elState().g + 0.5) & 1) != 0){ gl_Position = vec4(0.0, 0.0, 3.0, 1.0); return; }",
+"  vec4 st = elState();",
+"  v_fade = st.a;",
+"  if ((int(st.g + 0.5) & 1) != 0){ gl_Position = vec4(0.0, 0.0, 3.0, 1.0); return; }",
 "  gl_Position = u_vp * vec4(v_p, 1.0);",
 "}"].join("\n");
 
 var FS_DEPTH = GLSL + [
 "in vec3 v_p;",
 "in float v_a;",
+FADE,
 CLIP,
 "void main(){",
 "  if (v_a < 0.985) discard;",            /* glass lets the sun through */
 "  clipTest(v_p);",
+"  fadeTest();",
 "}"].join("\n");
 
 var VS_QUAD = GLSL + [
@@ -1367,6 +1488,7 @@ function renderShadow(sm){
   var pr = P.depth;
   gl.useProgram(pr.p);
   gl.uniformMatrix4fv(pr.u.u_vp, false, sm.m);
+  gl.uniform1f(pr.u.u_seed, sample % 64);
   gl.uniform3fv(pr.u.u_qmin, qmin);
   gl.uniform3fv(pr.u.u_qscale, qscale);
   setClipUniforms(pr);
@@ -1470,6 +1592,7 @@ function renderSample(){
   gl.uniform1f(pr.u.u_fill, S.fill);
   gl.uniform1f(pr.u.u_glow, (S.nightglow && S.style === "real") ? clamp((2 - sun.alt)/8, 0, 1) : 0);
   gl.uniform1i(pr.u.u_style, style);
+  gl.uniform1f(pr.u.u_seed, sample % 64);
   setClipUniforms(pr);
   bindTex(0, shadow.tex, pr.u.u_shadow);
   bindTex(1, stateTex, pr.u.u_state);
@@ -1582,7 +1705,7 @@ function renderSample(){
   gl.uniform1i(P.present.u.u_style, style);
   quad();
   sample++;
-  if (!job) drawMarks(vp);
+  if (!job){ drawMarks(vp); keyTick(); }
 }
 
 var drawFrac = 1, moveFrac = 1, lastTouch = -1e9, thinned = false;
@@ -1813,7 +1936,12 @@ function wireInput(){
     }
     invalidate();
   });
+  var lastV = 0;
   on(window, "keydown", function(e){
+    if (vg.open){
+      if (e.code === "Escape") closeVG();
+      return;
+    }
     var tag = (document.activeElement && document.activeElement.type) || "";
     if (tag === "number" || tag === "date" || tag === "text" || e.ctrlKey || e.altKey || e.metaKey) return;
     if (document.activeElement && document.activeElement !== cv) document.activeElement.blur();
@@ -1825,6 +1953,10 @@ function wireInput(){
       timeChanged();
     }
     else if (e.code === "KeyF") fit();
+    else if (e.code === "KeyV"){                  /* V V, as in Revit */
+      if (performance.now() - lastV < 1200){ lastV = 0; openVG(); }
+      else lastV = performance.now();
+    }
     else if (e.code === "KeyX" || e.code === "Delete") hideSelection();
     else if (e.code === "KeyZ") isolateSelection();
     else if (e.code === "KeyR") showAll();
@@ -1923,7 +2055,9 @@ function wireCompass(){
 /* ==================================================================
    element state: hidden, draw order, colour, selection
    ================================================================== */
-var sel = [], tempHidden = null, catOff = {}, fixes = {}, vis = null, autoLayer = null;
+/* hid: what Visibility/Graphics has switched off, ovr: its overrides,
+   both keyed "c:category", "t:category|type" or "l:link" */
+var sel = [], tempHidden = null, hid = {}, ovr = {}, fixes = {}, vis = null, autoLayer = null;
 var STATE_W = 1024, stateH = 1, stateData = null, stateTex = null;
 
 function catOf(i){ return strs[els[i][0]]; }
@@ -1933,11 +2067,12 @@ function storeKey(){ return "deeviz-fix:" + (DATA.model || ""); }
 function loadFixes(){
   try {
     var got = JSON.parse(localStorage.getItem(storeKey()) || "{}");
-    fixes = got.fixes || {}; catOff = got.cats || {};
+    fixes = got.fixes || {}; hid = got.off || {}; ovr = got.ovr || {};
+    Object.keys(got.cats || {}).forEach(function(c){ hid["c:" + c] = true; });
   } catch (e) {}
 }
 function saveFixes(){
-  try { localStorage.setItem(storeKey(), JSON.stringify({ fixes:fixes, cats:catOff })); } catch (e) {}
+  try { localStorage.setItem(storeKey(), JSON.stringify({ fixes:fixes, off:hid, ovr:ovr })); } catch (e) {}
 }
 
 /* Faces lying in one plane flicker against each other. Find the elements
@@ -2032,18 +2167,33 @@ var previewTimer = null;
 function applyState(){
   var chosen = new Set(sel);
   for (var i = 0; i < els.length; i++){
-    var f = fixes[elKey(i)];
-    vis[i] = (tempHidden[i] || catOff[catOf(i)] || (f && f.h)) ? 0 : 1;
+    var f = fixes[elKey(i)], cat = catOf(i), src = sourceOf(i);
+    var keys = [typeKey(i), "c:" + cat, "l:" + src];
+    var off = tempHidden[i] || hid[keys[0]] || hid[keys[1]] || hid[keys[2]] || (f && f.h) ||
+              hid["*" + (CAD_NAME.test(cat) ? 1 : 0)] || (src !== "Host model" && hid["*2"]);
+    vis[i] = off ? 0 : 1;
+    /* the closest override wins: the element's own fix, type, category, link */
+    var colour = f && f.c, fade = 0, half = false;
+    for (var k = 0; k < 3; k++){
+      var o = ovr[keys[k]];
+      if (!o) continue;
+      colour = colour || o.c;
+      fade = fade || o.t || 0;
+      half = half || !!o.h;
+    }
     var flags = vis[i] ? 0 : 1, packed = 0;
-    if (f && f.c){ flags |= 2; packed = parseInt(f.c.slice(1), 16); }
+    if (colour){ flags |= 2; packed = parseInt(colour.slice(1), 16); }
     if (chosen.has(i)) flags |= 4;
+    if (half) flags |= 8;
     stateData[i*4] = autoLayer[i] + ((f && f.l) || 0);
     stateData[i*4+1] = flags;
     stateData[i*4+2] = packed;
+    stateData[i*4+3] = fade/100;
   }
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, stateTex);
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, STATE_W, stateH, gl.RGBA, gl.FLOAT, stateData);
+  stateVersion++;
   shadow.key = "";
   floorCheck = 1;
   invalidate();
@@ -2184,7 +2334,7 @@ function isolateSelection(){
 }
 function showAll(){
   tempHidden.fill(0);
-  catOff = {};
+  hid = {};
   saveFixes();
   applyState();
   buildVV();
@@ -2196,14 +2346,15 @@ function selectedCategories(){
 }
 function hideCategories(){
   var chosen = selectedCategories();
-  Object.keys(chosen).forEach(function(c){ catOff[c] = true; });
+  Object.keys(chosen).forEach(function(c){ hid["c:" + c] = true; });
   saveFixes(); buildVV(); setSelection([]);
 }
 function isolateCategories(){
   var chosen = selectedCategories();
   if (!sel.length) return;
-  for (var i = 0; i < els.length; i++) if (!chosen[catOf(i)]) catOff[catOf(i)] = true;
-  Object.keys(chosen).forEach(function(c){ delete catOff[c]; });
+  for (var i = 0; i < els.length; i++) if (!chosen[catOf(i)]) hid["c:" + catOf(i)] = true;
+  Object.keys(chosen).forEach(function(c){ delete hid["c:" + c]; });
+  Object.keys(hid).forEach(function(k){ if (k.charAt(0) === "t" && chosen[k.slice(2).split("|")[0]]) delete hid[k]; });
   saveFixes(); buildVV(); applyState();
 }
 function fixSelection(change){
@@ -2215,25 +2366,11 @@ function fixSelection(change){
   });
   saveFixes();
 }
+/* the panel's summary of what Visibility/Graphics is doing */
 function buildVV(){
-  var counts = {}, i;
-  for (i = 0; i < els.length; i++) counts[catOf(i)] = (counts[catOf(i)] || 0) + 1;
-  var find = $("v_find").value.toLowerCase(), list = $("v_list");
-  list.textContent = "";
-  Object.keys(counts).sort().forEach(function(name){
-    if (find && name.toLowerCase().indexOf(find) < 0) return;
-    var label = document.createElement("label"), box = document.createElement("input");
-    var text = document.createElement("span"), count = document.createElement("i");
-    label.className = "check";
-    box.type = "checkbox"; box.checked = !catOff[name];
-    text.textContent = name; count.textContent = counts[name];
-    on(box, "change", function(){
-      if (box.checked) delete catOff[name]; else catOff[name] = true;
-      saveFixes(); applyState(); box.blur();
-    });
-    label.appendChild(box); label.appendChild(text); label.appendChild(count);
-    list.appendChild(label);
-  });
+  var off = Object.keys(hid).length, changed = Object.keys(ovr).length;
+  $("v_state").textContent = (off ? off + " item(s) hidden. " : "") +
+                             (changed ? changed + " graphic override(s)." : "");
   $("v_cad").textContent = VIZ.cad
     ? VIZ.cad + " imported CAD drawing(s) left out. Shift+Click DeeViz in Revit to include them." : "";
 }
@@ -2289,6 +2426,7 @@ function summed(values){
 }
 function showInfo(){
   var box = $("info"), body = $("i_body");
+  document.body.classList.toggle("selected", sel.length > 0);
   if (!sel.length){ box.className = "glass"; closePreview(true); return; }
   box.className = "glass show";
   body.textContent = "";
@@ -2750,14 +2888,436 @@ function wireElements(){
     drawPreview();
   });
   on($("v_all"), "click", showAll);
-  on($("v_none"), "click", function(){
-    for (var i = 0; i < els.length; i++) catOff[catOf(i)] = true;
-    saveFixes(); buildVV(); setSelection([]);
-  });
   on($("v_undo"), "click", function(){ fixes = {}; saveFixes(); applyState(); if (sel.length) showInfo(); toast("Glitch fixes undone"); });
-  on($("v_find"), "input", buildVV);
   if (!VIEWS.length) $("a_prev").style.display = "none";
   buildVV();
+}
+
+/* ==================================================================
+   key plan: the floor you are on, and where you stand on it
+   ================================================================== */
+var KW = 300, KH = 200;
+var kp = { min:false, level:"auto", key:"", win:null, at:0, timer:null };
+var stateVersion = 0;
+
+/* Levels from Revit; worked out from the elements on older pages. */
+var LEVELS = (function(){
+  var list = (VIZ.levels || []).slice();
+  list.sort(function(a, b){ return a.z - b.z; });
+  return list;
+})();
+function findLevels(){
+  if (!LEVELS.length){
+    var bases = {};
+    for (var i = 0; i < els.length; i++){
+      var name = strs[els[i][3]];
+      if (name && /Walls|Columns|Doors/.test(catOf(i))) (bases[name] = bases[name] || []).push(eboxF[i*6+2]);
+    }
+    Object.keys(bases).forEach(function(n){
+      var z = bases[n].sort(function(a, b){ return a - b; });
+      LEVELS.push({ n:n, z:z[z.length >> 1] });
+    });
+    LEVELS.sort(function(a, b){ return a.z - b.z; });
+  }
+  /* only floors the model actually reaches */
+  LEVELS = LEVELS.filter(function(l){ return l.z > bmin[2] - 2 && l.z < bmax[2] - 0.3; });
+}
+function levelUnder(z){
+  var found = 0;
+  for (var i = 0; i < LEVELS.length; i++) if (LEVELS[i].z <= z) found = i;
+  return found;
+}
+function busiestLevel(){
+  if (kp.busy !== undefined) return kp.busy;   /* asked every frame */
+  var count = {}, i, best = 0;
+  for (i = 0; i < els.length; i++) count[strs[els[i][3]]] = (count[strs[els[i][3]]] || 0) + 1;
+  for (i = 1; i < LEVELS.length; i++) if ((count[LEVELS[i].n] || 0) > (count[LEVELS[best].n] || 0)) best = i;
+  return (kp.busy = best);
+}
+/* index into LEVELS, or -1 for the whole building seen from above */
+function keyLevel(){
+  if (kp.level === "all" || !LEVELS.length) return -1;
+  if (kp.level !== "auto") return Math.min(LEVELS.length - 1, parseInt(kp.level, 10));
+  if (cam.mode !== "orbit") return levelUnder(cam.eye[2] - 0.3);
+  if (sel.length){
+    var i = sel[sel.length-1], name = strs[els[i][3]];
+    for (var n = 0; n < LEVELS.length; n++) if (LEVELS[n].n === name) return n;
+    return levelUnder(eboxF[i*6+2] + 0.5);
+  }
+  return busiestLevel();
+}
+/* the building's footprint: stray planting or a drawing a street away
+   must not shrink the plan */
+function planBounds(){
+  var lo = [1e30,1e30], hi = [-1e30,-1e30];
+  for (var i = 0; i < els.length; i++){
+    if (!/Walls|Floors|Roofs|Columns|Framing|Stairs|Ceilings|Curtain/.test(catOf(i))) continue;
+    for (var a = 0; a < 2; a++){
+      lo[a] = Math.min(lo[a], eboxF[i*6+a]); hi[a] = Math.max(hi[a], eboxF[i*6+3+a]);
+    }
+  }
+  if (lo[0] > hi[0]){ lo = [bmin[0], bmin[1]]; hi = [bmax[0], bmax[1]]; }
+  var pad = Math.max(hi[0]-lo[0], hi[1]-lo[1])*0.05 + 0.5;
+  var x0 = lo[0]-pad, x1 = hi[0]+pad, y0 = lo[1]-pad, y1 = hi[1]+pad;
+  if ((x1-x0)/(y1-y0) < KW/KH){
+    var w = ((y1-y0)*KW/KH - (x1-x0))/2; x0 -= w; x1 += w;
+  } else {
+    var h = ((x1-x0)*KH/KW - (y1-y0))/2; y0 -= h; y1 += h;
+  }
+  return [x0, x1, y0, y1];
+}
+function drawKeyBase(){
+  kp.timer = null;
+  if (kp.min) return;
+  var n = keyLevel(), L = n < 0 ? null : LEVELS[n];
+  var v = { o:[0,0,0], r:[1,0,0], u:[0,1,0], d:[0,0,1], x:null, y:null,
+            z: L ? [L.z - 0.6, L.z + 1.2] : [bmin[2] - 1, bmax[2] + 1] };
+  kp.win = planBounds();
+  $("k_base").getContext("2d").putImageData(renderView(v, KW, KH, false, kp.win).img, 0, 0);
+  $("k_name").textContent = L ? L.n : "Whole building";
+  drawKeyCamera();
+}
+/* called after every frame: cheap unless the floor, the selection or the
+   visibility changed */
+function keyTick(){
+  if (kp.min) return;
+  var key = keyLevel() + "|" + stateVersion;
+  if (key !== kp.key){
+    kp.key = key;
+    if (!kp.timer) kp.timer = setTimeout(drawKeyBase, 0);
+  }
+  drawKeyCamera();
+}
+function keyPoint(x, y){
+  var w = kp.win;
+  return [(x - w[0])/(w[1] - w[0])*KW, KH - (y - w[2])/(w[3] - w[2])*KH];
+}
+function drawKeyCamera(){
+  if (!kp.win) return;
+  var g = $("k_top").getContext("2d");
+  g.clearRect(0, 0, KW, KH);
+  g.strokeStyle = "#f07a00"; g.lineWidth = 1.5;
+  sel.slice(0, 200).forEach(function(i){
+    var a = keyPoint(eboxF[i*6], eboxF[i*6+4]), b = keyPoint(eboxF[i*6+3], eboxF[i*6+1]);
+    g.strokeRect(a[0] - 1, a[1] - 1, Math.max(5, b[0] - a[0] + 2), Math.max(5, b[1] - a[1] + 2));
+  });
+  var f = forward(), heading = Math.atan2(-f[1], f[0]);
+  var half = Math.atan(Math.tan(S.fov*RAD/2)*window.innerWidth/Math.max(1, window.innerHeight));
+  var p = keyPoint(cam.eye[0], cam.eye[1]);
+  /* a camera outside the plan sits on its edge, still pointing the right way */
+  var at = [clamp(p[0], 7, KW - 7), clamp(p[1], 7, KH - 7)];
+  g.fillStyle = "rgba(25,118,210,.22)";
+  g.beginPath(); g.moveTo(at[0], at[1]);
+  g.arc(at[0], at[1], 46, heading - half, heading + half);
+  g.closePath(); g.fill();
+  g.fillStyle = "#1565c0"; g.strokeStyle = "#fff"; g.lineWidth = 2;
+  g.beginPath(); g.arc(at[0], at[1], 5.5, 0, Math.PI*2); g.fill(); g.stroke();
+  if (cam.mode === "orbit"){
+    var t = keyPoint(cam.eye[0] + f[0]*cam.dist, cam.eye[1] + f[1]*cam.dist);
+    g.strokeStyle = "#1565c0"; g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(t[0] - 6, t[1]); g.lineTo(t[0] + 6, t[1]);
+    g.moveTo(t[0], t[1] - 6); g.lineTo(t[0], t[1] + 6);
+    g.stroke();
+  }
+}
+/* click: look there (orbit) or go there (walk, fly). stand: walk from there. */
+function keyGo(e, stand){
+  if (!kp.win) return;
+  var box = $("k_top").getBoundingClientRect(), w = kp.win;
+  var x = w[0] + (e.clientX - box.left)/box.width*(w[1] - w[0]);
+  var y = w[3] - (e.clientY - box.top)/box.height*(w[3] - w[2]);
+  var n = keyLevel(), base = n < 0 ? (S.ground ? groundZ() : bmin[2]) : LEVELS[n].z;
+  if (stand && cam.mode !== "walk"){ setMode("walk"); cam.pitch = 0; }
+  if (cam.mode === "orbit"){
+    cam.eye = v3sub([x, y, base + 1], v3mul(forward(), cam.dist));
+  } else if (cam.mode === "walk"){
+    var floor = floorBelow(x, y, base + 2.2);
+    cam.eye = [x, y, (floor === null ? base : floor) + S.eyeh];
+    floorCheck = 1;
+  } else cam.eye = [x, y, cam.eye[2]];
+  invalidate();
+}
+function wireKeyPlan(){
+  try {
+    var saved = JSON.parse(localStorage.getItem("deeviz-keyplan") || "{}");
+    kp.min = !!saved.min;
+  } catch (e) {}
+  findLevels();
+  new ResizeObserver(function(){
+    document.documentElement.style.setProperty("--barh", ($("bar").offsetHeight || 44) + "px");
+  }).observe($("bar"));
+  var menu = $("k_level");
+  function option(value, text){
+    var o = document.createElement("option");
+    o.value = value; o.textContent = text; menu.appendChild(o);
+  }
+  option("auto", "Auto");
+  LEVELS.forEach(function(l, n){ option(String(n), l.n); });
+  option("all", "Roof view");
+  function fold(){
+    $("keyplan").className = "glass" + (kp.min ? " min" : "");
+    document.body.classList.toggle("kpmin", kp.min);
+    $("k_min").textContent = kp.min ? "+" : "\u2013";
+    try { localStorage.setItem("deeviz-keyplan", JSON.stringify({ min:kp.min })); } catch (e) {}
+  }
+  on($("k_min"), "click", function(){ kp.min = !kp.min; fold(); kp.key = ""; keyTick(); });
+  on(menu, "change", function(){ kp.level = menu.value; kp.key = ""; keyTick(); menu.blur(); });
+  var top = $("k_top"), held = false;
+  on(top, "pointerdown", function(e){ held = true; try { top.setPointerCapture(e.pointerId); } catch (x) {} keyGo(e); });
+  on(top, "pointermove", function(e){ if (held) keyGo(e); });
+  on(top, "pointerup", function(){ held = false; });
+  on(top, "dblclick", function(e){ keyGo(e, true); });
+  fold();
+}
+
+/* ==================================================================
+   Visibility/Graphics, laid out like Revit's VV dialog
+   ================================================================== */
+var vg = { open:false, tab:0, off:null, ovr:null, rows:[], picked:new Set(), anchor:-1,
+           expanded:{}, target:null };
+var VG_TABS = ["Model Categories", "Imported Categories", "Revit Links"];
+var CAD_NAME = /\.(dwg|dxf|dgn|sat|skp|3dm)$/i;
+
+function sourceOf(i){ return strs[els[i][5]]; }
+function typeKey(i){ return "t:" + catOf(i) + "|" + strs[els[i][2]]; }
+
+/* the rows of the current tab */
+function vgRows(){
+  var cats = {}, links = {}, i;
+  for (i = 0; i < els.length; i++){
+    var c = catOf(i), t = strs[els[i][2]], src = sourceOf(i);
+    if (src !== "Host model") links[src] = (links[src] || 0) + 1;
+    if (CAD_NAME.test(c) !== (vg.tab === 1)) continue;
+    var cat = cats[c] || (cats[c] = { n:0, types:{} });
+    cat.n++; cat.types[t] = (cat.types[t] || 0) + 1;
+  }
+  var rows = [], find = $("vg_find").value.toLowerCase();
+  if (vg.tab === 2){
+    Object.keys(links).sort().forEach(function(name){
+      if (!find || name.toLowerCase().indexOf(find) >= 0)
+        rows.push({ key:"l:" + name, name:name, count:links[name], depth:0, kids:[] });
+    });
+    return rows;
+  }
+  Object.keys(cats).sort().forEach(function(name){
+    var types = Object.keys(cats[name].types).sort();
+    var hit = !find || name.toLowerCase().indexOf(find) >= 0;
+    var shown = types.filter(function(t){ return hit || t.toLowerCase().indexOf(find) >= 0; });
+    if (!shown.length) return;
+    var kids = types.map(function(t){ return "t:" + name + "|" + t; });
+    rows.push({ key:"c:" + name, name:name, count:cats[name].n, depth:0, kids:kids });
+    if (vg.expanded[name] || (find && !hit)) shown.forEach(function(t){
+      rows.push({ key:"t:" + name + "|" + t, name:t || "(no type)", count:cats[name].types[t],
+                  depth:1, kids:[], parent:"c:" + name });
+    });
+  });
+  return rows;
+}
+/* a change made on a selected row is made on every selected row */
+function vgTargets(row){
+  return vg.picked.has(row.key) ? vg.rows.filter(function(r){ return vg.picked.has(r.key); }) : [row];
+}
+function vgShow(row, visible){
+  if (visible){
+    delete vg.off[row.key];
+    row.kids.forEach(function(k){ delete vg.off[k]; });
+    if (row.parent && vg.off[row.parent]){
+      /* showing one type of a hidden category: the others stay hidden */
+      var parent = vg.rows.filter(function(r){ return r.key === row.parent; })[0];
+      delete vg.off[row.parent];
+      parent.kids.forEach(function(k){ if (k !== row.key) vg.off[k] = true; });
+    }
+  } else vg.off[row.key] = true;
+}
+function vgSet(row, prop, value){
+  var o = vg.ovr[row.key] || {};
+  if (value) o[prop] = value; else delete o[prop];
+  if (o.c || o.t || o.h) vg.ovr[row.key] = o; else delete vg.ovr[row.key];
+}
+function node(tag, cls, text){
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function vgRender(){
+  var body = $("vg_body");
+  body.textContent = "";
+  vg.rows = vgRows();
+  Array.prototype.forEach.call($("vg_tabs").children, function(b, n){ b.className = n === vg.tab ? "on" : ""; });
+  var what = ["model categories", "imported categories", "Revit links"][vg.tab];
+  $("vg_showtext").textContent = "Show " + what + " in this view";
+  $("vg_show").checked = !vg.off["*" + vg.tab];
+  $("vg_grid").className = vg.off["*" + vg.tab] ? "vg-grid dim" : "vg-grid";
+
+  vg.rows.forEach(function(row, index){
+    var tr = node("tr", (vg.picked.has(row.key) ? "sel " : "") + (row.depth ? "sub" : ""));
+    var o = vg.ovr[row.key] || {};
+
+    var first = node("td", "vg-name");
+    var plus = node("span", row.kids.length ? "vg-plus" : "vg-plus none",
+                  row.kids.length ? (vg.expanded[row.name] ? "\u2212" : "+") : "");
+    on(plus, "click", function(e){
+      e.stopPropagation();
+      vg.expanded[row.name] = !vg.expanded[row.name];
+      vgRender();
+    });
+    var check = node("input");
+    check.type = "checkbox";
+    var hiddenKids = row.kids.filter(function(k){ return vg.off[k]; }).length;
+    var hidden = !!vg.off[row.key] || !!(row.parent && vg.off[row.parent]) ||
+                 (row.kids.length > 0 && hiddenKids === row.kids.length);
+    check.checked = !hidden;
+    check.indeterminate = !hidden && hiddenKids > 0;
+    on(check, "click", function(e){ e.stopPropagation(); });
+    on(check, "change", function(){
+      var value = check.checked;
+      vgTargets(row).forEach(function(r){ vgShow(r, value); });
+      vgRender();
+    });
+    first.appendChild(plus); first.appendChild(check);
+    first.appendChild(node("span", "vg-label", row.name));
+    first.appendChild(node("i", "", String(row.count)));
+    tr.appendChild(first);
+
+    var colour = node("td", "vg-colour");
+    var pick = node("button", o.c ? "swatch" : "", o.c ? "" : "Override...");
+    if (o.c) pick.style.background = o.c;
+    on(pick, "click", function(e){
+      e.stopPropagation();
+      vg.target = vgTargets(row);
+      var input = $("vg_color");
+      input.value = o.c || "#808080";
+      input.click();
+    });
+    colour.appendChild(pick);
+    tr.appendChild(colour);
+
+    var fade = node("td", "vg-fade"), number = node("input");
+    number.type = "number"; number.min = 0; number.max = 100; number.step = 10;
+    number.value = o.t || 0;
+    number.setAttribute("data-key", row.key);
+    on(number, "click", function(e){ e.stopPropagation(); });
+    on(number, "input", function(){
+      var value = clamp(Math.round(parseFloat(number.value) || 0), 0, 100);
+      var keys = new Set(vgTargets(row).map(function(r){ vgSet(r, "t", value); return r.key; }));
+      Array.prototype.forEach.call($("vg_body").querySelectorAll("input[data-key]"), function(other){
+        if (other !== number && keys.has(other.getAttribute("data-key"))) other.value = value;
+      });
+    });
+    on(number, "change", function(){
+      number.value = clamp(Math.round(parseFloat(number.value) || 0), 0, 100);
+    });
+    fade.appendChild(number); fade.appendChild(node("span", "", "%"));
+    tr.appendChild(fade);
+
+    var half = node("td", "vg-half"), box = node("input");
+    box.type = "checkbox"; box.checked = !!o.h;
+    on(box, "click", function(e){ e.stopPropagation(); });
+    on(box, "change", function(){
+      var value = box.checked;
+      vgTargets(row).forEach(function(r){ vgSet(r, "h", value); });
+      vgRender();
+    });
+    half.appendChild(box);
+    tr.appendChild(half);
+
+    on(tr, "click", function(e){
+      if (e.shiftKey && vg.anchor >= 0){
+        var a = Math.min(vg.anchor, index), b = Math.max(vg.anchor, index);
+        for (var k = a; k <= b; k++) vg.picked.add(vg.rows[k].key);
+      } else if (e.ctrlKey || e.metaKey){
+        if (vg.picked.has(row.key)) vg.picked.delete(row.key); else vg.picked.add(row.key);
+        vg.anchor = index;
+      } else {
+        vg.picked = new Set([row.key]);
+        vg.anchor = index;
+      }
+      vgRender();
+    });
+    body.appendChild(tr);
+  });
+
+  if (!vg.rows.length){
+    var tr = node("tr"), td = node("td", "vg-none");
+    td.colSpan = 4;
+    td.textContent = $("vg_find").value ? "Nothing matches the search." :
+      vg.tab === 2 ? "This view has no linked models." :
+      vg.tab === 1 ? (VIZ.cad ? VIZ.cad + " imported drawing(s) were left out. Shift+Click DeeViz in Revit to include them."
+                              : "This view has no imported categories.") : "Nothing to show.";
+    tr.appendChild(td); body.appendChild(tr);
+  }
+}
+function vgCopy(o){ return JSON.parse(JSON.stringify(o)); }
+function openVG(){
+  if (!els) return;
+  vg.open = true;
+  vg.off = vgCopy(hid); vg.ovr = vgCopy(ovr);
+  vg.picked = new Set(); vg.anchor = -1;
+  var linked = false;
+  for (var i = 0; i < els.length && !linked; i++) linked = sourceOf(i) !== "Host model";
+  $("vg_tabs").children[2].style.display = linked ? "" : "none";
+  if (!linked && vg.tab === 2) vg.tab = 0;
+  $("vg_name").textContent = "Visibility/Graphic Overrides for 3D View: " + (DATA.view || "{3D}");
+  $("vg_find").value = "";
+  $("vg").className = "show";
+  $("help").style.display = "none";
+  vgRender();
+}
+function closeVG(){
+  vg.open = false;
+  $("vg").className = "";
+}
+function applyVG(){
+  hid = vgCopy(vg.off); ovr = vgCopy(vg.ovr);
+  saveFixes();
+  applyState();
+  buildVV();
+}
+function wireVG(){
+  VG_TABS.forEach(function(name, n){
+    var b = node("button", "", name);
+    on(b, "click", function(){ vg.tab = n; vg.picked = new Set(); vg.anchor = -1; vgRender(); });
+    $("vg_tabs").appendChild(b);
+  });
+  on($("vg_show"), "change", function(){
+    if ($("vg_show").checked) delete vg.off["*" + vg.tab]; else vg.off["*" + vg.tab] = true;
+    vgRender();
+  });
+  on($("vg_find"), "input", vgRender);
+  on($("vg_color"), "input", function(){
+    var c = $("vg_color").value;
+    (vg.target || []).forEach(function(r){ vgSet(r, "c", c); });
+    vgRender();
+  });
+  /* as in Revit, these three highlight rows: ticking one then ticks them all */
+  function highlight(want){
+    vg.picked = new Set(vg.rows.filter(want).map(function(r){ return r.key; }));
+    vg.anchor = -1;
+    vgRender();
+  }
+  on($("vg_all"), "click", function(){ highlight(function(){ return true; }); });
+  on($("vg_none"), "click", function(){ highlight(function(){ return false; }); });
+  on($("vg_inv"), "click", function(){ highlight(function(r){ return !vg.picked.has(r.key); }); });
+  on($("vg_exp"), "click", function(){
+    var all = vg.rows.filter(function(r){ return r.kids.length; });
+    var open = all.some(function(r){ return !vg.expanded[r.name]; });
+    all.forEach(function(r){ vg.expanded[r.name] = open; });
+    vgRender();
+  });
+  /* the highlighted rows, or everything when none is */
+  on($("vg_clear"), "click", function(){
+    if (vg.picked.size) vg.picked.forEach(function(k){ delete vg.ovr[k]; });
+    else vg.ovr = {};
+    vgRender();
+  });
+  on($("vg_ok"), "click", function(){ applyVG(); closeVG(); });
+  on($("vg_apply"), "click", applyVG);
+  on($("vg_cancel"), "click", closeVG);
+  on($("vg_x"), "click", closeVG);
+  on($("b_vv"), "click", openVG);
+  on($("v_open"), "click", openVG);
 }
 
 /* ==================================================================
@@ -2898,7 +3458,9 @@ function wireUI(){
   });
   var heads = document.querySelectorAll("h3");
   Array.prototype.forEach.call(heads, function(h){
-    on(h, "click", function(){ h.parentNode.classList.toggle("closed"); });
+    on(h, "click", function(){
+      if (h.id === "vv_head") openVG(); else h.parentNode.classList.toggle("closed");
+    });
   });
 
   function bind(id, key, after){
@@ -3079,6 +3641,8 @@ function boot(){
     updateGround();
     initState();
     wireElements();
+    wireKeyPlan();
+    wireVG();
     wireUI();
     wireInput();
     wireCompass();

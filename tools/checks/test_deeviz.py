@@ -346,6 +346,9 @@ class _Collector(object):
         self.view_id = view_id
 
     def OfClass(self, kind):
+        if kind is db.Level:
+            return [type("L", (object,), {"Name": n, "ProjectElevation": z})()
+                    for n, z in (("Roof", 30.0), ("Ground", 0.0))]
         return model_views if kind is db.View else [_Sheet()]
 
     def WhereElementIsNotElementType(self):
@@ -371,7 +374,7 @@ class _Doc(object):
 
 
 viz.FilteredElementCollector = _Collector
-viz.View, viz.ViewSheet, viz.XYZ = db.View, db.ViewSheet, _P
+viz.View, viz.ViewSheet, viz.XYZ, viz.Level = db.View, db.ViewSheet, _P, db.Level
 viz.BuiltInParameter = type("BIP", (object,), {"VIEWER_BOUND_FAR_CLIPPING": "clipping",
                                                "VIEWER_BOUND_OFFSET_FAR": "offset"})
 db.PlanViewPlane = type("Planes", (object,), {"CutPlane": "cut", "ViewDepthPlane": "depth",
@@ -395,6 +398,10 @@ check("views: section looks from its origin to the far clip",
       close(by_name["A-A"]["z"], [-30 * FT, 0.25 * FT]))
 check("views: 3D view has no depth limits and no crop",
       by_name["Axo"]["z"] is None and by_name["Axo"]["x"] is None and by_name["Axo"]["box"] is None)
+
+levels = viz.read_levels(_Doc(), (0.0, 0.0, 1.0))
+check("levels: lowest first, in viewer metres",
+      [l["n"] for l in levels] == ["Ground", "Roof"] and close([l["z"] for l in levels], [-1.0, 30 * FT - 1.0]))
 
 sheets = viz.read_sheets(_Doc(), views, view_index, scene.origin)
 check("sheets: viewports of drawable views, measured from the paper corner",

@@ -8,7 +8,8 @@ place. If the active view is not 3D, the default 3D view opens.
 
 In the window: click an element for its data; hide or isolate it or its
 category; fix a flickering surface; and see it in a plan, section, 3D view
-or sheet.
+or sheet. A key plan at the bottom left shows where you are, and V V opens
+Visibility/Graphics, laid out like Revit's own dialog.
 
 Shift+Click to choose the view, mesh quality and what is included (see
 config.py).
