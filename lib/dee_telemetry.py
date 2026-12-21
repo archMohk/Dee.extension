@@ -900,10 +900,21 @@ def refresh_status(email, tool_category=None):
     return result
 
 
+def _switched_off():
+    """True if the dashboard switched DeePack off for this user."""
+    try:
+        import dee_visibility
+        return dee_visibility.is_off()
+    except Exception:
+        return False
+
+
 def is_allowed(tool_name):
     """check_access() for code that runs with nobody watching (DeeSchedule):
     the same rules and the same caches, but it never prompts, alerts or
     exits. Returns (allowed, reason). Logs the usage when allowed."""
+    if _switched_off():
+        return False, "DeePack is turned off for this account."
     email = get_cached_identity()
     if not email:
         return False, "Not signed in to Dee.extension on this PC yet - open any Dee tool once."
@@ -945,6 +956,14 @@ def check_access(tool_name):
     case they mistyped it the first time - clears the local cache and
     re-checks rather than leaving them stuck with a typo forever."""
     from pyrevit import forms
+
+    # The owner's switch. A hidden tab can still be reached by a keyboard
+    # shortcut or a Quick Access button.
+    if _switched_off():
+        import dee_visibility
+        forms.alert(dee_visibility.off_message(), title="DeePack")
+        sys.exit()
+        return
 
     try:
         email = get_or_prompt_identity()

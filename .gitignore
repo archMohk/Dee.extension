@@ -26,6 +26,9 @@ acc_config.json
 # was last scanned.
 acc_cache.json
 lib/.dee_identity.json
+# The owner's ON/OFF switch for this user, and the folder it renames to.
+lib/.dee_visibility.json
+DeePack.tab.off/
 lib/.dee_access_status.json
 lib/.dee_ribbon_mode.json
 lib/.dee_favorites.json
