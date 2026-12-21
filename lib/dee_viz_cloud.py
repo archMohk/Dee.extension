@@ -16,6 +16,7 @@ import base64
 import hashlib
 import json
 import os
+import select
 import socket
 import threading
 import time
@@ -128,6 +129,8 @@ def picture(data_url):
 def net_http(method, url, headers, body):
     """(status, bytes), through .NET - IronPython's own SSL is not to be
     relied on. A refusal is an answer, not an exception."""
+    import clr
+    clr.AddReference("System")        # Uri and WebRequest may not be loaded yet
     from System import Array, Byte, Uri
     from System.IO import MemoryStream
     from System.Net import ServicePointManager, SecurityProtocolType, WebException, WebRequest
@@ -169,6 +172,8 @@ def net_http(method, url, headers, body):
 
 
 def open_browser(url):
+    import clr
+    clr.AddReference("System")
     from System.Diagnostics import Process, ProcessStartInfo
     start = ProcessStartInfo(url)
     start.UseShellExecute = True
@@ -270,19 +275,21 @@ class Session(object):
         return self.status()
 
     def _listen(self, sock):
-        # an error escaping a background thread could take Revit with it
+        # an error escaping a background thread could take Revit with it, and
+        # so can "continue" inside an "except": see dee_viz_link.Link._serve
         deadline = self.clock() + SIGN_IN_WAIT
         while self._listener is sock:
+            client = None
             try:
                 if self.clock() > deadline:
                     self.cancel()
                     self.error = u"The sign-in was not finished in time. Try again."
                     return
-                client = sock.accept()[0]
-            except socket.timeout:
-                continue
+                if select.select([sock], [], [], 1.0)[0]:
+                    client = sock.accept()[0]
             except:                                              # noqa: E722
                 time.sleep(0.2)
+            if client is None:
                 continue
             try:
                 self._answer(client, sock)

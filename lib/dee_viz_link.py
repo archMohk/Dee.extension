@@ -17,6 +17,7 @@ window asks for the outcome afterwards. Nothing here runs on Idling.
 """
 import json
 import os
+import select
 import socket
 import threading
 import time
@@ -204,13 +205,16 @@ class Link(object):
         thread.start()
 
     def _serve(self, sock):
-        # an error escaping a background thread could take Revit with it
+        # An error escaping a background thread could take Revit with it. So
+        # can "continue" inside an "except": IronPython never lets go of that
+        # error, every one takes the stack deeper, and Revit dies of it. Waiting
+        # is done with select, which raises nothing, and every except here
+        # simply ends.
         while self._socket is sock:
             try:
-                client = sock.accept()[0]
-                self._background(self._talk, client)
-            except socket.timeout:
-                continue
+                if select.select([sock], [], [], 1.0)[0]:
+                    client = sock.accept()[0]
+                    self._background(self._talk, client)
             except:                                              # noqa: E722
                 time.sleep(0.2)
 
