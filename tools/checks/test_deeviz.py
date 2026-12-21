@@ -500,6 +500,14 @@ check("viewer has its tool buttons",
       all('id="{0}"'.format(i) in template for i in
           ("b_proj", "t_measure", "t_clash", "t_issue", "t_mat", "t_note", "t_preset", "b_capture")))
 
+rail = re.findall(r'<button[^>]*\sdata-tab="(\w+)"', template)
+check("layout: five rail sections, and every panel section belongs to one",
+      rail == ["view", "sun", "tools", "issues", "more"]
+      and len(re.findall(r"<section\b", template)) == len(re.findall(r'<section[^>]*\sdata-tab="', template))
+      and set(re.findall(r'<section[^>]*\sdata-tab="(\w+)"', template)) <= set(rail))
+check("layout: made for phones too",
+      "viewport-fit=cover" in template and "@media (max-width:700px)" in template)
+
 check("two placements of one link stay two sources",
       core.unique_label(u"STR.rvt", [u"Host model"]) == u"STR.rvt"
       and core.unique_label(u"STR.rvt", [u"STR.rvt", u"STR.rvt (2)"]) == u"STR.rvt (3)")

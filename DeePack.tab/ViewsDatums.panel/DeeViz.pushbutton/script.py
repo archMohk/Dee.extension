@@ -11,14 +11,19 @@ category; fix a flickering surface; and see it in the plans, sections, 3D
 views and sheets that show it. A key plan at the bottom left shows where you
 are, and V V opens Visibility/Graphics, laid out like Revit's own dialog.
 
-The bar at the bottom also has perspective or ortho, measuring (length,
-angle and an X Y Z laser), Coordination (clashes within this file and against
-linked models), Issues (status, priority, owner, due date; HTML, CSV and BCF
-reports), a material editor, pinned comments, and presets that keep the whole
-set-up. Export writes screenshots, short video, or one HTML file holding the
-model and the work done on it, which opens in a browser on a PC without
-Revit. All of it stays in the window, its browser storage and the files you
-save; nothing is written back to the model.
+A rail on the right opens one panel at a time: View, Sun, Tools, Issues and
+More. Tools holds measuring (length, angle and an X Y Z laser), Coordination
+(clashes within this file and against linked models), a material editor,
+pinned comments, presets that keep the whole set-up, and Export: screenshots,
+short video, or one HTML file holding the model and the work done on it, which
+opens in a browser without Revit. Issues keeps status, priority, owner and due
+date, with HTML, CSV and BCF reports. The bar at the bottom is for moving
+about: orbit, walk, fly, perspective or ortho, fit.
+
+On a phone the rail becomes tabs along the bottom and each panel a sheet that
+pulls up; pinch to zoom, drag two fingers to pan, and walk or fly with the
+on-screen stick. All of it stays in the window, its browser storage and the
+files you save; nothing is written back to the model.
 
 Shift+Click to choose the view, mesh quality and what is included (see
 config.py).

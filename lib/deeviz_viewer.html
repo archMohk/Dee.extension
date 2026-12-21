@@ -2,13 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>DeeViz</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#10141a;color:#e8ebf0;
   font:12px/1.45 "Segoe UI",system-ui,sans-serif;user-select:none;color-scheme:dark}
-#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+:root{--rail:68px;--side:300px;--sheet:0px;--room:0px;--tabs:calc(62px + env(safe-area-inset-bottom,0px));
+  --top:env(safe-area-inset-top,0px)}
+#gl{position:fixed;left:0;top:0;width:100%;height:calc(100% - var(--room));display:block;touch-action:none;outline:none}
 .glass{background:rgba(18,22,29,.84);border:1px solid rgba(255,255,255,.09);border-radius:10px;
   backdrop-filter:blur(12px);box-shadow:0 8px 28px rgba(0,0,0,.35)}
 #title{position:fixed;left:12px;top:12px;padding:8px 12px;max-width:46vw}
@@ -16,9 +18,17 @@ html,body{width:100%;height:100%;overflow:hidden;background:#10141a;color:#e8ebf
 #title b i{font-style:normal;color:#ffb347}
 #title div{opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #compass{position:fixed;left:12px;top:92px;width:156px;height:156px;border-radius:50%;cursor:crosshair}
-#panel{position:fixed;right:12px;top:12px;bottom:12px;width:292px;overflow-y:auto;padding:4px 0}
-#panel::-webkit-scrollbar{width:8px}
-#panel::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:4px}
+#panel,#tool{position:fixed;right:calc(var(--rail) + 20px);top:12px;bottom:12px;flex-direction:column;z-index:3}
+#panel{width:var(--side);display:flex;overflow:hidden}
+#panel_body{overflow-y:auto;min-height:0;flex:1}
+#panel_body::-webkit-scrollbar{width:8px}
+#panel_body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:4px}
+#panel section{display:none}
+body.tab-view #panel section[data-tab=view],body.tab-sun #panel section[data-tab=sun],
+body.tab-tools #panel section[data-tab=tools],body.tab-more #panel section[data-tab=more]{display:block}
+.ph{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 12px;border-bottom:1px solid rgba(255,255,255,.08)}
+.ph b{flex:1;font-size:13px}
+.grip{display:none}
 section{padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.07)}
 section:last-child{border-bottom:0}
 h3{font-size:11px;letter-spacing:.9px;text-transform:uppercase;color:#ffb347;cursor:pointer;
@@ -49,9 +59,9 @@ select option{background:#171b23}
 #timebar b{font-size:22px;font-variant-numeric:tabular-nums}
 #sunread{opacity:.7;text-align:right}
 .note{opacity:.55;font-size:11px;margin-top:4px}
-#bar{position:fixed;left:12px;right:316px;bottom:12px;margin:0 auto;width:fit-content;max-width:calc(100% - 328px);
-  display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:6px;white-space:nowrap}
-#bar button{padding:6px 9px}
+#bar{position:fixed;left:12px;bottom:12px;margin:0 auto;width:fit-content;display:flex;justify-content:center;
+  gap:4px;padding:6px;white-space:nowrap;z-index:2}
+#bar button{padding:6px 12px}
 #bar .gap{width:1px;background:rgba(255,255,255,.14);margin:2px 3px}
 body:has(#preview.show) #legend{display:none !important}
 #legend{position:fixed;left:324px;bottom:calc(22px + var(--barh,44px));padding:8px 10px;max-height:40vh;overflow-y:auto;display:none;min-width:150px}
@@ -73,7 +83,7 @@ body:has(#preview.show) #legend{display:none !important}
 #sp_track{width:260px;height:4px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden}
 #sp_fill{height:100%;width:8%;background:#ffa23a;transition:width .2s}
 #err{color:#ff8a80;max-width:520px;text-align:center}
-#marks{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#marks{position:fixed;left:0;top:0;width:100%;height:calc(100% - var(--room));pointer-events:none}
 body.clean #marks{display:none}
 #info{position:fixed;left:12px;top:256px;width:300px;max-height:calc(100% - 330px);display:none;flex-direction:column}
 #info.show{display:flex}
@@ -112,19 +122,21 @@ body.clean #info,body.clean #preview,body.clean #keyplan,body.clean #vg{display:
 #k_top{cursor:crosshair;touch-action:none}
 #keyplan.min .kb,#keyplan.min select,#keyplan.min .ih span{display:none}
 #keyplan.min{width:auto}
-body.selected #compass{display:none}
-body.selected #info{top:92px;max-height:calc(100% - 356px - var(--barh,44px))}
-body.selected.kpmin #info{max-height:calc(100% - 162px - var(--barh,44px))}
+@media (min-width:701px){
+  body.selected #compass{display:none}
+  body.selected #info{top:92px;max-height:calc(100% - 356px - var(--barh,44px))}
+  body.selected.kpmin #info,body.selected.nokp #info{max-height:calc(100% - 162px - var(--barh,44px))}
+}
 /* short windows: a smaller key plan leaves room for the element data */
-@media (max-height:720px){
+@media (min-width:701px) and (max-height:720px){
   #keyplan:not(.min),#keyplan .kb,#keyplan canvas{width:220px}
   #keyplan .kb,#keyplan canvas{height:147px}
-  body.selected:not(.kpmin) #info{max-height:calc(100% - 304px - var(--barh,44px))}
+  body.selected:not(.kpmin):not(.nokp) #info{max-height:calc(100% - 304px - var(--barh,44px))}
 }
-@media (min-height:1000px){
+@media (min-width:701px) and (min-height:1000px){
   body.selected #compass{display:block}
   body.selected #info{top:256px;max-height:calc(100% - 520px - var(--barh,44px))}
-  body.selected.kpmin #info{max-height:calc(100% - 326px - var(--barh,44px))}
+  body.selected.kpmin #info,body.selected.nokp #info{max-height:calc(100% - 326px - var(--barh,44px))}
 }
 /* Visibility/Graphics: light, like the Revit dialog it mirrors */
 #vg{position:fixed;inset:0;display:none;z-index:8;background:rgba(0,0,0,.28)}
@@ -168,13 +180,12 @@ body.selected.kpmin #info{max-height:calc(100% - 162px - var(--barh,44px))}
 .vg-foot button{min-width:86px}
 #vg_color{position:absolute;left:50%;top:50%;width:1px;height:1px;opacity:0;pointer-events:none;border:0}
 @media (max-width:950px){#preview{left:12px}}
-@media (max-width:1180px){#bar button{padding:6px 6px}#bar .gap{display:none}}
-/* the tools: one panel at a time in place of the settings */
-#tool{position:fixed;right:12px;top:12px;bottom:12px;width:320px;display:none;flex-direction:column}
+/* one panel at a time: a tool takes the place of the settings */
+#tool{width:320px;display:none}
 body.tool #tool{display:flex}
 body.tool #panel{display:none}
-body.tool #bar{right:344px;max-width:calc(100% - 356px)}
-@media (max-width:1400px){body.tool #bar button{padding:6px 6px}body.tool #bar .gap{display:none}}
+body.shut #panel,body.shut #tool{display:none}
+#tool .ih b{font-size:13px}
 #tool_body{overflow-y:auto;min-height:0;padding:6px 12px 12px}
 .cards{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .card{border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:7px 9px;margin-top:6px}
@@ -225,8 +236,180 @@ textarea{width:100%;background:rgba(255,255,255,.07);color:#e8ebf0;border:1px so
 @keyframes blink{to{visibility:hidden}}
 .envs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-bottom:6px}
 .envs button{padding:4px 2px;font-size:11px}
-body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.clean #legend,
-body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
+/* the rail: five sections down the right edge */
+.ic{width:20px;height:20px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;
+  stroke-linejoin:round;pointer-events:none}
+#rail{position:fixed;right:12px;top:12px;width:var(--rail);display:flex;flex-direction:column;gap:4px;padding:5px;z-index:4}
+#rail button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:56px;
+  padding:4px 2px;border-color:transparent;background:none;font-size:11px}
+#rail button:hover{background:rgba(255,255,255,.12)}
+#rail button.on{background:#d9822b;border-color:#ffb347}
+.ib{display:flex;align-items:center;justify-content:center;width:30px;height:28px;padding:0;font-size:17px;flex:0 0 30px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tiles button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:74px;padding:8px 4px}
+.row button{flex:1}
+.seg{display:flex;gap:4px;margin:8px 0 2px}
+.seg button{flex:1}
+.steps{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:6px;margin:6px 0 2px}
+.steps button:disabled{opacity:.35;cursor:default}
+.count{text-align:center}
+@media (min-width:701px){
+  #bar{right:calc(var(--rail) + var(--side) + 32px)}
+  body.tool #bar{right:calc(var(--rail) + 352px)}
+  body.shut #bar{right:calc(var(--rail) + 24px)}
+  body.nokp #keyplan{display:none}
+}
+/* touch: a stick to walk and fly with, and two buttons for up and down */
+#stick,#lift,#fabs,#b_show{display:none}
+#stick{position:fixed;left:16px;bottom:calc(var(--barh,44px) + 28px);width:116px;height:116px;border-radius:50%;
+  touch-action:none;z-index:3}
+#stick i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;
+  background:#ffa23a;opacity:.85;pointer-events:none}
+#lift{position:fixed;right:16px;bottom:calc(var(--barh,44px) + 28px);flex-direction:column;gap:10px;z-index:2}
+#lift button{width:52px;height:52px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;
+  touch-action:none}
+body.touch.moving #stick{display:block}
+body.touch.moving #lift{display:flex}
+@media (min-width:701px){
+  body.touch:not(.kpmin):not(.nokp) #stick{left:332px}
+  body.touch:not(.shut) #lift{right:calc(var(--rail) + var(--side) + 36px)}
+}
+@media (pointer:coarse){
+  button,select{min-height:40px;touch-action:manipulation}
+  .check{min-height:36px}
+  .check input{width:19px;height:19px}
+  input[type=range]{height:32px}
+}
+/* a short wide window, such as a phone on its side */
+@media (min-width:701px) and (max-height:500px){
+  :root{--side:262px}
+  #rail button{height:46px;min-height:0;font-size:10px;gap:1px}
+  #compass{top:78px;width:92px;height:92px}
+  #keyplan:not(.min),#keyplan .kb,#keyplan canvas{width:170px}
+  #keyplan .kb,#keyplan canvas{height:113px}
+  #keyplan select{display:none}
+  body.touch:not(.kpmin):not(.nokp) #stick{left:196px}
+}
+/* a phone: tabs along the bottom, a sheet that pulls up, finger sizes */
+@media (max-width:700px){
+  body{font-size:13px}
+  button{min-height:44px;font-size:14px;touch-action:manipulation}
+  select,input[type=date],input[type=number],input[type=text],textarea{font-size:16px;min-height:44px}
+  input[type=range]{height:34px}
+  .check{min-height:40px}
+  .check input{width:20px;height:20px}
+  input[type=color]{width:52px;height:40px}
+  h3{min-height:30px;align-items:center;font-size:12px}
+  h3 span:not(#placename){display:none}
+  .row label{flex-basis:84px}
+  .row output{flex-basis:40px}
+  .envs button{min-height:40px;font-size:12px}
+  #title{left:8px;top:calc(8px + var(--top));max-width:calc(100% - 84px);padding:5px 10px}
+  #title b{font-size:13px}
+  #title div{font-size:11px}
+  #compass{left:auto;right:8px;top:calc(8px + var(--top));width:56px;height:56px;z-index:3}
+  body.bigcompass #compass{width:250px;height:250px;z-index:6}
+  #fabs{display:flex;position:fixed;right:11px;top:calc(72px + var(--top));flex-direction:column;gap:8px;z-index:2}
+  #fabs button{width:50px;height:50px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center}
+  body.bigcompass #fabs{display:none}
+  body.kpon #f_kp{background:#d9822b}
+  #rail{left:0;right:0;top:auto;bottom:0;width:auto;height:var(--tabs);flex-direction:row;gap:2px;border-radius:0;
+    border-width:1px 0 0;padding:4px max(4px,env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px))}
+  #rail button{flex:1;height:auto;font-size:11px}
+  #panel,#tool{left:0;right:0;top:auto;bottom:var(--tabs);width:auto;height:52vh;height:52dvh;
+    border-radius:16px 16px 0 0;border-width:1px 0 0;background:rgba(18,22,29,.95)}
+  body.tall #panel,body.tall #tool{height:80vh;height:80dvh}
+  body.peek #panel,body.peek #tool{height:66px;overflow:hidden}
+  .grip{display:block;height:18px;flex:0 0 18px;touch-action:none;cursor:grab;position:relative}
+  .grip::after{content:"";position:absolute;left:50%;top:7px;width:42px;height:4px;margin-left:-21px;border-radius:2px;
+    background:rgba(255,255,255,.35)}
+  .ph,#tool .ih{flex:0 0 48px;padding:0 8px 2px 14px;touch-action:none}
+  .ph b,#tool .ih b{font-size:15px}
+  .ib{width:44px;height:44px;flex-basis:44px;font-size:22px}
+  #panel_close .ic,#tool_hide .ic{transform:rotate(90deg)}
+  .tiles{grid-template-columns:1fr 1fr 1fr}
+  #tool_body{padding:6px 12px 16px;flex:1}
+  .pickers{flex-direction:column}
+  .clash{min-height:44px}
+  .cardhead button{min-width:44px}
+  .seg{margin:4px 0}
+  .seg button{min-height:36px}
+  /* previous and next stay in reach however little of the card shows */
+  .steps{gap:8px;position:sticky;bottom:-16px;background:#141920;padding:4px 0;margin:2px 0 0}
+  .steps button{padding:4px}
+  .card img{max-height:104px;object-fit:cover}
+  #bar{left:0;right:0;bottom:calc(var(--tabs) + var(--sheet) + 16px);border-radius:26px;padding:4px}
+  #bar button{min-width:78px;border-radius:22px;border-color:transparent;background:none}
+  #bar button.on{background:#d9822b}
+  #bar .gap,#b_proj,#b_fit{display:none}
+  body.tall #bar,body.tall #stick,body.tall #lift,body.tall #fabs,body.tall #compass,body.tall #keyplan{display:none}
+  body.tall.shut #bar,body.tall.shut #fabs,body.tall.shut #compass{display:flex}
+  body.tall.shut #compass{display:block}
+  #stick{left:14px;bottom:calc(var(--tabs) + var(--sheet) + 82px);width:108px;height:108px}
+  #lift{right:14px;bottom:calc(var(--tabs) + var(--sheet) + 82px)}
+  body.bigcompass #stick,body.bigcompass #lift{display:none}
+  #keyplan{display:none;left:8px;top:calc(80px + var(--top));bottom:auto;width:auto}
+  body.kpon #keyplan{display:block}
+  #keyplan:not(.min),#keyplan .kb,#keyplan canvas{width:246px}
+  #keyplan .kb,#keyplan canvas{height:164px}
+  #keyplan button{min-height:36px;min-width:40px}
+  #keyplan select{min-height:36px;max-width:88px;font-size:16px}
+  #legend{left:8px;top:calc(80px + var(--top));bottom:auto;max-height:28vh}
+  #info{left:0;right:0;width:auto;top:auto;bottom:var(--tabs);max-height:39vh;max-height:39dvh;overflow-y:auto;
+    border-radius:16px 16px 0 0;border-width:1px 0 0;background:rgba(18,22,29,.95);z-index:2}
+  body:not(.shut) #info.show{display:none}
+  #info .ih{position:sticky;top:0;background:#12161d;z-index:1;flex:0 0 auto}
+  #info .ih b{font-size:15px}
+  #info .acts{flex:0 0 auto}
+  #info .acts button{min-height:40px;padding:4px 8px}
+  #info .acts small{display:none}
+  #a_color{width:44px;height:40px}
+  #i_body{overflow:visible;flex:0 0 auto}
+  #preview{left:8px;right:8px;bottom:calc(var(--tabs) + 8px);z-index:5;align-items:stretch}
+  #p_canvas{max-width:100%;height:auto}
+  #menu{left:8px !important;right:8px;top:auto !important;bottom:calc(var(--tabs) + 8px) !important;z-index:7;
+    max-height:70vh;overflow-y:auto;background:#171b23}
+  #menu button{font-size:15px}
+  #ask{left:8px !important;right:8px;top:calc(72px + var(--top)) !important;width:auto;background:#171b23}
+  #toast{top:calc(66px + var(--top));width:max-content;max-width:calc(100% - 24px);text-align:center;z-index:9}
+  #rec{top:calc(66px + var(--top));white-space:nowrap}
+  #help{min-width:0;width:calc(100% - 16px);max-height:80vh;overflow-y:auto;padding:14px;z-index:9;background:#171b23}
+  #help td:first-child{white-space:normal}
+  #vg.show{align-items:stretch}
+  .vg-win{width:100%;height:100%;border:0;padding-bottom:env(safe-area-inset-bottom,0px);padding-top:var(--top)}
+  .vg-win button{min-height:40px;font-size:13px;padding:3px 8px}
+  .vg-win .vg-title button{font-size:24px;min-width:44px}
+  .vg-title span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .vg-tabs{padding:6px 6px 0}
+  .vg-win .vg-tabs button{flex:1;font-size:12px;padding:4px}
+  .vg-top{flex-direction:column;align-items:stretch;gap:4px;padding:6px 8px}
+  .vg-top input[type=checkbox]{width:20px;height:20px}
+  .vg-win .vg-top input[type=text]{flex:1;width:auto}
+  .vg-hint{display:none}
+  .vg-grid{margin:0 6px}
+  .vg-grid th{font-size:10px;padding:2px 1px;overflow:hidden}
+  .vg-grid col:nth-child(1){width:45% !important}
+  .vg-grid col:nth-child(2){width:23% !important}
+  .vg-grid col:nth-child(3){width:18% !important}
+  .vg-grid col:nth-child(4){width:14% !important}
+  .vg-fade span{display:none}
+  .vg-grid td{height:46px;padding:1px 4px}
+  .vg-grid input[type=checkbox]{width:20px;height:20px}
+  .vg-grid tr.sub .vg-name{padding-left:18px}
+  .vg-plus{width:24px;height:24px;line-height:22px;margin-right:4px}
+  .vg-name i{margin-left:4px}
+  .vg-win .vg-colour button{min-height:32px;font-size:11px;padding:0}
+  .vg-win .vg-colour button.swatch{height:28px}
+  .vg-win .vg-fade input[type=number]{width:44px;min-height:32px;padding:0 2px}
+  .vg-row{padding:6px 6px 0;gap:4px}
+  .vg-row span{display:none}
+  .vg-row button{flex:1;padding:3px 4px}
+  .vg-foot{padding:8px 6px}
+  .vg-foot button{flex:1}
+}
+body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.clean #legend,body.clean #rail,
+body.clean #fabs,body.clean #stick,body.clean #lift,body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
+body.clean.touch #b_show{display:block;position:fixed;right:10px;top:calc(10px + var(--top));opacity:.75;z-index:5}
 </style>
 </head>
 <body>
@@ -237,13 +420,34 @@ body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
 <canvas id="compass" class="glass" width="312" height="312"
   title="Sun dial: centre is straight overhead, the rim is the horizon. Drag to place the sun by hand."></canvas>
 
+<nav id="rail" class="glass" aria-label="Panels">
+  <button data-tab="view" title="View style, environment, visibility, camera"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>View</span></button>
+  <button data-tab="sun" title="Sun and location"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Sun</span></button>
+  <button data-tab="tools" title="Measure, coordination, material, comment, presets, export"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg><span>Tools</span></button>
+  <button id="t_issue" data-tab="issues" title="Issues: status, who, due date, BCF"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/></svg><span>Issues</span></button>
+  <button data-tab="more" title="Full screen, hide panels, help"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span>More</span></button>
+</nav>
+<div id="fabs">
+  <button id="f_kp" class="glass" title="Key plan" aria-label="Key plan"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4zM8 2v16M16 6v16"/></svg></button>
+  <button id="f_fit" class="glass" title="Fit the model" aria-label="Fit the model"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="3"/></svg></button>
+</div>
+<div id="stick" class="glass" aria-label="Move"><i></i></div>
+<div id="lift">
+  <button id="j_up" class="glass" title="Up" aria-label="Up"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+  <button id="j_down" class="glass" title="Down" aria-label="Down"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+</div>
+<button id="b_show" class="glass">Show panels</button>
+
 <div id="panel" class="glass">
-  <section>
+  <div class="grip"></div>
+  <div class="ph"><b id="panel_name">View</b><button id="panel_close" class="ib" title="Hide the panel" aria-label="Hide the panel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+  <div id="panel_body">
+  <section data-tab="view">
     <h3>View style <span>1-8</span></h3>
     <div class="body"><div class="styles" id="styles"></div></div>
   </section>
 
-  <section>
+  <section data-tab="view">
     <h3>Environment <span>sky &amp; ground</span></h3>
     <div class="body">
       <div class="envs" id="envs"></div>
@@ -253,7 +457,7 @@ body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
     </div>
   </section>
 
-  <section>
+  <section data-tab="view">
     <h3 id="vv_head" title="Open Visibility/Graphics">Visibility / Graphics <span>VV</span></h3>
     <div class="body">
       <div class="btns"><button id="v_open" class="on">Visibility/Graphics&hellip; (VV)</button></div>
@@ -266,7 +470,7 @@ body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
     </div>
   </section>
 
-  <section>
+  <section data-tab="sun">
     <h3>Sun <span>U / I</span></h3>
     <div class="body">
       <div id="timebar"><b id="timeread">14:00</b><div id="sunread"></div></div>
@@ -297,7 +501,7 @@ body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
     </div>
   </section>
 
-  <section class="closed">
+  <section class="closed" data-tab="sun">
     <h3>Location <span id="placename"></span></h3>
     <div class="body">
       <div class="row"><label>City</label><select id="city"></select></div>
@@ -309,10 +513,11 @@ body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
     </div>
   </section>
 
-  <section>
+  <section data-tab="view">
     <h3>Camera</h3>
     <div class="body">
       <div class="row"><label>Revit view</label><select id="rviews"></select></div>
+      <div class="row"><label>Projection</label><button id="v_proj" title="Perspective, ortho and standard views">Persp &#9652;</button></div>
       <div class="row"><label>Lens</label><input type="range" id="fov" min="25" max="100" value="55"><output></output></div>
       <div class="row"><label>Walk speed</label><input type="range" id="speed" min="0.25" max="4" step="0.05" value="1"><output></output></div>
       <div class="row"><label>Eye height</label><input type="range" id="eyeh" min="0.8" max="2.2" step="0.05" value="1.65"><output></output></div>
@@ -320,7 +525,7 @@ body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
     </div>
   </section>
 
-  <section>
+  <section data-tab="view">
     <h3>Scene</h3>
     <div class="body">
       <div class="row"><label>Exposure</label><input type="range" id="exposure" min="0.3" max="2.5" step="0.05" value="1"><output></output></div>
@@ -333,6 +538,28 @@ body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
       <label class="check" id="boxrow"><input type="checkbox" id="sbox" checked> Revit section box</label>
     </div>
   </section>
+
+  <section data-tab="tools">
+    <div class="tiles">
+      <button id="t_measure" title="Lengths, angles, laser (M)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg><span>Measure</span></button>
+      <button id="t_clash" title="Coordination: clash check, linked models included"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="12" height="12" rx="1"/><rect x="9" y="9" width="12" height="12" rx="1"/></svg><span>Coordination</span></button>
+      <button id="t_mat" title="Change materials in this view"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span>Material</span></button>
+      <button id="t_note" title="Pinned comments (C)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Comment</span></button>
+      <button id="t_preset" title="Save and load set-ups"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg><span>Presets</span></button>
+      <button id="b_capture" title="HTML file, screenshot, 4K, video"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M12 3v12M7 8l5-5 5 5"/></svg><span>Export</span></button>
+    </div>
+  </section>
+
+  <section data-tab="more">
+    <div class="tiles">
+      <button id="b_full" title="Full screen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg><span>Full screen</span></button>
+      <button id="b_hide" title="Key H"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.9 17.9A10 10 0 0 1 12 19c-6.4 0-10-7-10-7a18 18 0 0 1 4.1-4.9M9.9 5.2A9 9 0 0 1 12 5c6.4 0 10 7 10 7a18 18 0 0 1-2.2 3.2M3 3l18 18"/></svg><span>Hide panels</span></button>
+      <button id="b_shot" title="Key P"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>Screenshot</span></button>
+      <button id="b_kp" title="Show or hide the key plan"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4zM8 2v16M16 6v16"/></svg><span>Key plan</span></button>
+      <button id="b_help"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg><span>Controls</span></button>
+    </div>
+  </section>
+  </div>
 </div>
 
 <div id="legend" class="glass"></div>
@@ -407,23 +634,11 @@ body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
   <div class="gap"></div>
   <button id="b_proj" title="Perspective, ortho and standard views">Persp &#9652;</button>
   <button id="b_fit" title="Key F">Fit</button>
-  <button id="b_vv" title="Visibility/Graphics (type V V)">VV</button>
-  <div class="gap"></div>
-  <button id="t_measure" title="Lengths, angles, laser (M)">Measure</button>
-  <button id="t_clash" title="Coordination: clash check, linked models included">Coordination</button>
-  <button id="t_issue" title="Issues: status, who, due date, BCF">Issues</button>
-  <button id="t_mat" title="Change materials in this view">Material</button>
-  <button id="t_note" title="Pinned comments (C)">Comment</button>
-  <button id="t_preset" title="Save and load set-ups">Presets</button>
-  <button id="b_capture" title="HTML file, screenshot, 4K, video">Export &#9652;</button>
-  <div class="gap"></div>
-  <button id="b_full" title="Full screen">&#9974;</button>
-  <button id="b_hide" title="Key H">Hide UI</button>
-  <button id="b_help">?</button>
 </div>
 
 <div id="tool" class="glass">
-  <div class="ih"><b id="tool_name"></b><button id="tool_close" title="Close (Esc)">&times;</button></div>
+  <div class="grip"></div>
+  <div class="ih"><b id="tool_name"></b><button id="tool_hide" class="ib" title="Hide the panel, keep the tool" aria-label="Hide the panel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button id="tool_close" class="ib" title="Close (Esc)" aria-label="Close the tool">&times;</button></div>
   <div id="tool_body"></div>
 </div>
 <div id="menu" class="glass"></div>
@@ -435,6 +650,9 @@ body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
 <div id="help" class="glass">
   <h2>DeeViz controls</h2>
   <table>
+    <tr><td>One finger</td><td>Orbit, or look around; tap to select</td></tr>
+    <tr><td>Two fingers</td><td>Pinch to zoom, drag to pan</td></tr>
+    <tr><td>Stick</td><td>Walk and fly; the arrows go up and down</td></tr>
     <tr><td>Click</td><td>Select an element; Ctrl+click adds or removes</td></tr>
     <tr><td>V V</td><td>Visibility/Graphics, as in Revit</td></tr>
     <tr><td>Key plan</td><td>Click to look there, double-click to stand there</td></tr>
@@ -2084,8 +2302,9 @@ function loop(ts){
    moving about
    ================================================================== */
 var keys = {}, floorCheck = 0;
+var STICK = { x:0, y:0, up:0 };       /* the on-screen stick and its two buttons */
 function move(dt){
-  var f = 0, s = 0, u = 0;
+  var f = -STICK.y, s = STICK.x, u = STICK.up;
   if (keys.KeyW || keys.ArrowUp) f += 1;
   if (keys.KeyS || keys.ArrowDown) f -= 1;
   if (keys.KeyD || keys.ArrowRight) s += 1;
@@ -2123,6 +2342,8 @@ function setMode(m){
   cam.mode = m;
   if (m !== "orbit" && S.ortho){ S.ortho = false; projectionLabel(); shadow.key = ""; }
   ["orbit","walk","fly"].forEach(function(k){ $("nav_"+k).className = k === m ? "on" : ""; });
+  document.body.classList.toggle("moving", m !== "orbit");
+  if (m === "orbit") STICK.x = STICK.y = STICK.up = 0;
   if (m !== "orbit") cam.dist = Math.min(cam.dist, 12);
   if (m === "walk") floorCheck = 1;
   invalidate();
@@ -2177,21 +2398,71 @@ function rayThrough(x, y){
 
 function wireInput(){
   var cv = $("gl"), drag = null, hover = null;
+  var fingers = new Map(), pinch = null;     /* touches by id; two of them zoom and pan */
+  function twoFingers(){
+    var p = Array.from(fingers.values());
+    return { d:Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), x:(p[0][0] + p[1][0])/2, y:(p[0][1] + p[1][1])/2 };
+  }
+  function panBy(dx, dy){
+    var B = basis();
+    var k = 2*B.tanY*(S.ortho ? cam.dist : Math.max(cam.dist, 2))/cv.clientHeight;
+    cam.eye = v3add(cam.eye, v3add(v3mul(B.r, -dx*k), v3mul(B.u, dy*k)));
+    floorCheck = 0;
+  }
+  /* toward (x, y) by this many wheel notches; negative moves away */
+  function zoomAt(x, y, step, fast){
+    if (S.ortho){
+      /* zoom about the pointer */
+      var factor = Math.pow(0.87, step), B = basis(), h = orthoHalf(), w = h*cv.clientWidth/cv.clientHeight;
+      var ndx = x/cv.clientWidth*2 - 1, ndy = 1 - y/cv.clientHeight*2;
+      var pivot = v3add(target(), v3add(v3mul(B.r, ndx*w*(1 - factor)), v3mul(B.u, ndy*h*(1 - factor))));
+      cam.dist = clamp(cam.dist*factor, 0.3, diag*20);
+      cam.eye = v3sub(pivot, v3mul(forward(), cam.dist));
+    } else if (cam.mode === "orbit"){
+      var ray = rayThrough(x, y), d = cam.dist;
+      var amount = d*(1 - Math.pow(0.87, step));
+      if (step > 0 && !fast) amount = Math.max(amount, 0.4*step);    /* carry the pivot forward */
+      cam.eye = v3add(cam.eye, v3mul(ray, amount));
+      cam.dist = clamp(d - amount*v3dot(ray, forward()), 3, diag*20);
+    } else {
+      cam.eye = v3add(cam.eye, v3mul(rayThrough(x, y),
+                                     step*S.speed*(cam.mode === "walk" ? 0.8 : Math.max(1.5, diag*0.02))));
+      floorCheck = 1;
+    }
+  }
+  function lift(e){
+    if (e.pointerType !== "touch") return false;
+    fingers.delete(e.pointerId);
+    if (!pinch) return false;
+    if (!fingers.size) pinch = null;          /* neither finger counts as a tap */
+    drag = null;
+    return true;
+  }
   on(cv, "contextmenu", function(e){ e.preventDefault(); });
+  on(cv, "gesturestart", function(e){ e.preventDefault(); }, { passive:false });   /* Safari's own zoom */
   on(cv, "pointerdown", function(e){
     cv.focus();
     cv.setPointerCapture(e.pointerId);
     closeMenu();
+    document.body.classList.remove("bigcompass");
+    if (e.pointerType === "touch"){
+      document.body.classList.add("touch");
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size > 1){ drag = null; pinch = twoFingers(); e.preventDefault(); return; }
+      pinch = null;
+    }
     var kind = e.button === 0 ? "rot" : "pan";
     if (e.button === 2 && e.shiftKey) kind = "time";
     drag = { kind:kind, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY,
              button:e.button, t:performance.now() };
     e.preventDefault();
   });
+  function slack(e){ return e.pointerType === "touch" ? 12 : 5; }   /* a finger wobbles */
   on(cv, "pointerup", function(e){
+    if (lift(e)) return;
     /* a press that did not travel is a click: a pin, the tool, or select */
     if (drag && drag.button === 0 && performance.now() - drag.t < 600 &&
-        Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < 5){
+        Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < slack(e)){
       var pin = pinAt(e.clientX, e.clientY), mark = issueAt(e.clientX, e.clientY), tool = activeTool();
       if (mark && !ISSUES.placing) openIssue(mark);
       else if (pin) openNote(pin);
@@ -2200,7 +2471,7 @@ function wireInput(){
     }
     drag = null;
   });
-  on(cv, "pointercancel", function(){ drag = null; });
+  on(cv, "pointercancel", function(e){ if (!lift(e)) drag = null; });
   /* the pointer resting on the model: snap marker, pin cursor */
   function hovering(){
     var at = hover;
@@ -2212,6 +2483,18 @@ function wireInput(){
     else if (cv.style.cursor === "pointer" && TOOL.name !== "mat") cv.style.cursor = TOOL.name === "note" ? "crosshair" : "";
   }
   on(cv, "pointermove", function(e){
+    if (e.pointerType === "touch" && fingers.has(e.pointerId)){
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pinch){
+        if (fingers.size < 2) return;
+        var now = twoFingers();
+        if (pinch.d > 0 && now.d > 0) zoomAt(now.x, now.y, Math.log(now.d/pinch.d)/-Math.log(0.87), true);
+        panBy(now.x - pinch.x, now.y - pinch.y);
+        pinch = now;
+        invalidate();
+        return;
+      }
+    }
     if (!drag){
       if (!hover) requestAnimationFrame(hovering);
       hover = [e.clientX, e.clientY];
@@ -2220,19 +2503,15 @@ function wireInput(){
     var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY;
     if (!dx && !dy) return;
-    if (drag.button === 0 && Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < 5) return;
+    if (drag.button === 0 && Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < slack(e)) return;
     if (drag.kind === "rot"){
       var t = target();
       var sp = cam.mode === "orbit" ? 0.0055 : 0.0038;
       cam.yaw -= dx*sp;
       cam.pitch = clamp(cam.pitch - dy*sp, -1.553, 1.553);
       if (cam.mode === "orbit") cam.eye = v3sub(t, v3mul(forward(), cam.dist));
-    } else if (drag.kind === "pan"){
-      var B = basis();
-      var k = 2*B.tanY*(S.ortho ? cam.dist : Math.max(cam.dist, 2))/cv.clientHeight;
-      cam.eye = v3add(cam.eye, v3add(v3mul(B.r, -dx*k), v3mul(B.u, dy*k)));
-      floorCheck = 0;
-    } else {
+    } else if (drag.kind === "pan") panBy(dx, dy);
+    else {
       S.time = clamp(S.time + dx*0.02, 0, 23.99);
       manualOff();
       timeChanged();
@@ -2242,28 +2521,7 @@ function wireInput(){
   });
   on(cv, "wheel", function(e){
     e.preventDefault();
-    var step = -Math.sign(e.deltaY)*(e.shiftKey ? 3 : 1);
-    if (S.ortho){
-      /* zoom about the pointer */
-      var factor = Math.pow(0.87, step), B = basis(), h = orthoHalf(), w = h*cv.clientWidth/cv.clientHeight;
-      var ndx = e.clientX/cv.clientWidth*2 - 1, ndy = 1 - e.clientY/cv.clientHeight*2;
-      var pivot = v3add(target(), v3add(v3mul(B.r, ndx*w*(1 - factor)), v3mul(B.u, ndy*h*(1 - factor))));
-      cam.dist = clamp(cam.dist*factor, 0.3, diag*20);
-      cam.eye = v3sub(pivot, v3mul(forward(), cam.dist));
-      invalidate();
-      return;
-    }
-    var ray = rayThrough(e.clientX, e.clientY);
-    if (cam.mode === "orbit"){
-      var d = cam.dist;
-      var amount = d*(1 - Math.pow(0.87, step));
-      if (step > 0) amount = Math.max(amount, 0.4*step);    /* carry the pivot forward */
-      cam.eye = v3add(cam.eye, v3mul(ray, amount));
-      cam.dist = clamp(d - amount*v3dot(ray, forward()), 3, diag*20);
-    } else {
-      cam.eye = v3add(cam.eye, v3mul(ray, step*S.speed*(cam.mode === "walk" ? 0.8 : Math.max(1.5, diag*0.02))));
-      floorCheck = 1;
-    }
+    zoomAt(e.clientX, e.clientY, -Math.sign(e.deltaY)*(e.shiftKey ? 3 : 1));
     invalidate();
   }, { passive:false });
   on(cv, "dblclick", function(e){
@@ -2312,7 +2570,7 @@ function wireInput(){
     else if (e.code === "KeyX" || e.code === "Delete") hideSelection();
     else if (e.code === "KeyZ") isolateSelection();
     else if (e.code === "KeyR") showAll();
-    else if (e.code === "KeyH") document.body.classList.toggle("clean");
+    else if (e.code === "KeyH") setClean(!document.body.classList.contains("clean"));
     else if (e.code === "KeyP") shot();
     else if (e.code === "KeyM") openTool("measure");
     else if (e.code === "KeyC") openTool("note");
@@ -2408,7 +2666,14 @@ function wireCompass(){
     syncUI();
     sunChanged();
   }
-  on(c, "pointerdown", function(e){ down = true; c.setPointerCapture(e.pointerId); set(e); });
+  on(c, "pointerdown", function(e){
+    /* on a phone the dial is a small round button: the first tap opens it up */
+    if (PHONE.matches && !document.body.classList.contains("bigcompass")){
+      document.body.classList.add("bigcompass");
+      return;
+    }
+    down = true; c.setPointerCapture(e.pointerId); set(e);
+  });
   on(c, "pointermove", function(e){ if (down) set(e); });
   on(c, "pointerup", function(){ down = false; });
 }
@@ -3286,7 +3551,7 @@ function planBounds(){
 }
 function drawKeyBase(){
   kp.timer = null;
-  if (kp.min) return;
+  if (kpHidden()) return;
   var n = keyLevel(), L = n < 0 ? null : LEVELS[n];
   var v = { o:[0,0,0], r:[1,0,0], u:[0,1,0], d:[0,0,1], x:null, y:null,
             z: L ? [L.z - 0.6, L.z + 1.2] : [bmin[2] - 1, bmax[2] + 1] };
@@ -3298,13 +3563,28 @@ function drawKeyBase(){
 /* called after every frame: cheap unless the floor, the selection or the
    visibility changed */
 function keyTick(){
-  if (kp.min) return;
+  if (kpHidden()) return;
   var key = keyLevel() + "|" + stateVersion;
   if (key !== kp.key){
     kp.key = key;
     if (!kp.timer) kp.timer = setTimeout(drawKeyBase, 0);
   }
   drawKeyCamera();
+}
+function kpHidden(){
+  var list = document.body.classList;
+  return kp.min || (PHONE.matches ? !list.contains("kpon") : list.contains("nokp"));
+}
+function toggleKeyPlan(){
+  var list = document.body.classList;
+  if (PHONE.matches){
+    list.toggle("kpon");
+    if (list.contains("kpon") && kp.min){ kp.min = false; kp.fold(); }
+  } else {
+    list.toggle("nokp");
+  }
+  kp.key = "";
+  keyTick();
 }
 function keyPoint(x, y){
   var w = kp.win;
@@ -3320,7 +3600,7 @@ function drawKeyCamera(){
     g.strokeRect(a[0] - 1, a[1] - 1, Math.max(5, b[0] - a[0] + 2), Math.max(5, b[1] - a[1] + 2));
   });
   var f = forward(), heading = Math.atan2(-f[1], f[0]);
-  var half = Math.atan(Math.tan(S.fov*RAD/2)*window.innerWidth/Math.max(1, window.innerHeight));
+  var half = Math.atan(Math.tan(S.fov*RAD/2)*$("gl").clientWidth/Math.max(1, $("gl").clientHeight));
   var p = keyPoint(cam.eye[0], cam.eye[1]);
   /* a camera outside the plan sits on its edge, still pointing the right way */
   var at = [clamp(p[0], 7, KW - 7), clamp(p[1], 7, KH - 7)];
@@ -3379,7 +3659,11 @@ function wireKeyPlan(){
     $("k_min").textContent = kp.min ? "+" : "\u2013";
     try { localStorage.setItem(storageKey("deeviz-keyplan"), JSON.stringify({ min:kp.min })); } catch (e) {}
   }
-  on($("k_min"), "click", function(){ kp.min = !kp.min; fold(); kp.key = ""; keyTick(); });
+  kp.fold = fold;
+  on($("k_min"), "click", function(){
+    if (PHONE.matches) return toggleKeyPlan();        /* on a phone it is closed, not folded */
+    kp.min = !kp.min; fold(); kp.key = ""; keyTick();
+  });
   on(menu, "change", function(){ kp.level = menu.value; kp.key = ""; keyTick(); menu.blur(); });
   var top = $("k_top"), held = false;
   on(top, "pointerdown", function(e){ held = true; try { top.setPointerCapture(e.pointerId); } catch (x) {} keyGo(e); });
@@ -3634,7 +3918,6 @@ function wireVG(){
   on($("vg_apply"), "click", applyVG);
   on($("vg_cancel"), "click", closeVG);
   on($("vg_x"), "click", closeVG);
-  on($("b_vv"), "click", openVG);
   on($("v_open"), "click", openVG);
 }
 
@@ -3791,17 +4074,17 @@ function captureMenu(){
   ]);
 }
 function wireTools(){
-  ["measure","clash","issue","mat","note","preset"].forEach(function(k){
+  ["measure","clash","mat","note","preset"].forEach(function(k){
     on($("t_" + k), "click", function(){ closeMenu(); openTool(k); });
   });
   on($("tool_close"), "click", closeTool);
-  on($("b_proj"), "click", projectionMenu);
+  ["b_proj","v_proj"].forEach(function(id){ on($(id), "click", function(){ projectionMenu($(id)); }); });
   on($("b_capture"), "click", captureMenu);
   on($("rec_stop"), "click", stopRecording);
   on(window, "resize", closeMenu);
   on(document, "pointerdown", function(e){
     var m = $("menu");
-    if (!m.contains(e.target) && e.target !== m.anchor) closeMenu();
+    if (!m.contains(e.target) && !(m.anchor && m.anchor.contains(e.target))) closeMenu();
   });
   projectionLabel();
 }
@@ -3931,7 +4214,13 @@ function wireUI(){
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen();
   });
-  on($("b_hide"), "click", function(){ document.body.classList.add("clean"); toast("Press H to bring the panels back"); });
+  on($("b_hide"), "click", function(){ setClean(true); });
+  on($("b_show"), "click", function(){ setClean(false); });
+  on($("b_shot"), "click", shot);
+  on($("b_kp"), "click", toggleKeyPlan);
+  on($("f_kp"), "click", toggleKeyPlan);
+  on($("f_fit"), "click", function(){ setMode("orbit"); fit(); invalidate(); });
+  if (!document.documentElement.requestFullscreen) $("b_full").style.display = "none";
   on($("b_help"), "click", function(){
     var h = $("help");
     h.style.display = h.style.display === "block" ? "none" : "block";
@@ -3948,6 +4237,9 @@ function wireUI(){
    over the picture, and rays into the model
    ================================================================== */
 var TOOL = { name:null }, TOOLS = {};
+var PHONE = window.matchMedia("(max-width: 700px)");       /* the CSS uses the same width */
+var SHORT = window.matchMedia("(max-height: 500px)");
+var UI = { tab:"view", open:true, sheet:"half" };
 var FOCUS = null;                 /* interference section box */
 
 function button(text, act, cls, title){
@@ -4012,7 +4304,10 @@ function chooseFile(accept, done){
 
 /* ---- the tool panel ---------------------------------------------- */
 function openTool(name){
-  if (TOOL.name === name){ closeTool(); return; }
+  if (TOOL.name === name){
+    if (!UI.open){ UI.open = true; layout(); } else closeTool();
+    return;
+  }
   closeTool();
   var t = TOOLS[name];
   TOOL.name = name;
@@ -4020,7 +4315,11 @@ function openTool(name){
   $("tool_name").textContent = t.title;
   $("tool_body").textContent = "";
   t.open($("tool_body"));
+  UI.tab = name === "issue" ? "issues" : "tools";
+  UI.open = true;
+  if (UI.sheet === "peek") UI.sheet = "half";
   markToolButtons();
+  layout();
   redrawOverlay();
 }
 function closeTool(){
@@ -4030,7 +4329,9 @@ function closeTool(){
   document.body.classList.remove("tool");
   $("gl").style.cursor = "";
   if (t.close) t.close();
+  if (UI.tab === "issues") UI.open = false;          /* nothing else lives under Issues */
   markToolButtons();
+  layout();
   redrawOverlay();
 }
 function refreshTool(){
@@ -4059,9 +4360,12 @@ function openMenu(anchor, items){
     m.appendChild(button(it[0], function(){ closeMenu(); it[1](); }, it[2] ? "on" : ""));
   });
   m.style.display = "flex";
-  var r = anchor.getBoundingClientRect();
+  /* above the button, else below it, else wherever it fits (a phone pins it to the bottom) */
+  var r = anchor.getBoundingClientRect(), h = m.offsetHeight;
+  var top = r.top - h - 8;
+  if (top < 8) top = r.bottom + 8 + h <= window.innerHeight - 8 ? r.bottom + 8 : Math.max(8, window.innerHeight - h - 8);
   m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.left)) + "px";
-  m.style.bottom = (window.innerHeight - r.top + 8) + "px";
+  m.style.top = top + "px";
 }
 function closeMenu(){ $("menu").style.display = "none"; }
 
@@ -4137,7 +4441,8 @@ function clipPoint(p){
           v[3]*p[0] + v[7]*p[1] + v[11]*p[2] + v[15]];
 }
 function toScreen(c){
-  return [(c[0]/c[2]*0.5 + 0.5)*window.innerWidth, (0.5 - c[1]/c[2]*0.5)*window.innerHeight];
+  var cv = $("gl");
+  return [(c[0]/c[2]*0.5 + 0.5)*cv.clientWidth, (0.5 - c[1]/c[2]*0.5)*cv.clientHeight];
 }
 /* screen position of a model point, null behind the camera */
 function project(p){
@@ -4218,7 +4523,7 @@ function paintOverlay(g){
 }
 function redrawOverlay(){
   if (!lastVP) return;
-  var cv = $("marks"), W = window.innerWidth, H = window.innerHeight;
+  var cv = $("marks"), W = $("gl").clientWidth, H = $("gl").clientHeight;
   if (cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
   var g = cv.getContext("2d");
   g.clearRect(0, 0, W, H);
@@ -4241,7 +4546,7 @@ function setProjection(ortho){
   invalidate();
 }
 function projectionLabel(){
-  $("b_proj").textContent = (S.ortho ? "Ortho" : "Persp") + " \u25b4";
+  $("b_proj").textContent = $("v_proj").textContent = (S.ortho ? "Ortho" : "Persp") + " \u25b4";
 }
 /* yaw, pitch of the standard views; model +Y is up on the Top view */
 var STD_VIEWS = {
@@ -4255,8 +4560,8 @@ function standardView(name){
   fit();
   invalidate();
 }
-function projectionMenu(){
-  openMenu($("b_proj"), [
+function projectionMenu(anchor){
+  openMenu(anchor, [
     ["Perspective", function(){ setProjection(false); }, !S.ortho],
     ["Ortho  (O)", function(){ setProjection(true); }, S.ortho],
     null,
@@ -4884,7 +5189,8 @@ function runClash(){
     }
     if (at < pairs.length && !CLASH.stop){ setTimeout(slice, 0); return; }
     CLASH.results = finishClashes(found); CLASH.running = false; CLASH.checked = at; CLASH.total = pairs.length;
-    if (TOOL.name === "clash") refreshTool();
+    if (PHONE.matches) CLASH.setup = false;          /* a short sheet: show what was found */
+    if (TOOL.name === "clash"){ refreshTool(); if (PHONE.matches) $("tool_body").scrollTop = 0; }
     toast(found.length + " clash(es) found" + (CLASH.stop ? " before stopping" : ""));
   })();
 }
@@ -5688,7 +5994,8 @@ function issueForm(card, issue){
       add(node("div", "btns"), button("Save issue", save, "on"),
           button("Cancel", function(){ ISSUES.editing = null; refreshTool(); })));
 }
-function issueCard(issue){
+/* steps: given when the card is shown on its own, with its neighbours */
+function issueCard(issue, steps){
   var card = node("div", "card" + (issue === ISSUES.current ? " on" : "") + (issueDone(issue) ? " done" : ""));
   card.style.borderLeft = "4px solid " + (issueDone(issue) ? "#2e9e5b" : PRIORITY_COLOUR[issue.priority]);
   if (ISSUES.editing === issue.id){
@@ -5698,35 +6005,43 @@ function issueCard(issue){
   }
   var badge = node("span", "badge", issue.priority);
   badge.style.background = PRIORITY_COLOUR[issue.priority];
-  add(card, add(node("div", "cardhead"), node("b", "", "#" + issue.n + "  " + issue.title), badge));
+  var head = add(node("div", "cardhead"), node("b", "", "#" + issue.n + "  " + issue.title), badge);
+  var img = null;
   if (safeImage(issue.img)){
-    var img = node("img");
+    img = node("img");
     img.src = issue.img; img.title = "Go to this view";
     on(img, "click", function(){ goIssue(issue); });
-    card.appendChild(img);
   }
-  if (issue.desc) add(card, node("div", "text", issue.desc));
-  add(card, node("div", "note", [issue.who ? "For " + issue.who : "", issue.due ? "Due " + issue.due : "",
-                                 issue.by ? "By " + issue.by : "", noteDate(issue)].filter(Boolean).join(" \u00b7 ")));
-  if (issue.on) add(card, node("div", "note", issue.on));
-  issue.replies.forEach(function(r){ add(card, node("div", "reply", (r.by ? r.by + ": " : "") + r.text)); });
+  var desc = issue.desc ? node("div", "text", issue.desc) : null;
+  var who = node("div", "note", [issue.who ? "For " + issue.who : "", issue.due ? "Due " + issue.due : "",
+                                 issue.by ? "By " + issue.by : "", noteDate(issue)].filter(Boolean).join(" \u00b7 "));
+  var about = issue.on ? node("div", "note", issue.on) : null;
+  var replies = node("div");
+  issue.replies.forEach(function(r){ add(replies, node("div", "reply", (r.by ? r.by + ": " : "") + r.text)); });
+  var status = selectRow("Status", choices(STATUSES), issue.status,
+                         function(v){ issue.status = v; saveIssues(issue); refreshTool(); });
   var sure = false;
   var del = button("Delete", function(){
     if (!sure){ sure = true; del.textContent = "Sure?"; return; }
     ISSUES.list.splice(ISSUES.list.indexOf(issue), 1); saveIssues(); refreshTool();
   });
-  add(card, selectRow("Status", choices(STATUSES), issue.status, function(v){ issue.status = v; saveIssues(issue); refreshTool(); }),
-      add(node("div", "btns"),
-        button("Go to view", function(){ goIssue(issue); }),
-        button("Edit", function(){ ISSUES.editing = issue.id; ISSUES.current = issue; refreshTool(); }),
-        button("Reply", function(e){
-          askComment(e.clientX - 260, e.clientY, "", function(text, by){
-            issue.replies.push({ by:by, at:new Date().toISOString(), text:text });
-            saveIssues(issue); refreshTool();
-          });
-        }),
-        del));
-  return card;
+  var acts = add(node("div", "btns"),
+    steps ? null : button("Go to view", function(){ goIssue(issue); }),
+    button("Edit", function(){ ISSUES.editing = issue.id; ISSUES.current = issue; refreshTool(); }),
+    button("Reply", function(e){
+      askComment(e.clientX - 260, e.clientY, "", function(text, by){
+        issue.replies.push({ by:by, at:new Date().toISOString(), text:text });
+        saveIssues(issue); refreshTool();
+      });
+    }),
+    del);
+  if (!steps) return add(card, head, img, desc, who, about, replies, status, acts);
+  var back = button("\u2039 Previous", function(){ steps.go(-1); });
+  var next = button("Next \u203a", function(){ steps.go(1); });
+  back.disabled = next.disabled = steps.of < 2;
+  return add(card, head, who, img, status,
+             add(node("div", "steps"), back, button("Go to view", function(){ goIssue(issue); }, "on"), next),
+             node("div", "note count", (steps.at + 1) + " of " + steps.of), desc, about, replies, acts);
 }
 
 /* ---- reports, and BCF for other coordination tools ------------------ */
@@ -5898,22 +6213,35 @@ function importIssues(text){
 TOOLS.issue = {
   title:"Issues",
   open:function(body){
-    add(body, add(node("div", "btns"),
+    var shown = ISSUES.list.slice().reverse().filter(function(i){
+      return !ISSUES.show || i.status === ISSUES.show || ISSUES.editing === i.id;
+    });
+    var one = !ISSUES.all && ISSUES.list.length > 0;
+    var make = add(node("div", "btns"),
         button(ISSUES.placing ? "Click the model\u2026 (cancel)" : "+ New issue",
                function(){ ISSUES.placing = !ISSUES.placing; refreshTool(); }, "on"),
-        button("From selection", issueFromSelection)),
-      node("div", "note", "New issue, then click the spot. Or select elements (Ctrl+click adds) and use From selection. Clashes and comments can become issues too."));
+        button("From selection", issueFromSelection));
+    var how = node("div", "note", "New issue, then click the spot. Or select elements (Ctrl+click adds) and use From selection. Clashes and comments can become issues too.");
     var open_ = ISSUES.list.filter(function(i){ return !issueDone(i); }).length;
-    add(body, selectRow("Show", [["", "All (" + ISSUES.list.length + ", " + open_ + " open)"]].concat(STATUSES.map(function(s){
+    var pickShow = selectRow("Show", [["", "All (" + ISSUES.list.length + ", " + open_ + " open)"]].concat(STATUSES.map(function(s){
           return [s, s + " (" + ISSUES.list.filter(function(i){ return i.status === s; }).length + ")"]; })),
-        ISSUES.show, function(v){ ISSUES.show = v; refreshTool(); }),
-      checkRow("Show pins", ISSUES.pins, function(v){ ISSUES.pins = v; redrawOverlay(); }));
+        ISSUES.show, function(v){ ISSUES.show = v; refreshTool(); });
+    var pins = checkRow("Show pins", ISSUES.pins, function(v){ ISSUES.pins = v; redrawOverlay(); });
+    var seg = !ISSUES.list.length ? null : add(node("div", "seg"),
+        button("One at a time", function(){ ISSUES.all = false; refreshTool(); }, one ? "on" : ""),
+        button("List (" + shown.length + ")", function(){ ISSUES.all = true; refreshTool(); }, one ? "" : "on"));
     var list = node("div", "cards");
-    ISSUES.list.slice().reverse().forEach(function(issue){
-      if (ISSUES.show && issue.status !== ISSUES.show && ISSUES.editing !== issue.id) return;
-      list.appendChild(issueCard(issue));
-    });
-    body.appendChild(list);
+    if (!one){
+      shown.forEach(function(issue){ list.appendChild(issueCard(issue)); });
+      add(body, make, how, seg, pickShow, pins, list);
+    } else {
+      var at = Math.max(0, shown.indexOf(ISSUES.current));
+      if (shown.length) list.appendChild(issueCard(shown[at], { at:at, of:shown.length, go:function(by){
+        goIssue(shown[(at + by + shown.length) % shown.length]);
+      } }));
+      else list.appendChild(node("div", "note", "No issue has this status."));
+      add(body, seg, list, make, pickShow, pins);
+    }
     var foot = node("div", "btns");
     if (ISSUES.list.length)
       add(foot, button("Report (HTML)", exportIssuesHtml), button("CSV", exportIssuesCsv),
@@ -6300,6 +6628,140 @@ function openShared(){
 }
 
 /* ==================================================================
+   the layout: a rail and one panel on a wide window; on a phone the rail
+   becomes tabs along the bottom and the panel a sheet that pulls up
+   ================================================================== */
+var TAB_NAMES = { view:"View", sun:"Sun", tools:"Tools", issues:"Issues", more:"More" };
+
+function currentTab(){ return TOOL.name ? (TOOL.name === "issue" ? "issues" : "tools") : UI.tab; }
+/* a rail button: its own section again hides the panel, the tool stays */
+function showTab(tab){
+  closeMenu();
+  if (tab === currentTab()){
+    UI.open = !UI.open;
+    if (UI.open && tab === "issues" && !TOOL.name) return openTool("issue");
+  } else {
+    closeTool();
+    UI.tab = tab;
+    UI.open = true;
+    if (tab === "issues") return openTool("issue");
+  }
+  if (UI.sheet === "peek") UI.sheet = "half";
+  layout();
+}
+function hidePanel(){ UI.open = false; layout(); }
+function layout(){
+  var list = document.body.classList, tab = currentTab();
+  list.toggle("shut", !UI.open);
+  list.toggle("peek", UI.sheet === "peek");
+  list.toggle("tall", UI.sheet === "tall");
+  Object.keys(TAB_NAMES).forEach(function(t){ list.toggle("tab-" + t, t === tab); });
+  if (UI.open) list.remove("bigcompass");
+  Array.prototype.forEach.call($("rail").children, function(b){
+    var lit = UI.open && b.getAttribute("data-tab") === tab;
+    b.className = lit ? "on" : "";
+    b.setAttribute("aria-pressed", lit ? "true" : "false");
+  });
+  $("panel_name").textContent = TAB_NAMES[tab];
+  viewRoom();
+}
+/* on a phone the picture gives up the room the sheet covers, so that what
+   you look at stays in sight above it (a tall sheet takes no more than half) */
+var roomNow = 0;
+function viewRoom(){
+  var room = 0;
+  if (PHONE.matches && UI.open && !document.body.classList.contains("clean")){
+    var box = $(TOOL.name ? "tool" : "panel");
+    room = $("rail").offsetHeight + Math.min(box.offsetHeight, Math.round(window.innerHeight*0.52));
+  }
+  if (room === roomNow) return;
+  roomNow = room;
+  document.documentElement.style.setProperty("--room", room + "px");
+  invalidate();
+}
+/* how high the sheet stands, for the buttons that ride above it */
+function sheetSize(){
+  var h = 0;
+  if (PHONE.matches) ["panel","tool","info"].forEach(function(id){ h = Math.max(h, $(id).offsetHeight); });
+  document.documentElement.style.setProperty("--sheet", h + "px");
+}
+function setClean(clean){
+  document.body.classList.toggle("clean", clean);
+  viewRoom();
+  if (clean) toast(document.body.classList.contains("touch") ? "Tap Show panels to bring them back"
+                                                            : "Press H to bring the panels back");
+}
+/* drag the handle to size the sheet, or tap it to go between half and tall */
+function wireSheet(box){
+  var start = null;
+  function done(){
+    if (!start) return;
+    var moved = start.moved, h = box.offsetHeight, all = window.innerHeight;
+    start = null;
+    box.style.height = "";
+    if (!moved) UI.sheet = UI.sheet === "half" ? "tall" : "half";
+    else if (h < 56){ UI.sheet = "half"; return hidePanel(); }
+    else UI.sheet = h > all*0.66 ? "tall" : h > all*0.3 ? "half" : "peek";
+    layout();
+  }
+  [box.querySelector(".grip"), box.querySelector(".ph, .ih")].forEach(function(handle){
+    on(handle, "pointerdown", function(e){
+      if (!PHONE.matches || e.target.closest("button")) return;
+      start = { y:e.clientY, h:box.offsetHeight, moved:false };
+      handle.setPointerCapture(e.pointerId);
+    });
+    on(handle, "pointermove", function(e){
+      if (!start) return;
+      var rise = start.y - e.clientY;
+      if (Math.abs(rise) > 6) start.moved = true;
+      if (start.moved) box.style.height = clamp(start.h + rise, 40, window.innerHeight*0.82) + "px";
+    });
+    on(handle, "pointerup", done);
+    on(handle, "pointercancel", done);
+  });
+}
+function wireStick(){
+  var pad = $("stick"), knob = pad.firstElementChild, held = null;
+  function set(e){
+    var b = pad.getBoundingClientRect(), r = b.width/2;
+    var x = (e.clientX - b.left - r)/(r*0.7), y = (e.clientY - b.top - r)/(r*0.7);
+    var l = Math.hypot(x, y);
+    if (l > 1){ x /= l; y /= l; }
+    knob.style.transform = "translate(" + x*r*0.55 + "px," + y*r*0.55 + "px)";
+    STICK.x = Math.abs(x) < 0.12 ? 0 : x;
+    STICK.y = Math.abs(y) < 0.12 ? 0 : y;
+  }
+  function stop(){ held = null; STICK.x = STICK.y = 0; knob.style.transform = ""; }
+  on(pad, "pointerdown", function(e){ held = e.pointerId; pad.setPointerCapture(e.pointerId); set(e); e.preventDefault(); });
+  on(pad, "pointermove", function(e){ if (e.pointerId === held) set(e); });
+  ["pointerup","pointercancel","lostpointercapture"].forEach(function(name){ on(pad, name, stop); });
+  [["j_up", 1], ["j_down", -1]].forEach(function(pair){
+    var b = $(pair[0]);
+    on(b, "pointerdown", function(e){ b.setPointerCapture(e.pointerId); STICK.up = pair[1]; e.preventDefault(); });
+    on(b, "contextmenu", function(e){ e.preventDefault(); });          /* a long press is not a menu */
+    ["pointerup","pointercancel","lostpointercapture"].forEach(function(name){
+      on(b, name, function(){ STICK.up = 0; });
+    });
+  });
+}
+function wireLayout(){
+  Array.prototype.forEach.call($("rail").children, function(b){
+    on(b, "click", function(){ b.blur(); showTab(b.getAttribute("data-tab")); });
+  });
+  on($("panel_close"), "click", hidePanel);
+  on($("tool_hide"), "click", hidePanel);
+  wireSheet($("panel"));
+  wireSheet($("tool"));
+  wireStick();
+  var watch = new ResizeObserver(sheetSize);
+  ["panel","tool","info"].forEach(function(id){ watch.observe($(id)); });
+  on(window, "resize", function(){ viewRoom(); sheetSize(); });
+  if (window.matchMedia("(pointer: coarse)").matches || PHONE.matches) document.body.classList.add("touch");
+  UI.open = !(PHONE.matches || SHORT.matches);      /* a small screen starts with the whole model */
+  layout();
+}
+
+/* ==================================================================
    start
    ================================================================== */
 function step(text, pct){
@@ -6358,6 +6820,7 @@ function boot(){
     wireCompass();
     wireEnvironment();
     wireTools();
+    wireLayout();
     initMaterials();
     loadNotes();
     loadIssues();
