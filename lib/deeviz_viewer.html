@@ -264,6 +264,12 @@ textarea{width:100%;background:rgba(255,255,255,.07);color:#e8ebf0;border:1px so
 .folders{display:flex;flex-direction:column;gap:3px;max-height:200px;overflow-y:auto;margin:4px 0}
 .folders button{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto}
 .crumbs{overflow-wrap:anywhere}
+.note.warn{opacity:1;color:#ffb347}
+.results{white-space:pre-line;opacity:.9;overflow-wrap:anywhere}
+.badge.acc{background:#0670b8}
+.row .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row button.small{flex:0 0 auto}
+a.note{display:block;color:#7cc4ff;opacity:1}
 @media (min-width:701px){
   #rail .tabtools{display:none}
   #bar{right:calc(var(--rail) + var(--side) + 32px)}
@@ -6092,7 +6098,8 @@ function issueCard(issue, steps){
   }
   var badge = node("span", "badge", issue.priority);
   badge.style.background = PRIORITY_COLOUR[issue.priority];
-  var head = add(node("div", "cardhead"), node("b", "", "#" + issue.n + "  " + issue.title), badge);
+  var head = add(node("div", "cardhead"), node("b", "", "#" + issue.n + "  " + issue.title),
+                 issue.acc ? node("span", "badge acc", "ACC #" + issue.acc.no) : null, badge);
   var img = null;
   if (safeImage(issue.img)){
     img = node("img");
@@ -7173,7 +7180,7 @@ function revitIssue(i){
   return { id:i.id, kind:"issue", n:i.n, title:i.title, desc:i.desc, status:i.status, priority:i.priority,
            who:i.who, due:i.due, by:i.by, at:i.at, mod:i.mod || i.at, on:i.on, replies:i.replies, els:i.els,
            p:i.p ? toModel(i.p, i.o) : null, cam:cameraToModel(i.cam), box:regionOf(i), img:i.img || "",
-           guid:i.guid, clash:i.clash || "", note:i.note || "" };
+           guid:i.guid, clash:i.clash || "", note:i.note || "", acc:i.acc || null };
 }
 function numberNotes(){
   var top = NOTES.list.reduce(function(m, n){ return Math.max(m, n.n || 0); }, 0);
@@ -7188,7 +7195,8 @@ function revitNote(n){
 /* what an item says, without what is only worked out from it */
 function signature(item){
   return JSON.stringify([item.kind, item.title || "", item.desc || "", item.status || "", item.priority || "",
-                         item.who || "", item.due || "", !!item.done, item.replies, item.els, item.p, item.cam],
+                         item.who || "", item.due || "", !!item.done, item.replies, item.els, item.p, item.cam]
+                        .concat(item.acc ? [item.acc.no] : []),
                         function(k, v){ return typeof v === "number" ? Math.round(v*100)/100 : v; });
 }
 function revitItems(){
@@ -7221,6 +7229,7 @@ function readFromModel(){
     if (!r || typeof r.id !== "string" || deleted[r.id]) return;
     var list = r.kind === "comment" ? NOTES.list : ISSUES.list;
     var at = list.map(function(x){ return x.id; }).indexOf(r.id), mine = list[at];
+    if (mine && r.acc && !mine.acc) mine.acc = r.acc;   /* made in ACC from another window */
     if (r.deleted){                     /* deleted by someone else: go, unless changed here since */
       if (mine && sent[r.id] === signature(r.kind === "comment" ? revitNote(mine) : revitIssue(mine))) list.splice(at, 1);
       delete sent[r.id];
@@ -7240,7 +7249,8 @@ function readFromModel(){
       item = { id:r.id, guid:r.guid, n:r.n, title:r.title || "Issue", desc:r.desc || "", status:r.status,
                priority:r.priority, who:r.who || "", due:r.due || "", by:r.by || "", at:r.at, mod:r.mod, p:p,
                o:ORIGIN.slice(), els:r.els || [], on:r.on || "", clash:r.clash || "", note:r.note || "",
-               cam:cam_, img:r.img || (mine && mine.img) || "", replies:r.replies || [] };
+               cam:cam_, img:r.img || (mine && mine.img) || "", replies:r.replies || [],
+               acc:r.acc || (mine && mine.acc) || null };
       if (!validIssue(item)) return;
       cleanIssue(item);
       if (!mine && list.some(function(x){ return x.n === item.n; })) item.n = nextIssueNumber();
@@ -7399,17 +7409,227 @@ function accDownload(){
     toast(files.length + " file(s) downloaded: add them in ACC Docs");
   });
 }
+/* ---- ACC issues, straight from here --------------------------------------
+   Revit's end of the line talks to Autodesk; this window only asks it to. */
+var CLOUD = { status:null, error:"", typed:"", change:false, types:null, typesFor:"", subtype:"", picking:false,
+              hubs:null, hub:null, projects:null, loading:false, publish:true, attach:true, closed:false,
+              busy:false, progress:"", results:"", timer:0 };
+
+function cloudRedraw(){ if (TOOL.name === "acc") refreshTool(); }
+function cloudFailed(e){ CLOUD.error = e.message; }
+function cloudPost(what, data){ return linkFetch("/cloud/" + what, { method:"POST", body:JSON.stringify(data || {}) }); }
+/* where issues go: the project chosen here before, else the model's own */
+function cloudProject(){
+  var kept = stored(modelKey("deeviz-cloud-project"), null);
+  if (kept && kept.project) return kept;
+  return LINK && LINK.cloud ? LINK.cloud : null;
+}
+function cloudStatus(s){
+  var was = CLOUD.status;
+  CLOUD.status = s;
+  if (s.error) CLOUD.error = s.error;
+  if (!was || was.signedIn !== s.signedIn || was.waiting !== s.waiting || was.configured !== s.configured ||
+      was.error !== s.error) cloudRedraw();
+}
+function cloudRefresh(){
+  clearTimeout(CLOUD.timer);
+  linkFetch("/cloud/status").then(function(s){
+    cloudStatus(s);
+    if (s.signedIn) cloudLoad();
+    else if (s.waiting && TOOL.name === "acc") CLOUD.timer = setTimeout(cloudRefresh, 1500);
+  }).catch(function(e){ cloudFailed(e); cloudRedraw(); });
+}
+/* the project's name and issue types, once per project */
+function cloudLoad(){
+  var p = cloudProject();
+  if (!p){ if (!CLOUD.hubs && !CLOUD.loading) cloudHubs(); return; }
+  if (CLOUD.typesFor === p.project) return;
+  CLOUD.typesFor = p.project; CLOUD.types = null; CLOUD.subtype = "";
+  var ids = "hub=" + encodeURIComponent(p.hub || "") + "&project=" + encodeURIComponent(p.project) +
+            "&region=" + encodeURIComponent(p.region || "");
+  linkFetch("/cloud/types?" + ids).then(function(r){
+    if (CLOUD.typesFor !== p.project) return;
+    var kept = stored("deeviz-cloud-type", {})[p.project];
+    var first = r.types.filter(function(t){ return /coordination|clash/i.test(t.name); })[0] || r.types[0];
+    CLOUD.types = r.types;
+    CLOUD.subtype = r.types.some(function(t){ return t.id === kept; }) ? kept : (first ? first.id : "");
+    if (!r.types.length) CLOUD.error = "This project has no issue types switched on.";
+    cloudRedraw();
+  }).catch(function(e){
+    cloudFailed(e); cloudRedraw();
+    linkFetch("/cloud/status").then(cloudStatus, function(){});    /* signed out meanwhile? */
+  });
+  if (!p.name) linkFetch("/cloud/project?" + ids).then(function(r){ p.name = r.name; cloudRedraw(); }, function(){});
+}
+function cloudHubs(){
+  CLOUD.picking = true; CLOUD.hub = null; CLOUD.projects = null; CLOUD.loading = true; CLOUD.error = "";
+  cloudRedraw();
+  linkFetch("/cloud/hubs").then(function(r){ CLOUD.hubs = r.hubs; }).catch(cloudFailed)
+    .then(function(){ CLOUD.loading = false; cloudRedraw(); });
+}
+function cloudProjects(hub){
+  CLOUD.hub = hub; CLOUD.projects = null; CLOUD.loading = true; CLOUD.error = "";
+  cloudRedraw();
+  linkFetch("/cloud/projects?hub=" + encodeURIComponent(hub.id)).then(function(r){ CLOUD.projects = r.projects; })
+    .catch(cloudFailed).then(function(){ CLOUD.loading = false; cloudRedraw(); });
+}
+/* project null: back to the model's own */
+function cloudPick(project){
+  store(modelKey("deeviz-cloud-project"), project ?
+        { hub:CLOUD.hub.id, project:project.id, name:project.name, region:CLOUD.hub.region } : null);
+  CLOUD.picking = false; CLOUD.typesFor = ""; CLOUD.results = ""; CLOUD.error = "";
+  cloudLoad();
+  cloudRedraw();
+}
+function cloudPending(){
+  var p = cloudProject();
+  return p ? ISSUES.list.filter(function(i){
+    return !(i.acc && i.acc.project === p.project) && (CLOUD.closed || !issueDone(i));
+  }) : [];
+}
+function cloudCreate(){
+  var p = cloudProject(), items = cloudPending().map(revitIssue);
+  if (CLOUD.busy || !p || !items.length || !CLOUD.subtype) return;
+  CLOUD.busy = true; CLOUD.results = ""; CLOUD.error = ""; CLOUD.progress = "Creating\u2026";
+  cloudRedraw();
+  cloudPost("issues", { hub:p.hub, project:p.project, region:p.region, subtype:CLOUD.subtype,
+                        publish:CLOUD.publish, attach:CLOUD.attach, items:items }).then(function(made){
+    return new Promise(function(done, failed){
+      (function ask(){
+        linkFetch("/job?id=" + made.job).then(function(j){
+          if (j.state === "done") return done(j.result);
+          if (j.state === "error") return failed(new Error(j.error));
+          if (j.progress){
+            CLOUD.progress = "Creating " + Math.min(j.progress[0] + 1, j.progress[1]) + " of " + j.progress[1] + "\u2026";
+            cloudRedraw();
+          }
+          setTimeout(ask, 800);
+        }, failed);
+      })();
+    });
+  }).then(function(result){ cloudMade(result.issues, p.project); }).catch(cloudFailed).then(function(){
+    CLOUD.busy = false; CLOUD.progress = "";
+    cloudRedraw();
+    linkFetch("/cloud/status").then(cloudStatus, function(){});
+  });
+}
+/* remember on each issue what ACC made of it, so it is not sent twice */
+function cloudMade(results, project){
+  var made = [], trouble = [];
+  results.forEach(function(r){
+    var issue = ISSUES.list.filter(function(i){ return i.id === r.id; })[0];
+    var name = issue ? "#" + issue.n + ": " : "";
+    if (!r.ok) return trouble.push(name + r.error);
+    made.push("#" + r.no);
+    if (r.warning) trouble.push(name + r.warning);
+    if (issue){ issue.acc = { id:r.acc, no:r.no, project:project }; saveIssues(issue); }
+  });
+  CLOUD.results = (made.length ? "Created in ACC: " + made.join(", ") : "Nothing was created.") +
+    (trouble.length ? "\n" + trouble.slice(0, 4).join("\n") : "") +
+    (trouble.length > 4 ? "\n\u2026 and " + (trouble.length - 4) + " more" : "");
+  toast(made.length + " issue(s) created in ACC");
+}
+function cloudSetup(body, s){
+  var address = textInput(s.callback), id = textInput(CLOUD.typed || s.clientId, "Client ID");
+  address.readOnly = true;
+  on(address, "focus", function(){ address.select(); });
+  on(id, "input", function(){ CLOUD.typed = id.value; });
+  add(body,
+    node("div", "note", "Set up once on this PC. At aps.autodesk.com create an app of the type " +
+                        "\"Desktop, Mobile, and Single-Page Web App\" with this callback URL:"),
+    address,
+    node("div", "note", "Your ACC account admin adds the app's Client ID under Account Admin > " +
+                        "Custom Integrations. Then paste the Client ID here:"),
+    id,
+    add(node("div", "btns"),
+      button("Save", function(){
+        cloudPost("setup", { clientId:id.value }).then(function(st){
+          CLOUD.change = false; CLOUD.typed = ""; CLOUD.error = "";
+          cloudStatus(st); cloudRedraw();
+        }).catch(function(e){ cloudFailed(e); cloudRedraw(); });
+      }, "on"),
+      s.configured ? button("Cancel", function(){ CLOUD.change = false; CLOUD.typed = ""; cloudRedraw(); }) : null));
+}
+function cloudSignIn(body, s){
+  if (s.waiting){
+    var again = node("a", "note", "Open the sign-in page again");
+    again.href = s.url; again.target = "_blank"; again.rel = "noopener";
+    add(body, node("div", "note", "Sign in on the Autodesk page in your browser, then come back here."), again);
+  }
+  add(body, add(node("div", "btns"),
+    button(s.waiting ? "Start again" : "Sign in to Autodesk", function(){
+      CLOUD.error = "";
+      cloudPost("signin").then(function(st){ cloudStatus(st); cloudRefresh(); })
+        .catch(function(e){ cloudFailed(e); cloudRedraw(); });
+    }, "on"),
+    button("Change Client ID", function(){ CLOUD.change = true; cloudRedraw(); })));
+}
+function cloudPicker(body){
+  var list = node("div", "folders");
+  add(body, node("div", "note", CLOUD.hub ? CLOUD.hub.name + ": choose the project" : "Choose the hub"));
+  if (CLOUD.hub) list.appendChild(button("\u2191 Hubs", function(){ CLOUD.hub = null; CLOUD.projects = null; cloudRedraw(); }));
+  if (CLOUD.loading) list.appendChild(node("div", "note", "Asking Autodesk\u2026"));
+  else (CLOUD.hub ? CLOUD.projects || [] : CLOUD.hubs || []).forEach(function(x){
+    list.appendChild(button(x.name, function(){ if (CLOUD.hub) cloudPick(x); else cloudProjects(x); }, "folder", x.name));
+  });
+  body.appendChild(list);
+  if (LINK.cloud) add(body, add(node("div", "btns"), button("Use this model's project", function(){ cloudPick(null); })));
+}
+function cloudSection(body){
+  add(body, node("h3", "", "ACC issues"));
+  if (!LINK){
+    add(body, node("div", "note", "To create issues in ACC from here, open DeeViz from Revit. " +
+                                  "From this page, use the BCF file below."));
+    return;
+  }
+  var s = CLOUD.status;
+  if (CLOUD.error) add(body, node("div", "note warn", CLOUD.error));
+  if (!s) return add(body, node("div", "note", "Checking the Autodesk sign-in\u2026"));
+  if (!s.configured || CLOUD.change) return cloudSetup(body, s);
+  if (!s.signedIn) return cloudSignIn(body, s);
+  var p = cloudProject();
+  if (CLOUD.picking || !p) return cloudPicker(body);
+  add(body, add(node("div", "row"), node("label", "", "Project"),
+                node("span", "grow", p.name || "This model's project"), button("Change", cloudHubs, "small")));
+  if (CLOUD.types) add(body, selectRow("Issue type", CLOUD.types.map(function(t){ return [t.id, t.name]; }),
+    CLOUD.subtype, function(v){
+      CLOUD.subtype = v;
+      var kept = stored("deeviz-cloud-type", {});
+      kept[p.project] = v;
+      store("deeviz-cloud-type", kept);
+    }));
+  else add(body, CLOUD.error
+    ? add(node("div", "btns"), button("Try again", function(){ CLOUD.typesFor = ""; CLOUD.error = ""; cloudRefresh(); cloudRedraw(); }))
+    : node("div", "note", "Reading the project's issue types\u2026"));
+  add(body,
+    checkRow("Visible to the team (published)", CLOUD.publish, function(v){ CLOUD.publish = v; }),
+    checkRow("Attach each issue's picture", CLOUD.attach, function(v){ CLOUD.attach = v; }),
+    checkRow("Include resolved and closed", CLOUD.closed, function(v){ CLOUD.closed = v; cloudRedraw(); }));
+  var n = cloudPending().length;
+  var go = button(CLOUD.busy ? CLOUD.progress : n ? "Create " + n + " issue" + (n > 1 ? "s" : "") + " in ACC"
+                  : ISSUES.list.length ? "Nothing new to send" : "No issues yet", cloudCreate, "on");
+  go.disabled = CLOUD.busy || !n || !CLOUD.subtype;
+  add(body, add(node("div", "btns"), go));
+  if (CLOUD.results) add(body, node("div", "note results", CLOUD.results));
+  add(body, add(node("div", "btns"), button("Sign out", function(){
+    cloudPost("signout").then(function(st){
+      CLOUD.typesFor = ""; CLOUD.hubs = null; CLOUD.picking = false; CLOUD.results = ""; CLOUD.error = "";
+      cloudStatus(st);
+    }).catch(function(e){ cloudFailed(e); cloudRedraw(); });
+  })));
+}
 TOOLS.acc = {
   title:"ACC",
   open:function(body){
     var choices_ = accChoices();
-    add(body, node("h3", "", "What to save"));
+    cloudSection(body);
+    add(body, node("h3", "", "Save files"));
     choices_.forEach(function(c){
       add(body, checkRow(c[1], !!ACC.want[c[0]], function(v){ ACC.want[c[0]] = v; }));
     });
     if (!ISSUES.list.length) add(body, node("div", "note", "Issue reports appear here once there is an issue."));
     if (ACC.want.bcf && ISSUES.list.length)
-      add(body, node("div", "note", "To make ACC issues from the BCF: in ACC open the model, Issues > More > Import from BCF."));
+      add(body, node("div", "note", "Without the sign-in above: in ACC open the model, then Issues > More > Import from BCF."));
     if (!LINK){
       add(body, node("div", "note", "To pick an ACC folder here, open DeeViz from Revit. From this page you can download the files."),
           add(node("div", "btns"), button("Download", accDownload, "on")));
@@ -7433,8 +7653,13 @@ TOOLS.acc = {
                    : "Open a hub, a project and Project Files to choose where to save."),
         add(node("div", "btns"), button("Download instead", accDownload)));
   },
-  close:function(){},
-  opened:function(){ if (LINK) accOpen(ACC.folder || stored(modelKey("deeviz-acc"), "")); }
+  close:function(){ clearTimeout(CLOUD.timer); },
+  opened:function(){
+    if (!LINK) return;
+    CLOUD.error = "";
+    cloudRefresh();
+    accOpen(ACC.folder || stored(modelKey("deeviz-acc"), ""));
+  }
 };
 
 /* ==================================================================

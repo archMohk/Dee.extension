@@ -2,10 +2,11 @@
 """
 dee_viz_link
 The line between an open DeeViz window and Revit: a very small web server
-that listens on this PC only (127.0.0.1) and does three things for the
+that listens on this PC only (127.0.0.1) and does four things for the
 window - writes issues and comments into the model, opens one of their
-views, and saves reports into an ACC Docs folder that Autodesk Desktop
-Connector keeps in step with the cloud.
+views, saves reports into an ACC Docs folder that Autodesk Desktop
+Connector keeps in step with the cloud, and creates ACC issues (that part
+is in dee_viz_cloud).
 
 Every request needs the token the window was given when DeeViz built its
 page, so no other program or web page can use the line.
@@ -24,6 +25,7 @@ import uuid
 SAVABLE = (".html", ".csv", ".json", ".bcf", ".bcfzip", ".png", ".jpg", ".mp4", ".webm")
 MAX_BODY = 600 * 1024 * 1024
 _KEY = "DeeVizLink"
+_TOKENS = "DeeVizCloudTokens"
 _current = None
 
 
@@ -89,6 +91,26 @@ def save_file(root, rel, name, data):
 # ==========================================================================
 # the web server
 # ==========================================================================
+def close_socket(sock):
+    """IronPython's socket.close() leaves a socket open - a listener goes on
+    holding its port. The one underneath really closes it."""
+    for target in (getattr(sock, "_sock", None), sock):
+        if target is not None:
+            try:
+                target.close()
+            except:                                              # noqa: E722
+                pass
+
+
+def hang_up(client):
+    """Ends a connection, in either Python."""
+    try:
+        client.shutdown(socket.SHUT_RDWR)
+    except:                                                      # noqa: E722
+        pass
+    close_socket(client)
+
+
 def unquote(text):
     """%xx escapes holding UTF-8."""
     raw, i = bytearray(), 0
@@ -145,6 +167,8 @@ class Link(object):
         self.token = token or uuid.uuid4().hex
         self.environ = environ
         self.wake = None             # asks Revit to run what is queued
+        self.cloud = None            # a dee_viz_cloud.Session
+        self._creating = False
         self.handlers = {}           # job kind -> fn(context, data), on Revit's thread
         self._jobs, self._queue = {}, []
         self._lock = threading.Lock()
@@ -165,12 +189,11 @@ class Link(object):
         return self
 
     def stop(self):
+        if self.cloud is not None:
+            self.cloud.cancel()
         sock, self._socket = self._socket, None
         if sock is not None:
-            try:
-                sock.close()
-            except Exception:
-                pass
+            close_socket(sock)
 
     def alive(self):
         return self._socket is not None
@@ -201,12 +224,7 @@ class Link(object):
         except:                                                  # noqa: E722
             pass
         finally:
-            # IronPython's close() alone leaves the connection open
-            for end in (lambda: client.shutdown(socket.SHUT_RDWR), client.close):
-                try:
-                    end()
-                except:                                          # noqa: E722
-                    pass
+            hang_up(client)
 
     def _read(self, client):
         data = b""
@@ -252,6 +270,8 @@ class Link(object):
             return {"ok": True, "acc": acc_root(self.environ) is not None}
         if path == "/job":
             return self.job(params.get("id"))
+        if path.startswith("/cloud/"):
+            return self._cloud(method, path[len("/cloud/"):], params, body)
         if path == "/revit" and method == "POST":
             data = json.loads(body.decode("utf-8"))
             return {"job": self.submit(data.get("kind"), data)}
@@ -265,6 +285,60 @@ class Link(object):
             if method == "POST":
                 return {"saved": save_file(root, params.get("path"), params.get("name"), body)}
         raise ValueError("Unknown request.")
+
+    # ---- Autodesk's cloud ------------------------------------------------
+    def _cloud(self, method, what, params, body):
+        cloud = self.cloud
+        if cloud is None:
+            raise ValueError("ACC issues are not available here. Run DeeViz again.")
+        if method == "GET":
+            if what == "status":
+                return cloud.status()
+            if what == "hubs":
+                return {"hubs": cloud.hubs()}
+            if what == "projects":
+                return {"projects": cloud.projects(params.get("hub"))}
+            if what == "project":
+                return {"name": cloud.project_name(params.get("hub"), params.get("project"))}
+            if what == "types":
+                return {"types": cloud.issue_types(params.get("project"), params.get("region"))}
+        if method == "POST":
+            data = json.loads(body.decode("utf-8")) if body else {}
+            if what == "setup":
+                return cloud.setup(data.get("clientId"))
+            if what == "signin":
+                return cloud.sign_in()
+            if what == "signout":
+                return cloud.sign_out()
+            if what == "issues":
+                return {"job": self._create(data)}
+        raise ValueError("Unknown request.")
+
+    def _create(self, data):
+        """ACC issues take a while: made on their own thread, one run at a time."""
+        with self._lock:
+            if self._creating:
+                raise ValueError("Issues are being created already. Wait for them to finish.")
+            self._creating = True
+        job = {"id": uuid.uuid4().hex[:12], "kind": "cloud", "data": None,
+               "state": "working", "result": None, "error": None, "progress": None}
+        self._jobs[job["id"]] = job
+
+        def progress(done, total):
+            job["progress"] = [done, total]
+
+        def run(_nothing):
+            try:
+                job["result"] = self.cloud.create_issues(data, progress)
+                job["state"] = "done"
+            except Exception as err:
+                job["error"] = u"{0}".format(err)
+                job["state"] = "error"
+            finally:
+                self._creating = False
+
+        self._background(run, None)
+        return job["id"]
 
     # ---- work for Revit --------------------------------------------------
     def submit(self, kind, data):
@@ -285,7 +359,10 @@ class Link(object):
             raise ValueError("That request is not known.")
         if job["state"] == "waiting" and self.wake is not None:
             self.wake()                       # Revit was busy: ask again
-        return {"state": job["state"], "result": job["result"], "error": job["error"]}
+        out = {"state": job["state"], "result": job["result"], "error": job["error"]}
+        if job.get("progress"):
+            out["progress"] = job["progress"]
+        return out
 
     def run_pending(self, context):
         """On Revit's thread."""
@@ -333,6 +410,42 @@ def _open(uiapp, data):
     return {"view": dee_viz_revit.open_view(uidoc, data.get("id"))}
 
 
+def cloud_of(doc):
+    """The model's ACC project, {hub, project, region}, or None."""
+    try:
+        if not doc.IsModelInCloud:
+            return None
+        region = u""
+        try:
+            region = u"{0}".format(doc.GetCloudModelPath().Region)
+        except Exception:
+            pass
+        # not the cloud model path's project GUID: that is another id
+        return {"hub": doc.GetHubId(), "project": doc.GetProjectId(), "region": region}
+    except Exception:
+        return None
+
+
+def _cloud_session():
+    """The Client ID is kept with Dee's settings; the sign-in only in Revit's
+    memory, where the next DeeViz window finds it again."""
+    import deew_settings
+    import dee_viz_cloud
+    from System import AppDomain
+
+    def load_tokens():
+        raw = AppDomain.CurrentDomain.GetData(_TOKENS)
+        return json.loads(raw) if raw else None
+
+    def save_tokens(tokens):
+        AppDomain.CurrentDomain.SetData(_TOKENS, json.dumps(tokens) if tokens else None)
+
+    return dee_viz_cloud.Session(
+        lambda: deew_settings.load("DeeVizCloud").get("client_id", u""),
+        lambda value: deew_settings.save("DeeVizCloud", {"client_id": value}),
+        load_tokens, save_tokens)
+
+
 def _start_in_revit(port, token):
     from Autodesk.Revit.UI import ExternalEvent, IExternalEventHandler
 
@@ -353,11 +466,15 @@ def _start_in_revit(port, token):
     link.handlers = {"apply": _apply, "open": _open}
     event = ExternalEvent.Create(Handler(link))       # needs Revit's API context
     link.wake = event.Raise
+    try:
+        link.cloud = _cloud_session()
+    except Exception:
+        link.cloud = None            # the rest of the line still works
     return link.start()
 
 
 def start_for(doc):
-    """What a DeeViz page needs to reach this Revit: {port, token, doc}.
+    """What a DeeViz page needs to reach this Revit: {port, token, doc, cloud}.
     One server per Revit session; it keeps its port and token, so windows
     already open stay connected. Call from a button, never from a thread."""
     global _current
@@ -369,4 +486,4 @@ def start_for(doc):
             old.stop()
         _current = _start_in_revit(port, token)
         AppDomain.CurrentDomain.SetData(_KEY, _current)
-    return {"port": _current.port, "token": _current.token, "doc": doc_key(doc)}
+    return {"port": _current.port, "token": _current.token, "doc": doc_key(doc), "cloud": cloud_of(doc)}

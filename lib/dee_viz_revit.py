@@ -110,6 +110,8 @@ def note_text(item):
         lines += [u"", item["desc"]]
     if item.get("on"):
         lines += [u"", u"About: {0}".format(item["on"])]
+    if item.get("acc"):
+        lines.append(u"ACC issue #{0}".format(item["acc"].get("no")))
     if item.get("by") and not is_comment(item):
         lines.append(u"Raised by {0} {1}".format(item["by"], (item.get("at") or u"")[:10]).strip())
     replies = item.get("replies") or []

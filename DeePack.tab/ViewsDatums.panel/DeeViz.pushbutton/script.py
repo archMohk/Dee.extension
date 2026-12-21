@@ -25,7 +25,11 @@ view of the type "3Dee View", boxed round what it is about, with its elements
 coloured, a text note and the whole record stored on the view, so the next
 window reads them back. Views are never deleted - one whose issue was deleted
 is renamed. ACC saves the reports into a folder of ACC Docs through Autodesk
-Desktop Connector, including a BCF file that ACC can import as issues.
+Desktop Connector, including a BCF file that ACC can import as issues - and
+creates ACC issues directly, after signing in to Autodesk in the browser. That
+needs an app of your own registered at aps.autodesk.com (type "Desktop,
+Mobile, and Single-Page Web App", callback http://localhost:8917/callback) and
+its Client ID added by the ACC account admin under Custom Integrations.
 
 On a phone the rail becomes tabs along the bottom and each panel a sheet that
 pulls up; pinch to zoom, drag two fingers to pan, and walk or fly with the
@@ -36,9 +40,10 @@ config.py).
 
 The work lives in lib/dee_viz_service.py, the window itself is
 lib/deeviz_viewer.html, the line between the window and Revit is
-lib/dee_viz_link.py and the writing is lib/dee_viz_revit.py. Opening DeeViz
-only reads the model; it is changed when "Update Revit" is pressed, or a saved
-issues file is imported from Shift+Click.
+lib/dee_viz_link.py, the writing is lib/dee_viz_revit.py and Autodesk's cloud
+is lib/dee_viz_cloud.py. Opening DeeViz only reads the model; it is changed
+when "Update Revit" is pressed, or a saved issues file is imported from
+Shift+Click.
 """
 from pyrevit import forms
 

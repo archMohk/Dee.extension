@@ -510,6 +510,18 @@ try:
     check("server: stepping outside is refused", status == 400 and "ACC Docs" in reply["error"])
     server.stop()
     check("server: stops", not server.alive())
+    # running DeeViz again keeps the port, so windows already open stay connected
+    again = link.Link(server.port, server.token).start()
+    try:
+        client = socket.create_connection(("127.0.0.1", server.port), 10)
+        client.sendall(("GET /ping?t={0} HTTP/1.1\r\nHost: 127.0.0.1:{1}\r\n\r\n")
+                       .format(server.token, server.port).encode("ascii"))
+        answer = client.recv(4096)
+        client.close()
+        check("server: a restart gets the same port, and it is the new one that answers",
+              again.port == server.port and b"200 OK" in answer)
+    finally:
+        again.stop()
 finally:
     shutil.rmtree(home, ignore_errors=True)
 
