@@ -1,0 +1,519 @@
+# -*- coding: utf-8 -*-
+"""
+Checks lib/dee_viz_revit.py (issues and comments written as 3D views) and
+lib/dee_viz_link.py (the line between the DeeViz window and Revit) without
+Revit: the Revit classes are stood in for, the server is real.
+
+    python tools/checks/test_deeviz_link.py
+    powershell -ExecutionPolicy Bypass -File tools/checks/run_ironpython.ps1 tools/checks/test_deeviz_link.py
+"""
+import io
+import json
+import math
+import os
+import shutil
+import socket
+import sys
+import tempfile
+import types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "lib"))
+
+
+# ---- a small stand-in for the Revit classes used --------------------------
+class Id(object):
+    def __init__(self, value):
+        self.Value = int(value)
+
+    def __eq__(self, other):
+        return isinstance(other, Id) and other.Value == self.Value
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
+
+    def __hash__(self):
+        return hash(self.Value)
+
+
+class Doc(object):
+    IsReadOnly = False
+    PathName = u"C:\\models\\Tower.rvt"
+    Title = u"Tower"
+
+    def __init__(self):
+        self.next = 1000
+        self.elements = {11: object(), 12: object()}
+        self.views, self.notes, self.types, self.log = [], {}, [], []
+        self.types.append(ViewFamilyType(self, u"3D View"))
+
+    def new_id(self):
+        self.next += 1
+        return Id(self.next)
+
+    def GetElement(self, element_id):
+        return self.notes.get(element_id.Value) or self.elements.get(element_id.Value)
+
+    def Delete(self, element_id):
+        del self.notes[element_id.Value]
+
+    def GetDefaultElementTypeId(self, _group):
+        return Id(5)
+
+
+class ViewFamilyType(object):
+    ViewFamily = "3d"
+
+    def __init__(self, doc, name):
+        self.doc, self.Name, self.Id = doc, name, doc.new_id() if doc.types else Id(1)
+
+    def Duplicate(self, name):
+        made = ViewFamilyType(self.doc, name)
+        self.doc.types.append(made)
+        return made
+
+
+class Parameter(object):
+    IsReadOnly = False
+    value = None
+
+    def Set(self, value):
+        self.value = value
+
+
+class View3D(object):
+    def __init__(self, doc, type_id):
+        self.doc, self.Id, self.type_id, self.Name = doc, doc.new_id(), type_id, u"{3D}"
+        self.entity, self.locked, self.box, self.orientation = None, False, None, None
+        self.overrides, self.title = {}, Parameter()
+
+    @staticmethod
+    def CreateIsometric(doc, type_id):
+        view = View3D(doc, type_id)
+        doc.views.append(view)
+        return view
+
+    def SetOrientation(self, orientation):
+        if self.locked:
+            raise ValueError("locked")
+        self.orientation = orientation
+
+    def SetSectionBox(self, box):
+        self.box = box
+
+    def SaveOrientationAndLock(self):
+        self.locked = True
+
+    def Unlock(self):
+        self.locked = False
+
+    def SetElementOverrides(self, element_id, settings):
+        self.overrides[element_id.Value] = settings.colour
+
+    def SetEntity(self, entity):
+        self.entity = entity
+
+    def GetEntity(self, _schema):
+        return self.entity or Entity(None)
+
+    def get_Parameter(self, _which):
+        return self.title
+
+
+class Collector(object):
+    def __init__(self, doc, view_id=None):
+        self.doc, self.view_id, self.found = doc, view_id, []
+
+    def OfClass(self, cls):
+        if cls in (View3D, View):
+            self.found = list(self.doc.views)
+        elif cls is ViewFamilyType:
+            self.found = list(self.doc.types)
+        elif cls is FillPatternElement:
+            self.found = [FillPatternElement()]
+        elif cls is TextNote:
+            self.found = [n for n in self.doc.notes.values() if n.view == self.view_id]
+        return self
+
+    def __iter__(self):
+        return iter(self.found)
+
+
+class FillPatternElement(object):
+    Id = Id(7)
+
+    def GetFillPattern(self):
+        return types.SimpleNamespace(IsSolidFill=True) if hasattr(types, "SimpleNamespace") else _Solid()
+
+
+class _Solid(object):
+    IsSolidFill = True
+
+
+class OverrideGraphicSettings(object):
+    colour = None
+
+    def SetProjectionLineColor(self, c):
+        self.colour = c
+
+    def SetCutLineColor(self, c):
+        pass
+
+    def SetSurfaceForegroundPatternId(self, i):
+        pass
+
+    def SetSurfaceForegroundPatternColor(self, c):
+        pass
+
+    def SetCutForegroundPatternId(self, i):
+        pass
+
+    def SetCutForegroundPatternColor(self, c):
+        pass
+
+
+class TextNote(object):
+    def __init__(self, doc, view, at, text):
+        self.Id, self.view, self.at, self.Text = doc.new_id(), view, at, text
+
+    @staticmethod
+    def Create(doc, view_id, at, text, _kind):
+        note = TextNote(doc, view_id, at, text)
+        doc.notes[note.Id.Value] = note
+        return note
+
+
+class Transaction(object):
+    def __init__(self, doc, name):
+        self.doc, self.name = doc, name
+
+    def Start(self):
+        self.doc.log.append("start")
+
+    def Commit(self):
+        self.doc.log.append("commit")
+
+    def RollBack(self):
+        self.doc.log.append("rollback")
+
+
+class Field(object):
+    pass
+
+
+class Schema(object):
+    made = {}
+
+    @staticmethod
+    def Lookup(guid):
+        return Schema.made.get(guid)
+
+    def GetField(self, _name):
+        return Field()
+
+
+class SchemaBuilder(object):
+    def __init__(self, guid):
+        self.guid = guid
+
+    def SetReadAccessLevel(self, _level):
+        pass
+
+    def SetWriteAccessLevel(self, _level):
+        pass
+
+    def SetSchemaName(self, _name):
+        pass
+
+    def AddSimpleField(self, _name, _type):
+        pass
+
+    def Finish(self):
+        Schema.made[self.guid] = Schema()
+        return Schema.made[self.guid]
+
+
+class Generic(object):
+    """method[Type](...), as IronPython writes a .NET generic."""
+
+    def __init__(self, call):
+        self.call = call
+
+    def __getitem__(self, _type):
+        return self.call
+
+
+class Entity(object):
+    def __init__(self, schema):
+        self.schema, self.text = schema, None
+
+    def IsValid(self):
+        return self.schema is not None
+
+    @property
+    def Set(self):
+        return Generic(lambda _field, value: setattr(self, "text", value))
+
+    @property
+    def Get(self):
+        return Generic(lambda _field: self.text)
+
+
+class View(object):
+    pass
+
+
+class XYZ(object):
+    def __init__(self, x, y, z):
+        self.X, self.Y, self.Z = x, y, z
+
+
+class Plain(object):
+    def __init__(self, *args):
+        self.args = args
+
+
+class Element(object):
+    class Name(object):
+        @staticmethod
+        def GetValue(thing):
+            return thing.Name
+
+
+def module(name, **contents):
+    made = types.ModuleType(name)
+    made.__dict__.update(contents)
+    sys.modules[name] = made
+    return made
+
+
+real = dict((n, sys.modules.get(n)) for n in
+            ("System", "Autodesk", "Autodesk.Revit", "Autodesk.Revit.DB",
+             "Autodesk.Revit.DB.ExtensibleStorage"))
+module("System", Guid=lambda s: s, String=str, Int64=int)
+module("Autodesk")
+module("Autodesk.Revit")
+module("Autodesk.Revit.DB", BoundingBoxXYZ=Plain, BuiltInParameter=Plain(), Color=lambda r, g, b: (r, g, b),
+       Element=Element, ElementId=Id, ElementTypeGroup=Plain(), FillPatternElement=FillPatternElement,
+       FilteredElementCollector=Collector, OverrideGraphicSettings=OverrideGraphicSettings,
+       TextNote=TextNote, Transaction=Transaction, View=View, View3D=View3D,
+       ViewFamily=types.ModuleType("vf"), ViewFamilyType=ViewFamilyType,
+       ViewOrientation3D=Plain, XYZ=XYZ)
+sys.modules["Autodesk.Revit.DB"].ViewFamily.ThreeDimensional = "3d"
+sys.modules["Autodesk.Revit.DB"].BuiltInParameter.VIEW_DESCRIPTION = 1
+sys.modules["Autodesk.Revit.DB"].ElementTypeGroup.TextNoteType = 1
+module("Autodesk.Revit.DB.ExtensibleStorage", AccessLevel=types.ModuleType("al"), Entity=Entity,
+       Schema=Schema, SchemaBuilder=SchemaBuilder)
+sys.modules["Autodesk.Revit.DB.ExtensibleStorage"].AccessLevel.Public = 1
+
+import dee_viz_link as link
+import dee_viz_revit as sync
+
+FAILED = []
+
+
+def check(name, ok):
+    print("{0}  {1}".format("ok  " if ok else "FAIL", name))
+    if not ok:
+        FAILED.append(name)
+
+
+def close(a, b, tolerance=1e-6):
+    return len(a) == len(b) and all(abs(p - q) <= tolerance for p, q in zip(a, b))
+
+
+# ---- pure helpers ----------------------------------------------------------
+check("ifc guid: zero and all ones",
+      sync.ifc_guid("00000000-0000-0000-0000-000000000000") == "0" * 22
+      and sync.ifc_guid("ffffffff-ffff-ffff-ffff-ffffffffffff") == "3" + "$" * 21)
+check("ifc guid: one more than zero", sync.ifc_guid("00000000-0000-0000-0000-000000000041") == "0" * 20 + "11")
+
+item = {"id": "a1", "kind": "issue", "n": 3, "title": u"Duct: [clash] with {beam}\nlevel 2 \u0639",
+        "status": u"In progress", "priority": u"High", "who": u"Sara", "due": u"2026-01-10",
+        "desc": u"Move the duct", "by": u"Omar", "at": u"2026-12-20T10:00:00Z", "mod": u"1",
+        "on": u"Walls", "replies": [{"by": u"Sara", "text": u"On it"}],
+        "els": [u"Host model/11", u"STR.rvt/99", u"Host model/12", u"Host model/x"],
+        "cam": {"eye": [1.0, 2.0, 3.0], "yaw": 0.0, "pitch": 0.0}, "box": [0, 0, 0, 2, 0.1, 3],
+        "p": [1.0, 0.0, 1.0]}
+name = sync.view_name(item)
+check("view name: allowed characters, number and state kept",
+      name == u"Issue 003 - Duct clash with beam level 2 \u0639 - In progress")
+long_name = sync.view_name(dict(item, title=u"x" * 300))
+check("view name: never over 100", len(long_name) <= 100 and long_name.endswith(" - In progress"))
+check("view name: comment uses its first line",
+      sync.view_name({"kind": "comment", "n": 1, "desc": u"Check door\nmore", "done": True})
+      == u"Comment 001 - Check door - Resolved")
+check("summary line", sync.summary(item) == u"In progress | High priority | For Sara | Due 2026-01-10")
+check("note carries the description and replies",
+      u"Move the duct" in sync.note_text(item) and u"- Sara: On it" in sync.note_text(item))
+check("only this model's elements are coloured", sync.host_ids(item) == [11, 12])
+eye, forward, up = sync.camera_vectors(item["cam"])
+check("camera: level look along X", close(forward, (1, 0, 0)) and close(up, (0, 0, 1)) and close(eye, (1, 2, 3)))
+_eye, forward, up = sync.camera_vectors({"eye": [0, 0, 0], "yaw": math.pi / 2, "pitch": -math.pi / 4})
+check("camera: up stays square to forward",
+      abs(sum(a * b for a, b in zip(forward, up))) < 1e-9 and up[2] > 0)
+lo, hi = sync.box_feet(item["box"])
+check("section box: feet, with a floor on thickness",
+      close(lo, (0, -0.2 / 0.3048, 0), 1e-6) and close(hi, (2 / 0.3048, 0.3 / 0.3048, 3 / 0.3048), 1e-6))
+check("oversized picture is not stored", "img" not in sync.kept(dict(item, img="x" * 200000))
+      and sync.kept(dict(item, img="data:image/png;base64,AA"))["img"])
+check("describe", sync.describe_result({"created": 2, "updated": 0, "removed": 1, "failed": []})
+      == u"2 view(s) created, 1 marked deleted")
+
+
+# ---- writing into the model ------------------------------------------------
+doc = Doc()
+check("nothing kept in a new model, and looking defines nothing",
+      sync.read_items(doc) == [] and not Schema.made)
+comment = {"id": "c1", "kind": "comment", "n": 1, "desc": u"Check this", "by": u"Omar", "done": False,
+           "p": [0, 0, 0], "els": [], "mod": u"1"}
+result = sync.apply_items(doc, [item, comment, {"kind": "issue"}])
+view = doc.views[0]
+check("write: a view each, under the 3Dee View type",
+      result["created"] == 2 and len(doc.views) == 2 and doc.log == ["start", "commit"]
+      and [t.Name for t in doc.types] == [u"3D View", u"3Dee View"]
+      and view.type_id == doc.types[1].Id and not result["failed"] and not result["warnings"])
+check("write: named, described, turned, boxed, locked",
+      view.Name == name and view.title.value == sync.summary(item) and view.locked
+      and view.orientation is not None and view.box is not None)
+check("write: elements coloured by priority", sorted(view.overrides) == [11, 12]
+      and view.overrides[11] == (240, 140, 47))
+check("write: the text is in the view", len([n for n in doc.notes.values() if n.view == view.Id]) == 1)
+back = sync.read_items(doc)
+check("read back: both, as they were written",
+      [i["id"] for i in back] == ["c1", "a1"] and back[1] == item and sync.NOTE_KEY not in back[1])
+
+theirs = TextNote.Create(doc, view.Id, None, u"a note of their own", None)
+result = sync.apply_items(doc, [item, comment])
+check("write again unchanged: nothing is touched", result["created"] == 0 and result["updated"] == 0
+      and len(doc.views) == 2 and len(doc.notes) == 3)
+changed = dict(item, status=u"Resolved", mod=u"2", els=[u"Host model/11"])
+result = sync.apply_items(doc, [changed])
+check("update: same view renamed, recoloured, one DeeViz note, their note kept",
+      result["updated"] == 1 and len(doc.views) == 2 and view.Name.endswith(u" - Resolved")
+      and view.overrides[11] == (46, 158, 91) and view.overrides[12] is None and view.locked
+      and theirs.Id.Value in doc.notes
+      and len([n for n in doc.notes.values() if n.view == view.Id]) == 2)
+result = sync.apply_items(doc, [{"id": "a1", "kind": "issue", "deleted": True},
+                                {"id": "zz", "kind": "issue", "deleted": True}])
+check("delete: the view stays, marked", result["removed"] == 1 and len(doc.views) == 2
+      and view.Name.endswith(u" - Deleted")
+      and [i for i in sync.read_items(doc) if i["id"] == "a1"][0]["deleted"] is True)
+doc.IsReadOnly = True
+try:
+    sync.apply_items(doc, [comment])
+    refused = False
+except ValueError:
+    refused = True
+check("read-only model is left alone", refused)
+
+
+# ---- the line to the window ------------------------------------------------
+home = tempfile.mkdtemp(prefix="deeviz_link_")
+files = os.path.join(home, "DC", "ACCDocs", "Hub", "Tower", "Project Files")
+os.makedirs(os.path.join(files, u"Coordination \u0639"))
+os.makedirs(os.path.join(home, "secret"))
+try:
+    check("ACC: Desktop Connector folder found", link.acc_root({"USERPROFILE": home})
+          == os.path.join(home, "DC", "ACCDocs") and link.acc_root({"USERPROFILE": home + "x"}) is None)
+    root = link.acc_root({"USERPROFILE": home})
+    top = link.list_folder(root, "")
+    inside = link.list_folder(root, "Hub/Tower/Project Files")
+    check("ACC: browse, and save only inside Project Files",
+          top["folders"] == ["Hub"] and not top["canSave"]
+          and inside["canSave"] and inside["folders"] == [u"Coordination \u0639"])
+
+    def refused_by(action):
+        try:
+            action()
+            return False
+        except ValueError:
+            return True
+
+    check("ACC: cannot step outside", refused_by(lambda: link.segments("Hub/../../secret"))
+          and refused_by(lambda: link.segments("C:/Windows")))
+    check("ACC: only report files", refused_by(lambda: link.file_name("run.bat"))
+          and refused_by(lambda: link.file_name(".html"))
+          and link.file_name(u"a/b:c.html") == u"a_b_c.html")
+    check("ACC: not into a hub or project root",
+          refused_by(lambda: link.save_file(root, "Hub/Tower", "a.csv", b"1")))
+
+    check("escapes hold UTF-8", link.unquote("Coordination%20%D8%B9") == u"Coordination \u0639"
+          and link.unquote("100%") == u"100%")
+
+    server = link.Link(environ={"USERPROFILE": home}).start()
+    seen = []
+    server.handlers = {"apply": lambda context, data: seen.append((context, data)) or {"done": 1}}
+    woken = []
+    server.wake = lambda: woken.append(1)
+
+    def send(method, path, body=b"", token=None, host=None, origin="null"):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(10)
+        sock.connect(("127.0.0.1", server.port))
+        joined = path + ("&" if "?" in path else "?") + "t=" + (server.token if token is None else token)
+        head = ("{0} {1} HTTP/1.1\r\nHost: {2}\r\nOrigin: {3}\r\nContent-Type: text/plain\r\n"
+                "Content-Length: {4}\r\n\r\n").format(
+                    method, joined, host or "127.0.0.1:{0}".format(server.port), origin, len(body))
+        sock.sendall(head.encode("ascii") + body)
+        pieces = []
+        while True:
+            piece = sock.recv(65536)
+            if not piece:
+                break
+            pieces.append(piece)
+        sock.close()
+        reply = b"".join(pieces)
+        status = int(reply.split(b" ")[1])
+        text = reply.partition(b"\r\n\r\n")[2].decode("utf-8")
+        return status, json.loads(text) if text else None, reply
+
+    status, reply, raw = send("GET", "/ping")
+    check("server: answers this window", status == 200 and reply["ok"] and reply["acc"]
+          and b"Access-Control-Allow-Origin: *" in raw)
+    check("server: refuses another token, host or web page",
+          send("GET", "/ping", token="nope")[0] == 403
+          and send("GET", "/ping", host="evil.example")[0] == 403
+          and send("GET", "/ping", origin="https://evil.example")[0] == 403
+          and send("OPTIONS", "/revit", token="")[0] == 204)
+
+    body = json.dumps({"kind": "apply", "doc": u"Tower \u0639", "items": [{"t": u"\u0639\u0631\u0628\u064a"}]},
+                      ensure_ascii=False).encode("utf-8")
+    job = send("POST", "/revit", body)[1]["job"]
+    waiting = send("GET", "/job?id=" + job)[1]
+    check("server: work waits for Revit, which is asked again",
+          waiting["state"] == "waiting" and len(woken) == 2 and not seen)
+    server.run_pending("uiapp")
+    done = send("GET", "/job?id=" + job)[1]
+    check("server: run on Revit's thread, text intact",
+          done["state"] == "done" and done["result"] == {"done": 1} and seen[0][0] == "uiapp"
+          and seen[0][1]["items"][0]["t"] == u"\u0639\u0631\u0628\u064a")
+
+    def fail(context, data):
+        raise ValueError("no such model")
+
+    server.handlers["apply"] = fail
+    job = send("POST", "/revit", body)[1]["job"]
+    server.run_pending("uiapp")
+    check("server: a failure is told, not raised",
+          send("GET", "/job?id=" + job)[1] == {"state": "error", "result": None, "error": u"no such model"})
+
+    payload = bytes(bytearray(range(256))) * 4000
+    status, reply, _raw = send(
+        "POST", "/acc/save?path=Hub/Tower/Project%20Files/Coordination%20%D8%B9&name=view.html", payload)
+    with open(os.path.join(files, u"Coordination \u0639", "view.html"), "rb") as saved:
+        written = saved.read()
+    check("server: a megabyte saved to ACC byte for byte", status == 200 and written == payload)
+    listing = send("GET", "/acc/list?path=Hub/Tower/Project%20Files")[1]
+    check("server: folder names in any language", listing["folders"] == [u"Coordination \u0639"])
+    status, reply, _raw = send("GET", "/acc/list?path=Hub/../..")
+    check("server: stepping outside is refused", status == 400 and "ACC Docs" in reply["error"])
+    server.stop()
+    check("server: stops", not server.alive())
+finally:
+    shutil.rmtree(home, ignore_errors=True)
+
+print("")
+print("{0} failed".format(len(FAILED)) if FAILED else "all passed")
+if FAILED:
+    raise SystemExit(1)

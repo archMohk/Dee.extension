@@ -8,7 +8,7 @@
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#10141a;color:#e8ebf0;
   font:12px/1.45 "Segoe UI",system-ui,sans-serif;user-select:none;color-scheme:dark}
-:root{--rail:68px;--side:300px;--sheet:0px;--room:0px;--tabs:calc(62px + env(safe-area-inset-bottom,0px));
+:root{--rail:72px;--side:300px;--sheet:0px;--room:0px;--tabs:calc(62px + env(safe-area-inset-bottom,0px));
   --top:env(safe-area-inset-top,0px)}
 #gl{position:fixed;left:0;top:0;width:100%;height:calc(100% - var(--room));display:block;touch-action:none;outline:none}
 .glass{background:rgba(18,22,29,.84);border:1px solid rgba(255,255,255,.09);border-radius:10px;
@@ -236,12 +236,15 @@ textarea{width:100%;background:rgba(255,255,255,.07);color:#e8ebf0;border:1px so
 @keyframes blink{to{visibility:hidden}}
 .envs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-bottom:6px}
 .envs button{padding:4px 2px;font-size:11px}
-/* the rail: five sections down the right edge */
+/* the rail: the sections and the tools down the right edge */
 .ic{width:20px;height:20px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;
   stroke-linejoin:round;pointer-events:none}
-#rail{position:fixed;right:12px;top:12px;width:var(--rail);display:flex;flex-direction:column;gap:4px;padding:5px;z-index:4}
-#rail button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:56px;
-  padding:4px 2px;border-color:transparent;background:none;font-size:11px}
+#rail{position:fixed;right:12px;top:12px;width:var(--rail);max-height:calc(100% - 24px);overflow-y:auto;
+  display:flex;flex-direction:column;gap:2px;padding:4px;z-index:4;scrollbar-width:none}
+#rail hr{border:0;height:1px;background:rgba(255,255,255,.14);margin:2px 6px;flex:0 0 1px}
+#rail button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  flex:0 1 48px;min-height:36px;overflow:hidden;padding:3px 1px;border-color:transparent;background:none;
+  font-size:10.5px}
 #rail button:hover{background:rgba(255,255,255,.12)}
 #rail button.on{background:#d9822b;border-color:#ffb347}
 .ib{display:flex;align-items:center;justify-content:center;width:30px;height:28px;padding:0;font-size:17px;flex:0 0 30px}
@@ -253,7 +256,16 @@ textarea{width:100%;background:rgba(255,255,255,.07);color:#e8ebf0;border:1px so
 .steps{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:6px;margin:6px 0 2px}
 .steps button:disabled{opacity:.35;cursor:default}
 .count{text-align:center}
+#b_all.alert,#f_all.alert{border-color:#ffb347;color:#ffb347}
+.revitbar{position:sticky;top:-6px;background:#141920;padding:2px 0;z-index:1}
+.revitbar .btns{margin:4px 0}
+.revitbar button:disabled,.btns button:disabled{opacity:.45;cursor:default}
+.plainname{flex:1;min-width:0;text-align:left;background:none;border-color:transparent;font-weight:600}
+.folders{display:flex;flex-direction:column;gap:3px;max-height:200px;overflow-y:auto;margin:4px 0}
+.folders button{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto}
+.crumbs{overflow-wrap:anywhere}
 @media (min-width:701px){
+  #rail .tabtools{display:none}
   #bar{right:calc(var(--rail) + var(--side) + 32px)}
   body.tool #bar{right:calc(var(--rail) + 352px)}
   body.shut #bar{right:calc(var(--rail) + 24px)}
@@ -282,8 +294,13 @@ body.touch.moving #lift{display:flex}
 }
 /* a short wide window, such as a phone on its side */
 @media (min-width:701px) and (max-height:500px){
-  :root{--side:262px}
-  #rail button{height:46px;min-height:0;font-size:10px;gap:1px}
+  :root{--side:262px;--rail:108px}
+  /* two columns, so that every tool is on screen */
+  #rail{display:grid;grid-template-columns:1fr 1fr;align-content:start}
+  #rail hr{display:none}
+  #rail button{height:44px;min-height:0;font-size:9.5px;gap:1px}
+  #rail .ic{width:17px;height:17px}
+  #bar button{padding:6px 8px}
   #compass{top:78px;width:92px;height:92px}
   #keyplan:not(.min),#keyplan .kb,#keyplan canvas{width:170px}
   #keyplan .kb,#keyplan canvas{height:113px}
@@ -315,7 +332,9 @@ body.touch.moving #lift{display:flex}
   body.kpon #f_kp{background:#d9822b}
   #rail{left:0;right:0;top:auto;bottom:0;width:auto;height:var(--tabs);flex-direction:row;gap:2px;border-radius:0;
     border-width:1px 0 0;padding:4px max(4px,env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px))}
-  #rail button{flex:1;height:auto;font-size:11px}
+  #rail button{flex:1;min-height:0;font-size:11px}
+  #rail .pc,#rail hr{display:none}
+  #b_all{display:none}
   #panel,#tool{left:0;right:0;top:auto;bottom:var(--tabs);width:auto;height:52vh;height:52dvh;
     border-radius:16px 16px 0 0;border-width:1px 0 0;background:rgba(18,22,29,.95)}
   body.tall #panel,body.tall #tool{height:80vh;height:80dvh}
@@ -423,11 +442,22 @@ body.clean.touch #b_show{display:block;position:fixed;right:10px;top:calc(10px +
 <nav id="rail" class="glass" aria-label="Panels">
   <button data-tab="view" title="View style, environment, visibility, camera"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>View</span></button>
   <button data-tab="sun" title="Sun and location"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Sun</span></button>
-  <button data-tab="tools" title="Measure, coordination, material, comment, presets, export"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg><span>Tools</span></button>
+  <button class="tabtools" data-tab="tools" title="Measure, coordination, material, comment, presets, export"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg><span>Tools</span></button>
+  <hr>
+  <button class="pc" data-tool="measure" title="Lengths, angles, laser (M)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg><span>Measure</span></button>
+  <button class="pc" data-tool="section" title="Section boxes and X Y Z cuts"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 12l8 4.5 8-4.5" stroke-dasharray="3 2"/></svg><span>Section</span></button>
+  <button class="pc" data-tool="clash" title="Coordination: clash check, linked models included"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="12" height="12" rx="1"/><rect x="9" y="9" width="12" height="12" rx="1"/></svg><span>Clashes</span></button>
+  <button class="pc" data-tool="mat" title="Change materials in this view"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span>Material</span></button>
+  <button class="pc" data-tool="note" title="Pinned comments (C)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Comment</span></button>
+  <button class="pc" data-tool="preset" title="Save and load set-ups"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg><span>Presets</span></button>
+  <button class="pc" id="r_export" title="HTML file, screenshot, 4K, video"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M12 3v12M7 8l5-5 5 5"/></svg><span>Export</span></button>
+  <hr>
   <button id="t_issue" data-tab="issues" title="Issues: status, who, due date, BCF"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/></svg><span>Issues</span></button>
+  <button class="pc" data-tool="acc" title="Save reports into ACC Docs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><path d="M12 16v-5M9.5 13.5L12 11l2.5 2.5"/></svg><span>ACC</span></button>
   <button data-tab="more" title="Full screen, hide panels, help"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span>More</span></button>
 </nav>
 <div id="fabs">
+  <button id="f_all" class="glass" title="Show all" aria-label="Show the whole model"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M18 3h4v4M6 21H2v-4"/></svg></button>
   <button id="f_kp" class="glass" title="Key plan" aria-label="Key plan"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4zM8 2v16M16 6v16"/></svg></button>
   <button id="f_fit" class="glass" title="Fit the model" aria-label="Fit the model"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="3"/></svg></button>
 </div>
@@ -542,11 +572,13 @@ body.clean.touch #b_show{display:block;position:fixed;right:10px;top:calc(10px +
   <section data-tab="tools">
     <div class="tiles">
       <button id="t_measure" title="Lengths, angles, laser (M)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg><span>Measure</span></button>
+      <button id="t_section" title="Section boxes and X Y Z cuts"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 12l8 4.5 8-4.5" stroke-dasharray="3 2"/></svg><span>Section</span></button>
       <button id="t_clash" title="Coordination: clash check, linked models included"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="12" height="12" rx="1"/><rect x="9" y="9" width="12" height="12" rx="1"/></svg><span>Coordination</span></button>
       <button id="t_mat" title="Change materials in this view"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span>Material</span></button>
       <button id="t_note" title="Pinned comments (C)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Comment</span></button>
       <button id="t_preset" title="Save and load set-ups"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg><span>Presets</span></button>
       <button id="b_capture" title="HTML file, screenshot, 4K, video"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M12 3v12M7 8l5-5 5 5"/></svg><span>Export</span></button>
+      <button id="t_acc" title="Save reports into ACC Docs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><path d="M12 16v-5M9.5 13.5L12 11l2.5 2.5"/></svg><span>ACC</span></button>
     </div>
   </section>
 
@@ -634,6 +666,7 @@ body.clean.touch #b_show{display:block;position:fixed;right:10px;top:calc(10px +
   <div class="gap"></div>
   <button id="b_proj" title="Perspective, ortho and standard views">Persp &#9652;</button>
   <button id="b_fit" title="Key F">Fit</button>
+  <button id="b_all" title="Show the whole model again (R)">Show all</button>
 </div>
 
 <div id="tool" class="glass">
@@ -672,6 +705,8 @@ body.clean.touch #b_show{display:block;position:fixed;right:10px;top:calc(10px +
     <tr><td>M</td><td>Measure: length, angle, laser X Y Z</td></tr>
     <tr><td>O</td><td>Switch perspective and ortho</td></tr>
     <tr><td>C</td><td>Comments</td></tr>
+    <tr><td>Section</td><td>Boxes and X Y Z cuts; drag the round handles</td></tr>
+    <tr><td>Show all</td><td>Unhides everything and switches the cuts off</td></tr>
   </table>
   <div class="note">Walking follows floors and stairs. Walls do not block you.</div>
 </div>
@@ -990,7 +1025,7 @@ function indexElements(){
   }
 }
 function clipped(x, y, z){
-  if (z > cutZ()) return true;
+  if (z > cutZ() || sectionClipped(x, y, z)) return true;
   if (FOCUS && (x < FOCUS.lo[0] || y < FOCUS.lo[1] || z < FOCUS.lo[2] ||
                 x > FOCUS.hi[0] || y > FOCUS.hi[1] || z > FOCUS.hi[2])) return true;
   var b = VIZ.box;
@@ -1097,8 +1132,23 @@ var CLIP = [
 "uniform float u_focusOn;",
 "uniform vec3 u_fmin;",
 "uniform vec3 u_fmax;",
+"uniform float u_cutOn;",
+"uniform vec3 u_cutMin;",
+"uniform vec3 u_cutMax;",
+"uniform int u_nbox;",
+"uniform vec3 u_sbMin[8];",
+"uniform vec3 u_sbMax[8];",
 "void clipTest(vec3 p){",
 "  if (p.z > u_cutZ) discard;",
+"  if (u_cutOn > 0.5 && (any(lessThan(p, u_cutMin)) || any(greaterThan(p, u_cutMax)))) discard;",
+"  if (u_nbox > 0){",
+"    bool kept = false;",
+"    for (int i = 0; i < 8; i++){",
+"      if (i >= u_nbox) break;",
+"      if (all(greaterThanEqual(p, u_sbMin[i])) && all(lessThanEqual(p, u_sbMax[i]))) kept = true;",
+"    }",
+"    if (!kept) discard;",
+"  }",
 "  if (u_focusOn > 0.5 && (any(lessThan(p, u_fmin)) || any(greaterThan(p, u_fmax)))) discard;",
 "  if (u_boxOn > 0.5){",
 "    vec3 q = u_boxR * p + u_boxT;",
@@ -1816,6 +1866,8 @@ function visibleBounds(){
       if (l < h){ lo[i] = l; hi[i] = h; }
     }
   }
+  var cut = sectionBounds(lo, hi);
+  lo = cut.lo; hi = cut.hi;
   hi[2] = Math.max(lo[2] + 0.1, Math.min(hi[2], cutZ()));
   return { lo:lo, hi:hi };
 }
@@ -1909,6 +1961,7 @@ function updateGround(){
 }
 function setClipUniforms(pr){
   gl.uniform1f(pr.u.u_cutZ, cutZ());
+  setSectionUniforms(pr);
   setBoxUniforms(pr, S.sbox ? VIZ.box : null);
   gl.uniform1f(pr.u.u_focusOn, FOCUS ? 1 : 0);
   if (FOCUS){
@@ -2448,8 +2501,17 @@ function wireInput(){
     if (e.pointerType === "touch"){
       document.body.classList.add("touch");
       fingers.set(e.pointerId, [e.clientX, e.clientY]);
-      if (fingers.size > 1){ drag = null; pinch = twoFingers(); e.preventDefault(); return; }
+      if (fingers.size > 1){
+        if (drag && drag.kind === "tool") drag.tool.up();
+        drag = null; pinch = twoFingers(); e.preventDefault(); return;
+      }
       pinch = null;
+    }
+    var grabber = activeTool();
+    if (grabber && grabber.down && grabber.down(e.clientX, e.clientY, e)){
+      drag = { kind:"tool", tool:grabber };
+      e.preventDefault();
+      return;
     }
     var kind = e.button === 0 ? "rot" : "pan";
     if (e.button === 2 && e.shiftKey) kind = "time";
@@ -2460,6 +2522,7 @@ function wireInput(){
   function slack(e){ return e.pointerType === "touch" ? 12 : 5; }   /* a finger wobbles */
   on(cv, "pointerup", function(e){
     if (lift(e)) return;
+    if (drag && drag.kind === "tool"){ drag.tool.up(); drag = null; return; }
     /* a press that did not travel is a click: a pin, the tool, or select */
     if (drag && drag.button === 0 && performance.now() - drag.t < 600 &&
         Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < slack(e)){
@@ -2471,7 +2534,11 @@ function wireInput(){
     }
     drag = null;
   });
-  on(cv, "pointercancel", function(e){ if (!lift(e)) drag = null; });
+  on(cv, "pointercancel", function(e){
+    if (lift(e)) return;
+    if (drag && drag.kind === "tool") drag.tool.up();
+    drag = null;
+  });
   /* the pointer resting on the model: snap marker, pin cursor */
   function hovering(){
     var at = hover;
@@ -2500,6 +2567,7 @@ function wireInput(){
       hover = [e.clientX, e.clientY];
       return;
     }
+    if (drag.kind === "tool"){ drag.tool.drag(e.clientX, e.clientY); return; }
     var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY;
     if (!dx && !dy) return;
@@ -2569,7 +2637,7 @@ function wireInput(){
     }
     else if (e.code === "KeyX" || e.code === "Delete") hideSelection();
     else if (e.code === "KeyZ") isolateSelection();
-    else if (e.code === "KeyR") showAll();
+    else if (e.code === "KeyR") showEverything();
     else if (e.code === "KeyH") setClean(!document.body.classList.contains("clean"));
     else if (e.code === "KeyP") shot();
     else if (e.code === "KeyM") openTool("measure");
@@ -2833,6 +2901,7 @@ function applyState(){
     clearTimeout(previewTimer);
     previewTimer = setTimeout(drawPreview, 30);
   }
+  markShowAll();
 }
 
 /* ==================================================================
@@ -3470,7 +3539,7 @@ function wireElements(){
     $("p_canvas").style.cursor = pv.close ? "zoom-out" : "zoom-in";
     drawPreview();
   });
-  on($("v_all"), "click", showAll);
+  ["v_all","b_all","f_all"].forEach(function(id){ on($(id), "click", showEverything); });
   on($("v_undo"), "click", function(){ fixes = {}; saveFixes(); applyState(); if (sel.length) showInfo(); toast("Glitch fixes undone"); });
   if (!VIEWS.length) $("a_prev").style.display = "none";
   buildVV();
@@ -3957,6 +4026,7 @@ function syncUI(){
   setOutput("eyeh", S.eyeh.toFixed(2) + " m");
   setOutput("fill", Math.round(S.fill*100) + "%");
   setOutput("cut", S.cut >= 1000 ? "off" : (cutZ() - bmin[2]).toFixed(1) + " m");
+  markShowAll();
   setOutput("gz", (groundZ() - (VIZ.ground !== null && VIZ.ground !== undefined ? VIZ.ground : bmin[2])).toFixed(1) + " m");
 }
 function sunReadout(){
@@ -4062,8 +4132,8 @@ function render4k(){
   invalidate();
   toast("Rendering 4K - hold still\u2026");
 }
-function captureMenu(){
-  openMenu($("b_capture"), [
+function captureMenu(anchor){
+  openMenu(anchor && anchor.nodeType ? anchor : $("b_capture"), [
     ["HTML file (opens without Revit)", exportHtml],
     null,
     ["Screenshot  (P)", shot],
@@ -4074,7 +4144,7 @@ function captureMenu(){
   ]);
 }
 function wireTools(){
-  ["measure","clash","mat","note","preset"].forEach(function(k){
+  ["measure","section","clash","mat","note","preset","acc"].forEach(function(k){
     on($("t_" + k), "click", function(){ closeMenu(); openTool(k); });
   });
   on($("tool_close"), "click", closeTool);
@@ -4321,6 +4391,7 @@ function openTool(name){
   markToolButtons();
   layout();
   redrawOverlay();
+  if (t.opened) t.opened();
 }
 function closeTool(){
   if (!TOOL.name) return;
@@ -4329,7 +4400,8 @@ function closeTool(){
   document.body.classList.remove("tool");
   $("gl").style.cursor = "";
   if (t.close) t.close();
-  if (UI.tab === "issues") UI.open = false;          /* nothing else lives under Issues */
+  if (!PHONE.matches){ UI.open = false; UI.tab = "view"; }   /* a tool from the rail leaves nothing behind */
+  else if (UI.tab === "issues") UI.open = false;     /* nothing else lives under Issues */
   markToolButtons();
   layout();
   redrawOverlay();
@@ -4364,7 +4436,9 @@ function openMenu(anchor, items){
   var r = anchor.getBoundingClientRect(), h = m.offsetHeight;
   var top = r.top - h - 8;
   if (top < 8) top = r.bottom + 8 + h <= window.innerHeight - 8 ? r.bottom + 8 : Math.max(8, window.innerHeight - h - 8);
-  m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.left)) + "px";
+  var left = r.left;
+  if ($("rail").contains(anchor) && !PHONE.matches){ left = r.left - m.offsetWidth - 10; top = Math.max(8, Math.min(r.top, window.innerHeight - h - 8)); }
+  m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, left)) + "px";
   m.style.top = top + "px";
 }
 function closeMenu(){ $("menu").style.display = "none"; }
@@ -4517,6 +4591,7 @@ function drawBox(g, b, colour, width){
 /* everything drawn over the picture */
 function paintOverlay(g){
   selectionBoxes(g);
+  paintSections(g);
   paintMeasures(g);
   if (!ISSUES.shot){ paintClashes(g); paintPins(g); }
   paintIssues(g);
@@ -5261,7 +5336,8 @@ function clashRows(){
              ignored:!!CLASH.ignored[pairKey(r)] };
   });
 }
-function exportClashCsv(){
+function exportClashCsv(){ saveBlob.apply(null, buildClashCsv()); }
+function buildClashCsv(){
   function cell(v){ return "\"" + String(v).replace(/"/g, "\"\"") + "\""; }
   var lines = [["No","Categories","Level","Model A","Element A","Id A","Model B","Element B","Id B","Overlap mm",
                 "Status"].map(cell).join(",")];
@@ -5269,9 +5345,10 @@ function exportClashCsv(){
     lines.push([r.n, r.group.replace("\u2715", "x"), r.level, r.modelA, r.a, r.idA, r.modelB, r.b, r.idB, r.size,
                 r.ignored ? "Ignored" : "Open"].map(cell).join(","));
   });
-  saveBlob(fileName("coordination", "csv"), new Blob(["\ufeff" + lines.join("\r\n")], { type:"text/csv" }));
+  return [fileName("coordination", "csv"), new Blob(["\ufeff" + lines.join("\r\n")], { type:"text/csv" })];
 }
-function exportClashHtml(){
+function exportClashHtml(){ saveBlob.apply(null, buildClashHtml()); }
+function buildClashHtml(){
   var rows = clashRows().map(function(r){
     return "<tr><td>" + [r.n, r.group, r.level, r.modelA, r.a, r.modelB, r.b, r.size + " mm",
                          r.ignored ? "Ignored" : "Open"]
@@ -5284,7 +5361,7 @@ function exportClashHtml(){
     escapeHtml(new Date().toLocaleString()) + " \u00b7 " + clashRows().length + " clash(es), tolerance " + CLASH.tol +
     " mm</p><table><tr><th>#</th><th>Categories</th><th>Level</th><th>Model A</th><th>Element A</th><th>Model B</th><th>Element B</th>" +
     "<th>Overlap</th><th>Status</th></tr>" + rows + "</table>";
-  saveBlob(fileName("coordination", "html"), new Blob([page], { type:"text/html" }));
+  return [fileName("coordination", "html"), new Blob([page], { type:"text/html" })];
 }
 
 function paintClashes(g){
@@ -5627,20 +5704,25 @@ TOOLS.mat = {
    ================================================================== */
 var NOTES = { list:[], current:null, pins:true };
 
-function loadNotes(){ NOTES.list = stored(modelKey("deeviz-notes"), []).filter(validNote); }
-function saveNotes(){ return store(modelKey("deeviz-notes"), NOTES.list); }
+function loadNotes(){ NOTES.list = stored(modelKey("deeviz-notes"), []).filter(validNote).map(rebaseItem); }
+function saveNotes(changed){
+  if (changed) changed.mod = new Date().toISOString();
+  return store(modelKey("deeviz-notes"), NOTES.list);
+}
 function validNote(n){
   return n && typeof n.text === "string" && Array.isArray(n.p) && n.p.length === 3 &&
          n.p.every(function(v){ return typeof v === "number"; });
 }
 function cameraNow(){
   return { mode:cam.mode, eye:cam.eye.slice(), yaw:cam.yaw, pitch:cam.pitch, dist:cam.dist,
-           fov:S.fov, ortho:!!S.ortho };
+           fov:S.fov, ortho:!!S.ortho, o:ORIGIN.slice(),
+           sec:SECTIONS.list.filter(function(s){ return s.on; }).map(function(s){ return sectionHere(s); }) };
 }
 function goCamera(c){
   if (!c || !Array.isArray(c.eye)) return;
   setMode(c.mode === "walk" || c.mode === "fly" ? c.mode : "orbit");
-  cam.eye = c.eye.slice(0, 3); cam.yaw = +c.yaw || 0; cam.pitch = +c.pitch || 0; cam.dist = +c.dist || 10;
+  if (Array.isArray(c.sec)) useSections(c.sec, c.o);
+  cam.eye = v3add(c.eye.slice(0, 3), shiftOf(c.o)); cam.yaw = +c.yaw || 0; cam.pitch = +c.pitch || 0; cam.dist = +c.dist || 10;
   if (c.fov) S.fov = clamp(+c.fov, 25, 100);
   floorCheck = 0;
   syncUI();
@@ -5724,7 +5806,7 @@ function noteClick(x, y){
   var r = rayAt(x, y), hit = castRay(r.o, r.d);
   if (!hit) return toast("Click on the model to pin a comment there");
   askComment(x, y, "", function(text, who){
-    var note = { id:Date.now().toString(36), p:hit.p, el:elKey(hit.el), on:describe(hit.el), text:text, who:who,
+    var note = { id:uid(), o:ORIGIN.slice(), p:hit.p, el:elKey(hit.el), on:describe(hit.el), text:text, who:who,
                  at:new Date().toISOString(), done:false, cam:cameraNow() };
     NOTES.list.push(note);
     NOTES.current = note; NOTES.pins = true;
@@ -5739,17 +5821,18 @@ function noteDate(n){
   return isNaN(d) ? "" : d.toLocaleDateString() + " " + d.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
 }
 function safeImage(src){ return typeof src === "string" && src.indexOf("data:image/") === 0 ? src : ""; }
-function exportNotesHtml(){
+function exportNotesHtml(){ saveBlob.apply(null, buildNotesHtml()); }
+function buildNotesHtml(){
   var cards = NOTES.list.map(function(n, i){
     return "<div class='c'>" + (safeImage(n.img) ? "<img src='" + escapeHtml(n.img) + "'>" : "") +
-      "<div><h3>#" + (i+1) + (n.done ? " (resolved)" : "") + "</h3><p>" + escapeHtml(n.text).replace(/\n/g, "<br>") +
+      "<div><h3>#" + (n.n || i+1) + (n.done ? " (resolved)" : "") + "</h3><p>" + escapeHtml(n.text).replace(/\n/g, "<br>") +
       "</p><small>" + escapeHtml([n.who, noteDate(n), n.on].filter(Boolean).join(" \u00b7 ")) + "</small></div></div>";
   }).join("");
   var page = "<!DOCTYPE html><meta charset='utf-8'><title>Comments</title><style>body{font:14px Segoe UI,sans-serif;margin:24px}" +
     ".c{display:flex;gap:16px;border:1px solid #ccc;border-radius:8px;padding:12px;margin:12px 0;page-break-inside:avoid}" +
     "img{width:360px;height:auto;align-self:flex-start}small{color:#666}</style><h2>Comments</h2><p>" +
     escapeHtml((DATA.model || "") + " \u00b7 " + (DATA.view || "")) + "</p>" + cards;
-  saveBlob(fileName("comments", "html"), new Blob([page], { type:"text/html" }));
+  return [fileName("comments", "html"), new Blob([page], { type:"text/html" })];
 }
 function importNotes(text){
   var got;
@@ -5758,7 +5841,7 @@ function importNotes(text){
   if (!list.length) return toast("No comments in that file");
   NOTES.list.forEach(function(n){ have[n.id] = 1; });
   var fresh = list.filter(function(n){ return !have[n.id]; });
-  NOTES.list = NOTES.list.concat(fresh);
+  NOTES.list = NOTES.list.concat(fresh.map(rebaseItem));
   saveNotes(); refreshTool();
   toast(fresh.length + " comment(s) added");
 }
@@ -5767,6 +5850,7 @@ TOOLS.note = {
   open:function(body){
     add(body, node("div", "note", "Click on the model to pin a comment. Each one remembers the view you were in."),
         checkRow("Show pins", NOTES.pins, function(v){ NOTES.pins = v; redrawOverlay(); }));
+    if (NOTES.list.length || Object.keys(gone()).length) body.appendChild(revitBar());
     var list = node("div", "cards");
     NOTES.list.forEach(function(n, i){
       var card = node("div", "card" + (n === NOTES.current ? " on" : "") + (n.done ? " done" : ""));
@@ -5782,14 +5866,15 @@ TOOLS.note = {
       var sure = false;
       var del = button("Delete", function(){
         if (!sure){ sure = true; del.textContent = "Sure?"; return; }
-        NOTES.list.splice(NOTES.list.indexOf(n), 1); saveNotes(); refreshTool();
+        NOTES.list.splice(NOTES.list.indexOf(n), 1); forget(n.id, "comment"); saveNotes(); refreshTool();
       });
       add(card, add(node("div", "btns"),
         button("Go to view", function(){ NOTES.current = n; goCamera(n.cam); refreshTool(); }),
         button("Edit", function(e){
-          askComment(e.clientX - 260, e.clientY, n.text, function(text){ n.text = text; saveNotes(); refreshTool(); });
+          askComment(e.clientX - 260, e.clientY, n.text, function(text){ n.text = text; saveNotes(n); refreshTool(); });
         }),
-        button(n.done ? "Reopen" : "Resolve", function(){ n.done = !n.done; saveNotes(); refreshTool(); }),
+        button(n.done ? "Reopen" : "Resolve", function(){ n.done = !n.done; saveNotes(n); refreshTool(); }),
+        inRevit(n.id) ? button("Show in Revit", function(){ showInRevit(n.id); }) : null,
         button("Make issue", function(){ issueFromNote(n); }),
         del));
       list.appendChild(card);
@@ -5836,7 +5921,9 @@ function cleanIssue(i){
   if (!i.guid) i.guid = guid();
   return i;
 }
-function loadIssues(){ ISSUES.list = stored(modelKey("deeviz-issues"), []).filter(validIssue).map(cleanIssue); }
+function loadIssues(){
+  ISSUES.list = stored(modelKey("deeviz-issues"), []).filter(validIssue).map(cleanIssue).map(rebaseItem);
+}
 /* changed: the issue just edited, so that a newer copy wins when files are merged */
 function saveIssues(changed){
   if (changed) changed.mod = new Date().toISOString();
@@ -5861,7 +5948,7 @@ function createIssue(fields){
   var n = nextIssueNumber();
   var issue = Object.assign({ id:uid(), guid:guid(), n:n, title:"Issue " + n, desc:"", status:"Open",
       priority:"Normal", who:"", due:"", by:authorName(), at:new Date().toISOString(),
-      p:null, els:[], on:"", clash:"", cam:cameraNow(), img:"", replies:[] }, fields);
+      p:null, els:[], on:"", clash:"", cam:cameraNow(), img:"", replies:[], o:ORIGIN.slice() }, fields);
   ISSUES.list.push(issue);
   ISSUES.current = issue; ISSUES.editing = issue.id; ISSUES.placing = false; ISSUES.pins = true; ISSUES.show = "";
   ISSUES.shot = issue;                  /* the picture shows this issue alone */
@@ -6023,10 +6110,11 @@ function issueCard(issue, steps){
   var sure = false;
   var del = button("Delete", function(){
     if (!sure){ sure = true; del.textContent = "Sure?"; return; }
-    ISSUES.list.splice(ISSUES.list.indexOf(issue), 1); saveIssues(); refreshTool();
+    ISSUES.list.splice(ISSUES.list.indexOf(issue), 1); forget(issue.id, "issue"); saveIssues(); refreshTool();
   });
   var acts = add(node("div", "btns"),
     steps ? null : button("Go to view", function(){ goIssue(issue); }),
+    inRevit(issue.id) ? button("Show in Revit", function(){ showInRevit(issue.id); }) : null,
     button("Edit", function(){ ISSUES.editing = issue.id; ISSUES.current = issue; refreshTool(); }),
     button("Reply", function(e){
       askComment(e.clientX - 260, e.clientY, "", function(text, by){
@@ -6051,7 +6139,8 @@ function issueRows(){
             i.replies.map(function(r){ return (r.by ? r.by + ": " : "") + r.text; }).join(" | ")];
   });
 }
-function exportIssuesCsv(){
+function exportIssuesCsv(){ saveBlob.apply(null, buildIssuesCsv()); }
+function buildIssuesCsv(){
   function cell(v){
     var t = String(v === undefined ? "" : v);
     if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;            /* not a formula */
@@ -6059,9 +6148,10 @@ function exportIssuesCsv(){
   }
   var head = ["No","Title","Status","Priority","Assigned to","Due","Created by","Created","Elements","Description","Replies"];
   var lines = [head].concat(issueRows()).map(function(r){ return r.map(cell).join(","); });
-  saveBlob(fileName("issues", "csv"), new Blob(["\ufeff" + lines.join("\r\n")], { type:"text/csv" }));
+  return [fileName("issues", "csv"), new Blob(["\ufeff" + lines.join("\r\n")], { type:"text/csv" })];
 }
-function exportIssuesHtml(){
+function exportIssuesHtml(){ saveBlob.apply(null, buildIssuesHtml()); }
+function buildIssuesHtml(){
   var cards = ISSUES.list.map(function(i){
     var meta = [i.status, i.priority + " priority", i.who ? "For " + i.who : "", i.due ? "Due " + i.due : "",
                 i.by ? "By " + i.by : "", noteDate(i)].filter(Boolean).join(" \u00b7 ");
@@ -6077,7 +6167,7 @@ function exportIssuesHtml(){
     "</style><h2>Issues</h2><p>" + escapeHtml((DATA.model || "") + " \u00b7 " + (DATA.view || "")) + " \u00b7 " +
     escapeHtml(new Date().toLocaleString()) + " \u00b7 " + ISSUES.list.length + " issue(s), " +
     ISSUES.list.filter(function(i){ return !issueDone(i); }).length + " still open</p>" + cards;
-  saveBlob(fileName("issues", "html"), new Blob([page], { type:"text/html" }));
+  return [fileName("issues", "html"), new Blob([page], { type:"text/html" })];
 }
 
 /* a zip file with nothing squeezed: all that a .bcfzip needs */
@@ -6123,24 +6213,26 @@ function xmlText(t){ return escapeHtml(String(t).replace(/[\u0000-\u0008\u000b\u
 function xmlDate(t){ var d = new Date(t); return (isNaN(d) ? new Date() : d).toISOString(); }
 /* the viewpoint in the model's own metres */
 function bcfCamera(c){
-  var o = VIZ.origin || [0,0,0], cp = Math.cos(c.pitch);
+  var at = toModel(c.eye, c.o), cp = Math.cos(c.pitch);
   var f = [cp*Math.cos(c.yaw), cp*Math.sin(c.yaw), Math.sin(c.pitch)];
   var u = v3cross([Math.sin(c.yaw), -Math.cos(c.yaw), 0], f);
   function xyz(name, v){
     return "<" + name + "><X>" + v[0].toFixed(5) + "</X><Y>" + v[1].toFixed(5) + "</Y><Z>" + v[2].toFixed(5) + "</Z></" + name + ">";
   }
-  var common = xyz("CameraViewPoint", [c.eye[0]+o[0], c.eye[1]+o[1], c.eye[2]+o[2]]) +
+  var common = xyz("CameraViewPoint", at) +
                xyz("CameraDirection", f) + xyz("CameraUpVector", u);
   return c.ortho
     ? "<OrthogonalCamera>" + common + "<ViewToWorldScale>" + (2*Math.tan((c.fov || 55)*RAD/2)*c.dist).toFixed(4) +
       "</ViewToWorldScale></OrthogonalCamera>"
     : "<PerspectiveCamera>" + common + "<FieldOfView>" + (c.fov || 55) + "</FieldOfView></PerspectiveCamera>";
 }
-function bcfFiles(issue, shot){
+/* acc: the shorter title and description ACC accepts */
+function bcfFiles(issue, shot, acc){
   var enc = new TextEncoder(), head = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
   var view = guid(), author = issue.by || "DeeViz", files = [];
   var picked = issueElements(issue).map(function(e){
-    return "<Component><OriginatingSystem>" + xmlText(isLinked(e) ? "Revit link: " + sourceOf(e) : "Autodesk Revit") +
+    var ifc = VIZ.ifc && VIZ.ifc[e];
+    return "<Component" + (ifc ? " IfcGuid=\"" + xmlText(ifc) + "\"" : "") + "><OriginatingSystem>" + xmlText(isLinked(e) ? "Revit link: " + sourceOf(e) : "Autodesk Revit") +
            "</OriginatingSystem><AuthoringToolId>" + els[e][4] + "</AuthoringToolId></Component>";
   }).join("");
   var comments = issue.replies.map(function(r){
@@ -6148,12 +6240,12 @@ function bcfFiles(issue, shot){
            "</Author><Comment>" + xmlText(r.text) + "</Comment><Viewpoint Guid=\"" + view + "\"/></Comment>";
   }).join("");
   var markup = head + "<Markup><Topic Guid=\"" + xmlText(issue.guid) + "\" TopicType=\"" + (issue.clash ? "Clash" : "Issue") +
-    "\" TopicStatus=\"" + xmlText(issue.status) + "\"><Title>" + xmlText(issue.title) + "</Title><Priority>" +
+    "\" TopicStatus=\"" + xmlText(issue.status) + "\"><Title>" + xmlText(acc ? issue.title.slice(0, 100) : issue.title) + "</Title><Priority>" +
     xmlText(issue.priority) + "</Priority><Index>" + (issue.n || 0) + "</Index><CreationDate>" + xmlDate(issue.at) +
     "</CreationDate><CreationAuthor>" + xmlText(author) + "</CreationAuthor>" +
     (issue.due ? "<DueDate>" + xmlText(issue.due) + "T00:00:00Z</DueDate>" : "") +
     (issue.who ? "<AssignedTo>" + xmlText(issue.who) + "</AssignedTo>" : "") +
-    (issue.desc ? "<Description>" + xmlText(issue.desc) + "</Description>" : "") + "</Topic>" + comments +
+    (issue.desc ? "<Description>" + xmlText(acc ? issue.desc.slice(0, 1000) : issue.desc) + "</Description>" : "") + "</Topic>" + comments +
     "<Viewpoints Guid=\"" + view + "\"><Viewpoint>viewpoint.bcfv</Viewpoint>" +
     (shot ? "<Snapshot>snapshot.png</Snapshot>" : "") + "</Viewpoints></Markup>";
   var viewpoint = head + "<VisualizationInfo Guid=\"" + view + "\"><Components>" +
@@ -6180,20 +6272,37 @@ function pngBytes(src){
     img.src = src;
   });
 }
-function exportBcf(){
-  var list = ISSUES.list.slice();
+function bcfArchive(list, acc){
   return Promise.all(list.map(function(i){ return pngBytes(i.img); })).then(function(shots){
     var files = [["bcf.version", new TextEncoder().encode("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
                   "<Version VersionId=\"2.1\"><DetailedVersion>2.1</DetailedVersion></Version>")]];
-    list.forEach(function(issue, k){ files = files.concat(bcfFiles(issue, shots[k])); });
-    saveBlob(fileName("issues", "bcfzip"), zipStore(files));
+    list.forEach(function(issue, k){ files = files.concat(bcfFiles(issue, shots[k], acc)); });
+    return zipStore(files);
+  });
+}
+function exportBcf(){
+  var list = ISSUES.list.slice();
+  return bcfArchive(list).then(function(zip){
+    saveBlob(fileName("issues", "bcfzip"), zip);
     toast(list.length + " issue(s) written as BCF 2.1");
   });
+}
+/* ACC imports files ending .bcf, sixty issues at most each */
+function buildAccBcf(){
+  var parts_ = [];
+  for (var i = 0; i < ISSUES.list.length; i += 60) parts_.push(ISSUES.list.slice(i, i + 60));
+  return Promise.all(parts_.map(function(list, k){
+    return bcfArchive(list, true).then(function(zip){
+      var name = fileName("issues-for-ACC", "bcf");
+      if (parts_.length > 1) name = name.replace(/\.bcf$/, "-" + (k+1) + ".bcf");
+      return [name, zip];
+    });
+  }));
 }
 function importIssues(text){
   var got;
   try { got = JSON.parse(text); } catch (e) { return toast("That is not a DeeViz issues file"); }
-  var list = (got && got.issues || []).filter(validIssue).map(cleanIssue);
+  var list = (got && got.issues || []).filter(validIssue).map(cleanIssue).map(rebaseItem);
   if (!list.length) return toast("No issues in that file");
   var added = 0, updated = 0;
   list.forEach(function(issue){
@@ -6230,17 +6339,18 @@ TOOLS.issue = {
     var seg = !ISSUES.list.length ? null : add(node("div", "seg"),
         button("One at a time", function(){ ISSUES.all = false; refreshTool(); }, one ? "on" : ""),
         button("List (" + shown.length + ")", function(){ ISSUES.all = true; refreshTool(); }, one ? "" : "on"));
+    var sync_ = ISSUES.list.length || Object.keys(gone()).length ? revitBar() : null;
     var list = node("div", "cards");
     if (!one){
       shown.forEach(function(issue){ list.appendChild(issueCard(issue)); });
-      add(body, make, how, seg, pickShow, pins, list);
+      add(body, sync_, make, how, seg, pickShow, pins, list);
     } else {
       var at = Math.max(0, shown.indexOf(ISSUES.current));
       if (shown.length) list.appendChild(issueCard(shown[at], { at:at, of:shown.length, go:function(by){
         goIssue(shown[(at + by + shown.length) % shown.length]);
       } }));
       else list.appendChild(node("div", "note", "No issue has this status."));
-      add(body, seg, list, make, pickShow, pins);
+      add(body, sync_, seg, list, make, pickShow, pins);
     }
     var foot = node("div", "btns");
     if (ISSUES.list.length)
@@ -6441,7 +6551,7 @@ function capturePreset(name){
   return { id:uid(), name:name, model:DATA.model || "", at:new Date().toISOString(), look:look, cam:cameraNow(),
            vis:{ off:vgCopy(hid), ovr:vgCopy(ovr), fixes:vgCopy(fixes), temp:hidden },
            mats:vgCopy(MATS.edits), notes:plain(NOTES.list), issues:plain(ISSUES.list),
-           meas:{ items:plain(MEAS.items), mm:MEAS.mm }, clash:captureClash() };
+           meas:{ items:plain(MEAS.items), mm:MEAS.mm }, clash:captureClash(), sec:plain(SECTIONS.list) };
 }
 /* entries from the preset replace those with the same id; the rest stay */
 function mergeById(list, more){
@@ -6472,17 +6582,21 @@ function applyPreset(p, what){
       if (e !== undefined) tempHidden[e] = 1;
     });
   }
+  if (what.vis && Array.isArray(p.sec)){
+    SECTIONS.list = p.sec.filter(validSection).map(function(s){ return sectionHere(s); });
+    saveSections(); sectionsChanged();
+  }
   if (what.mats && p.mats){
     MATS.edits = vgCopy(p.mats);
     store(modelKey("deeviz-mats"), MATS.edits);
   }
   if (same){
     if (what.notes && p.notes){
-      NOTES.list = mergeById(NOTES.list, plain(p.notes).filter(validNote));
+      NOTES.list = mergeById(NOTES.list, plain(p.notes).filter(validNote).map(rebaseItem));
       saveNotes();
     }
     if (what.notes && p.issues){
-      ISSUES.list = mergeById(ISSUES.list, plain(p.issues).filter(validIssue).map(cleanIssue));
+      ISSUES.list = mergeById(ISSUES.list, plain(p.issues).filter(validIssue).map(cleanIssue).map(rebaseItem));
       saveIssues();
     }
     if (what.meas && p.meas){
@@ -6590,11 +6704,16 @@ function sharedData(){
            state:capturePreset("Shared view"),
            presets:presets().filter(function(p){ return p.model === (DATA.model || ""); }) };
 }
+function buildShared(){
+  return [fileName("shared", "html"), new Blob([sharedPage()], { type:"text/html" })];
+}
 function sharedPage(){
   /* no "<" and no "/" may reach the script as they are */
   var json = JSON.stringify(sharedData()).replace(/\x3c/g, "\\u003c").replace(/\//g, "\\/");
   var code = SHELL.code.textContent.replace(/var SAVED = \/\*SAVED\*\/[\s\S]*?\/\*END-SAVED\*\/;/,
-    function(){ return "var SAVED = /*SAV" + "ED*/" + json + "/*END-SAV" + "ED*/;"; });
+    function(){ return "var SAVED = /*SAV" + "ED*/" + json + "/*END-SAV" + "ED*/;"; })
+    .replace(/var LINK = \/\*LINK\*\/[\s\S]*?\/\*END-LINK\*\/;/,
+             function(){ return "var LINK = /*LI" + "NK*/null/*END-LI" + "NK*/;"; });
   var at = SHELL.html.lastIndexOf("\x3c/body>");
   return "<!DOCTYPE html>\n" + SHELL.html.slice(0, at) + "\x3cscript>" + code + "\x3c/script>\n" + SHELL.html.slice(at);
 }
@@ -6628,6 +6747,697 @@ function openShared(){
 }
 
 /* ==================================================================
+   section boxes and X Y Z cuts, as many as wanted. Boxes add up (what is
+   inside any of them shows); every cut then trims what is left.
+   ================================================================== */
+var ORIGIN = isPoint3(VIZ.origin) ? VIZ.origin : [0,0,0];
+var SECTIONS = { list:[], current:null };
+var CLIPNOW = { boxes:[], lo:[-1e9,-1e9,-1e9], hi:[1e9,1e9,1e9], cutting:false };
+var MAX_BOXES = 8, AXES = ["X","Y","Z"];
+
+function isPoint3(p){ return Array.isArray(p) && p.length === 3 && p.every(function(v){ return typeof v === "number"; }); }
+/* what was stored while the scene had another origin, moved to this one */
+function shiftOf(o){ return isPoint3(o) ? [o[0]-ORIGIN[0], o[1]-ORIGIN[1], o[2]-ORIGIN[2]] : [0,0,0]; }
+function rebaseItem(x){
+  if (x.p && x.o) x.p = v3add(x.p, shiftOf(x.o));
+  x.o = ORIGIN.slice();
+  return x;
+}
+function validSection(s){
+  if (!s || typeof s.id !== "string") return false;
+  if (s.type === "cut") return (s.axis === 0 || s.axis === 1 || s.axis === 2) && typeof s.at === "number";
+  return s.type === "box" && isPoint3(s.lo) && isPoint3(s.hi);
+}
+/* a copy of one section, in this scene's coordinates; o: the origin it was in */
+function sectionHere(s, o){
+  var c = JSON.parse(JSON.stringify(s)), d = shiftOf(o || s.o);
+  if (c.type === "cut") c.at += d[c.axis];
+  else { c.lo = v3add(c.lo, d); c.hi = v3add(c.hi, d); }
+  c.o = ORIGIN.slice();
+  return c;
+}
+function loadSections(){
+  SECTIONS.list = stored(modelKey("deeviz-sections"), []).filter(validSection).map(function(s){ return sectionHere(s); });
+  refreshClip();
+}
+function saveSections(){ store(modelKey("deeviz-sections"), SECTIONS.list); }
+/* the boxes and cuts that are on, ready for drawing and picking */
+function refreshClip(){
+  var lo = [-1e9,-1e9,-1e9], hi = [1e9,1e9,1e9], cutting = false;
+  SECTIONS.list.forEach(function(s){
+    if (!s.on || s.type !== "cut") return;
+    cutting = true;
+    if (s.flip) lo[s.axis] = Math.max(lo[s.axis], s.at);
+    else hi[s.axis] = Math.min(hi[s.axis], s.at);
+  });
+  CLIPNOW.boxes = SECTIONS.list.filter(function(s){ return s.on && s.type === "box"; }).slice(0, MAX_BOXES);
+  CLIPNOW.lo = lo; CLIPNOW.hi = hi; CLIPNOW.cutting = cutting;
+}
+function sectionsChanged(){
+  refreshClip();
+  shadow.key = "";
+  invalidate();
+  redrawOverlay();
+  markShowAll();
+}
+function sectionClipped(x, y, z){
+  var c = CLIPNOW;
+  if (c.cutting && (x < c.lo[0] || y < c.lo[1] || z < c.lo[2] || x > c.hi[0] || y > c.hi[1] || z > c.hi[2])) return true;
+  if (!c.boxes.length) return false;
+  for (var i = 0; i < c.boxes.length; i++){
+    var b = c.boxes[i];
+    if (x >= b.lo[0] && y >= b.lo[1] && z >= b.lo[2] && x <= b.hi[0] && y <= b.hi[1] && z <= b.hi[2]) return false;
+  }
+  return true;
+}
+function setSectionUniforms(pr){
+  var c = CLIPNOW;
+  gl.uniform1f(pr.u.u_cutOn, c.cutting ? 1 : 0);
+  if (c.cutting){ gl.uniform3fv(pr.u.u_cutMin, c.lo); gl.uniform3fv(pr.u.u_cutMax, c.hi); }
+  gl.uniform1i(pr.u.u_nbox, c.boxes.length);
+  if (!c.boxes.length) return;
+  var lo = new Float32Array(MAX_BOXES*3), hi = new Float32Array(MAX_BOXES*3);
+  c.boxes.forEach(function(b, i){ lo.set(b.lo, i*3); hi.set(b.hi, i*3); });
+  gl.uniform3fv(pr.u.u_sbMin, lo);
+  gl.uniform3fv(pr.u.u_sbMax, hi);
+}
+/* the part of [lo, hi] the sections leave, for framing */
+function sectionBounds(lo, hi){
+  var c = CLIPNOW, l = lo.slice(), h = hi.slice();
+  if (c.boxes.length){
+    var ul = [1e30,1e30,1e30], uh = [-1e30,-1e30,-1e30];
+    c.boxes.forEach(function(b){
+      for (var a = 0; a < 3; a++){ ul[a] = Math.min(ul[a], b.lo[a]); uh[a] = Math.max(uh[a], b.hi[a]); }
+    });
+    for (var i = 0; i < 3; i++) if (Math.max(l[i], ul[i]) < Math.min(h[i], uh[i])){
+      l[i] = Math.max(l[i], ul[i]); h[i] = Math.min(h[i], uh[i]);
+    }
+  }
+  for (var a = 0; a < 3; a++) if (Math.max(l[a], c.lo[a]) < Math.min(h[a], c.hi[a])){
+    l[a] = Math.max(l[a], c.lo[a]); h[a] = Math.min(h[a], c.hi[a]);
+  }
+  return { lo:l, hi:h };
+}
+
+/* ---- making them ---- */
+/* the model without its strays: a drawing or an object far off must not
+   set how big a box is or how far a slider runs */
+var coreBox = null;
+function coreBounds(){
+  if (coreBox) return coreBox;
+  var list = [], mid = [[], [], []];
+  for (var i = 0; i < els.length; i++){
+    if (CAD_NAME.test(catOf(i))) continue;
+    var b = elementBox(i), c = [(b[0]+b[3])/2, (b[1]+b[4])/2, (b[2]+b[5])/2];
+    list.push({ b:b, c:c });
+    for (var a = 0; a < 3; a++) mid[a].push(c[a]);
+  }
+  function order(x, y){ return x - y; }
+  var m = mid.map(function(v){ return v.sort(order)[v.length >> 1] || 0; });
+  var far = list.map(function(e){ return v3len(v3sub(e.c, m)); }).sort(order);
+  /* four times as far out as nine elements in ten is a stray */
+  var limit = 4*Math.max(5, far[Math.floor(far.length*0.9)] || 0);
+  var lo = [1e30,1e30,1e30], hi = [-1e30,-1e30,-1e30];
+  list.forEach(function(e){
+    if (v3len(v3sub(e.c, m)) > limit) return;
+    for (var a = 0; a < 3; a++){ lo[a] = Math.min(lo[a], e.b[a]); hi[a] = Math.max(hi[a], e.b[3+a]); }
+  });
+  coreBox = lo[0] > hi[0] ? { lo:bmin.slice(), hi:bmax.slice() } : { lo:lo, hi:hi };
+  return coreBox;
+}
+function sectionName(prefix){
+  var n = 1;
+  function taken(name){ return SECTIONS.list.some(function(s){ return s.name === name; }); }
+  while (taken(prefix + " " + n)) n++;
+  return prefix + " " + n;
+}
+function boxOfElements(list, pad){
+  var lo = [1e30,1e30,1e30], hi = [-1e30,-1e30,-1e30];
+  list.forEach(function(e){
+    var b = elementBox(e);
+    for (var a = 0; a < 3; a++){ lo[a] = Math.min(lo[a], b[a]); hi[a] = Math.max(hi[a], b[3+a]); }
+  });
+  return { lo:[lo[0]-pad, lo[1]-pad, lo[2]-pad], hi:[hi[0]+pad, hi[1]+pad, hi[2]+pad] };
+}
+function addSectionBox(fromSelection){
+  if (fromSelection && !sel.length) return toast("Click an element first, then make the box around it");
+  if (SECTIONS.list.filter(function(s){ return s.type === "box"; }).length >= MAX_BOXES)
+    return toast("Eight section boxes is the most: delete one first");
+  var box;
+  if (sel.length) box = boxOfElements(sel, 0.6);
+  else {
+    var b = coreBounds(), whole = !CLIPNOW.boxes.length;
+    if (whole) box = { lo:v3sub(b.lo, [0.5,0.5,0.5]), hi:v3add(b.hi, [0.5,0.5,0.5]) };
+    else {
+      /* another box beside the first: a part of the model round what you look at */
+      var t = target(), half = v3mul(v3sub(b.hi, b.lo), 0.18);
+      var c = [clamp(t[0], b.lo[0], b.hi[0]), clamp(t[1], b.lo[1], b.hi[1]), clamp(t[2], b.lo[2], b.hi[2])];
+      box = { lo:v3sub(c, half), hi:v3add(c, half) };
+    }
+  }
+  var s = { id:uid(), name:sectionName("Box"), type:"box", on:true, lines:true,
+            lo:box.lo, hi:box.hi, o:ORIGIN.slice() };
+  SECTIONS.list.push(s);
+  SECTIONS.current = s.id;
+  saveSections(); sectionsChanged(); refreshTool();
+}
+function addCut(axis){
+  var b = coreBounds();
+  var s = { id:uid(), name:sectionName("Cut " + AXES[axis]), type:"cut", axis:axis, on:true, lines:true, flip:false,
+            at:(b.lo[axis] + b.hi[axis])/2, o:ORIGIN.slice() };
+  SECTIONS.list.push(s);
+  SECTIONS.current = s.id;
+  saveSections(); sectionsChanged(); refreshTool();
+}
+function currentSection(){
+  return SECTIONS.list.filter(function(s){ return s.id === SECTIONS.current; })[0] || null;
+}
+/* switch to exactly the sections a viewpoint was seen with */
+function useSections(saved, o){
+  SECTIONS.list.forEach(function(s){ s.on = false; });
+  saved.filter(validSection).forEach(function(s){
+    var copy = sectionHere(s, o);
+    copy.on = true;
+    var at = SECTIONS.list.map(function(x){ return x.id; }).indexOf(copy.id);
+    if (at < 0) SECTIONS.list.push(copy); else SECTIONS.list[at] = copy;
+  });
+  saveSections(); sectionsChanged();
+}
+
+/* ---- on the model: outlines, and handles that drag the faces ---- */
+function sectionHandles(s){
+  var out = [];
+  if (s.type === "cut"){
+    var core_ = coreBounds(), p = v3mul(v3add(core_.lo, core_.hi), 0.5);
+    p[s.axis] = s.at;
+    return [{ p:p, axis:s.axis, key:"at" }];
+  }
+  for (var a = 0; a < 3; a++) ["lo","hi"].forEach(function(end){
+    var p = v3mul(v3add(s.lo, s.hi), 0.5);
+    p[a] = s[end][a];
+    out.push({ p:p, axis:a, key:end });
+  });
+  return out;
+}
+function paintSections(g){
+  if (TOOL.name !== "section" || ISSUES.shot) return;
+  SECTIONS.list.forEach(function(s){
+    if (!s.lines) return;
+    var mine = s.id === SECTIONS.current;
+    var colour = mine ? "#ffb347" : (s.on ? "rgba(120,190,255,.95)" : "rgba(190,190,190,.55)");
+    g.setLineDash(s.on ? [] : [5, 5]);
+    if (s.type === "box") drawBox(g, s.lo.concat(s.hi), colour, mine ? 2 : 1.3);
+    else {
+      var u = (s.axis + 1) % 3, v = (s.axis + 2) % 3;
+      var b = coreBounds();
+      var corner = [[b.lo[u],b.lo[v]], [b.hi[u],b.lo[v]], [b.hi[u],b.hi[v]], [b.lo[u],b.hi[v]]].map(function(c){
+        var p = [0,0,0];
+        p[s.axis] = s.at; p[u] = c[0]; p[v] = c[1];
+        return p;
+      });
+      corner.forEach(function(p, i){ line(g, p, corner[(i+1) % 4], colour, mine ? 2 : 1.3, s.on ? null : [5,5]); });
+    }
+    g.setLineDash([]);
+  });
+  var s = currentSection();
+  if (!s || !s.lines) return;
+  sectionHandles(s).forEach(function(h){
+    var at = project(h.p);
+    if (!at) return;
+    g.beginPath(); g.arc(at[0], at[1], 9, 0, Math.PI*2);
+    g.fillStyle = "#fff"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#d9822b"; g.stroke();
+    g.fillStyle = "#10141a"; g.font = "bold 10px Segoe UI, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(AXES[h.axis], at[0], at[1] + 0.5);
+    g.textBaseline = "alphabetic";
+  });
+}
+var sectionDrag = null;
+function sectionDown(x, y, e){
+  var s = currentSection();
+  if (!s || !s.lines || (e && e.button)) return false;
+  var reach = e && e.pointerType === "touch" ? 24 : 14, best = null;
+  sectionHandles(s).forEach(function(h){
+    var at = project(h.p);
+    if (!at) return;
+    var d = Math.hypot(at[0] - x, at[1] - y);
+    if (d < reach && (!best || d < best.d)) best = { h:h, at:at, d:d };
+  });
+  if (!best) return false;
+  var h = best.h, one = [0,0,0];
+  one[h.axis] = 1;
+  var next = project(v3add(h.p, one));
+  var dir = next ? [next[0] - best.at[0], next[1] - best.at[1]] : [0, -20];
+  /* a face seen edge on moves with an up and down drag instead */
+  if (Math.hypot(dir[0], dir[1]) < 4) dir = [0, -600/Math.max(1, cam.dist)];
+  sectionDrag = { s:s, h:h, x:x, y:y, dir:dir, start:h.key === "at" ? s.at : s[h.key][h.axis] };
+  return true;
+}
+function sectionMoveTo(s, key, axis, value){
+  if (key === "at") s.at = value;
+  else if (key === "lo") s.lo[axis] = Math.min(value, s.hi[axis] - 0.2);
+  else s.hi[axis] = Math.max(value, s.lo[axis] + 0.2);
+}
+function sectionDragged(x, y){
+  var d = sectionDrag;
+  if (!d) return;
+  var metres_ = ((x - d.x)*d.dir[0] + (y - d.y)*d.dir[1]) / (d.dir[0]*d.dir[0] + d.dir[1]*d.dir[1]);
+  sectionMoveTo(d.s, d.h.key, d.h.axis, d.start + metres_);
+  sectionsChanged();
+}
+function sectionUp(){
+  if (!sectionDrag) return;
+  sectionDrag = null;
+  saveSections(); refreshTool();
+}
+
+/* ---- the panel ---- */
+function sectionSlider(s, label, key, axis){
+  var row = node("div", "row"), range = node("input"), out = node("output");
+  var low = coreBounds().lo[axis] - 2, high = coreBounds().hi[axis] + 2;
+  function value(){ return key === "at" ? s.at : s[key][axis]; }
+  function show(){ out.textContent = (value() - coreBounds().lo[axis]).toFixed(1) + " m"; }
+  range.type = "range"; range.step = "0.05";
+  range.min = Math.min(low, value()); range.max = Math.max(high, value()); range.value = value();
+  range.setAttribute("aria-label", s.name + " " + label);
+  on(range, "input", function(){ sectionMoveTo(s, key, axis, +range.value); range.value = value(); show(); sectionsChanged(); });
+  on(range, "change", saveSections);
+  show();
+  return add(row, node("label", "", label), range, out);
+}
+function sectionCard(s){
+  var mine = s.id === SECTIONS.current;
+  var card = node("div", "card" + (mine ? " on" : "") + (s.on ? "" : " done"));
+  var name = button(s.name, function(){ SECTIONS.current = mine ? null : s.id; redrawOverlay(); refreshTool(); }, "plainname");
+  var sure = false;
+  var del = button("\u00d7", function(){
+    if (!sure){ sure = true; del.textContent = "Sure?"; return; }
+    SECTIONS.list.splice(SECTIONS.list.indexOf(s), 1);
+    saveSections(); sectionsChanged(); refreshTool();
+  }, "", "Delete");
+  add(card, add(node("div", "cardhead"), name, del),
+      add(node("div", "seg"),
+          button(s.on ? "Cutting" : "Off", function(){ s.on = !s.on; saveSections(); sectionsChanged(); refreshTool(); },
+                 s.on ? "on" : "", "Cut the model with it"),
+          button(s.lines ? "Outline shown" : "Outline hidden", function(){
+            s.lines = !s.lines; saveSections(); redrawOverlay(); refreshTool(); }, s.lines ? "on" : "")));
+  if (!mine) return card;
+  if (s.type === "cut"){
+    add(card, sectionSlider(s, AXES[s.axis] + " position", "at", s.axis),
+        add(node("div", "btns"), button("Keep the other side", function(){
+          s.flip = !s.flip; saveSections(); sectionsChanged(); })));
+  } else {
+    [0, 1, 2].forEach(function(a){
+      add(card, sectionSlider(s, AXES[a] + " from", "lo", a), sectionSlider(s, AXES[a] + " to", "hi", a));
+    });
+  }
+  return card;
+}
+TOOLS.section = {
+  title:"Section",
+  open:function(body){
+    add(body, add(node("div", "btns"), button("+ Section box", function(){ addSectionBox(false); }, "on"),
+                  button("Box on selection", function(){ addSectionBox(true); })),
+        add(node("div", "btns"), button("+ Cut X", function(){ addCut(0); }), button("+ Cut Y", function(){ addCut(1); }),
+            button("+ Cut Z", function(){ addCut(2); })));
+    if (!SECTIONS.list.length){
+      add(body, node("div", "note", "A section box keeps what is inside it; a cut removes everything past one plane. Add as many as you like."));
+      return;
+    }
+    add(body, node("div", "note", "Tap a name to edit it, then drag the round handles on the model or use the sliders. Boxes add up; cuts trim."));
+    var list = node("div", "cards");
+    SECTIONS.list.forEach(function(s){ list.appendChild(sectionCard(s)); });
+    body.appendChild(list);
+    add(body, add(node("div", "btns"),
+        button("All off", function(){
+          SECTIONS.list.forEach(function(s){ s.on = false; }); saveSections(); sectionsChanged(); refreshTool(); }),
+        button("All on", function(){
+          SECTIONS.list.forEach(function(s){ s.on = true; }); saveSections(); sectionsChanged(); refreshTool(); })));
+  },
+  close:function(){ sectionDrag = null; },
+  click:function(x, y, e){ clickSelect(x, y, !!e && (e.ctrlKey || e.metaKey || e.shiftKey)); },
+  down:sectionDown, drag:sectionDragged, up:sectionUp
+};
+
+/* ---- show all: one button that brings the whole model back ---- */
+function somethingOut(){
+  if (FOCUS || CLIPNOW.cutting || CLIPNOW.boxes.length || S.cut < 1000) return true;
+  if (Object.keys(hid).length) return true;
+  for (var i = 0; i < tempHidden.length; i++) if (tempHidden[i]) return true;
+  return false;
+}
+function markShowAll(){
+  if (!tempHidden) return;
+  var on_ = somethingOut();
+  ["b_all","f_all"].forEach(function(id){ $(id).classList.toggle("alert", on_); });
+}
+function showEverything(){
+  clearClashView();
+  FOCUS = null;
+  SECTIONS.list.forEach(function(s){ s.on = false; });
+  saveSections();
+  S.cut = 1000; S.sbox = false;
+  showAll();
+  syncUI();
+  sectionsChanged();
+  if (TOOL.name === "section") refreshTool();
+  toast("Everything is shown. Section cuts are switched off, not deleted.");
+}
+
+/* ==================================================================
+   issues and comments in Revit. DeeViz opened from Revit holds a line to
+   it; a page on its own saves a file that DeeViz (Shift+Click) imports.
+   ================================================================== */
+var LINK = /*LINK*/null/*END-LINK*/;
+var REVIT = { busy:false, up:null };
+
+function gone(){ return stored(modelKey("deeviz-gone"), {}); }
+function sentMap(){ return stored(modelKey("deeviz-revit"), {}); }
+/* an issue or comment deleted here: not to come back, and Revit to be told */
+function forget(id, kind){
+  var g = gone();
+  g[id] = kind;
+  store(modelKey("deeviz-gone"), g);
+}
+function toModel(p, o){ return v3add(p, isPoint3(o) ? o : ORIGIN); }
+function fromModel(p){ return v3sub(p, ORIGIN); }
+function sectionShifted(s, d){
+  var c = JSON.parse(JSON.stringify(s));
+  delete c.o;
+  if (c.type === "cut") c.at += d[c.axis];
+  else { c.lo = v3add(c.lo, d); c.hi = v3add(c.hi, d); }
+  return c;
+}
+/* a viewpoint in the model's own coordinates, and back */
+function cameraToModel(c){
+  if (!c || !isPoint3(c.eye)) return null;
+  var o = isPoint3(c.o) ? c.o : ORIGIN;
+  var out = { mode:c.mode, eye:toModel(c.eye, o), yaw:c.yaw, pitch:c.pitch, dist:c.dist, fov:c.fov, ortho:!!c.ortho };
+  if (Array.isArray(c.sec)) out.sec = c.sec.filter(validSection).map(function(s){ return sectionShifted(s, o); });
+  return out;
+}
+function cameraFromModel(c){
+  if (!c || !isPoint3(c.eye)) return null;
+  var out = JSON.parse(JSON.stringify(c));
+  out.eye = fromModel(c.eye);
+  out.o = ORIGIN.slice();
+  if (Array.isArray(c.sec)) out.sec = c.sec.filter(validSection).map(function(s){
+    var here = sectionShifted(s, v3mul(ORIGIN, -1));
+    here.o = ORIGIN.slice();
+    return here;
+  });
+  return out;
+}
+/* what the Revit view is boxed around: the sections it was seen with,
+   else its elements, else its pin. Model coordinates. */
+function regionOf(item){
+  var box = null, secs = item.cam && Array.isArray(item.cam.sec) ? item.cam.sec.filter(validSection) : [];
+  if (secs.length){
+    var here = secs.map(function(s){ return sectionHere(s, item.cam.o); });
+    var lo = bmin.slice(), hi = bmax.slice(), boxes = here.filter(function(s){ return s.type === "box"; });
+    if (boxes.length) for (var a = 0; a < 3; a++){
+      lo[a] = Math.min.apply(null, boxes.map(function(b){ return b.lo[a]; }));
+      hi[a] = Math.max.apply(null, boxes.map(function(b){ return b.hi[a]; }));
+    }
+    here.forEach(function(s){
+      if (s.type !== "cut") return;
+      if (s.flip) lo[s.axis] = Math.max(lo[s.axis], s.at); else hi[s.axis] = Math.min(hi[s.axis], s.at);
+    });
+    box = { lo:lo, hi:hi };
+  }
+  var about = (item.els || []).map(function(k){ return keyIndex().get(k); }).filter(function(e){ return e !== undefined; });
+  if (!box && about.length) box = boxOfElements(about, 1.5);
+  if (!box && item.p) box = { lo:v3sub(item.p, [3,3,3]), hi:v3add(item.p, [3,3,3]) };
+  return box ? toModel(box.lo).concat(toModel(box.hi)) : null;
+}
+function revitIssue(i){
+  return { id:i.id, kind:"issue", n:i.n, title:i.title, desc:i.desc, status:i.status, priority:i.priority,
+           who:i.who, due:i.due, by:i.by, at:i.at, mod:i.mod || i.at, on:i.on, replies:i.replies, els:i.els,
+           p:i.p ? toModel(i.p, i.o) : null, cam:cameraToModel(i.cam), box:regionOf(i), img:i.img || "",
+           guid:i.guid, clash:i.clash || "", note:i.note || "" };
+}
+function numberNotes(){
+  var top = NOTES.list.reduce(function(m, n){ return Math.max(m, n.n || 0); }, 0);
+  NOTES.list.forEach(function(n){ if (!n.n) n.n = ++top; });
+}
+function revitNote(n){
+  var about = { els:n.el ? [n.el] : [], p:n.p, cam:n.cam };
+  return { id:n.id, kind:"comment", n:n.n, desc:n.text, by:n.who || "", at:n.at, mod:n.mod || n.at, on:n.on || "",
+           done:!!n.done, replies:[], els:about.els, p:toModel(n.p, n.o), cam:cameraToModel(n.cam),
+           box:regionOf(about), img:n.img || "" };
+}
+/* what an item says, without what is only worked out from it */
+function signature(item){
+  return JSON.stringify([item.kind, item.title || "", item.desc || "", item.status || "", item.priority || "",
+                         item.who || "", item.due || "", !!item.done, item.replies, item.els, item.p, item.cam],
+                        function(k, v){ return typeof v === "number" ? Math.round(v*100)/100 : v; });
+}
+function revitItems(){
+  numberNotes();
+  return ISSUES.list.map(revitIssue).concat(NOTES.list.map(revitNote));
+}
+/* what Revit has not been told yet */
+function pendingItems(){
+  var sent = sentMap(), now = revitItems();
+  var out = now.filter(function(i){ return sent[i.id] !== signature(i); });
+  var deleted = gone();
+  Object.keys(deleted).forEach(function(id){
+    if (sent[id] !== undefined) out.push({ id:id, kind:deleted[id], deleted:true, mod:new Date().toISOString() });
+  });
+  return out;
+}
+function markSent(items){
+  var sent = sentMap();
+  items.forEach(function(i){
+    if (i.deleted) delete sent[i.id]; else sent[i.id] = signature(i);
+  });
+  store(modelKey("deeviz-revit"), sent);
+}
+/* issues and comments the model already holds, merged into this window's */
+function readFromModel(){
+  var held = Array.isArray(VIZ.revit) ? VIZ.revit : [];
+  if (!held.length) return;
+  var deleted = gone(), sent = sentMap(), came = [];
+  held.forEach(function(r){
+    if (!r || typeof r.id !== "string" || deleted[r.id]) return;
+    var list = r.kind === "comment" ? NOTES.list : ISSUES.list;
+    var at = list.map(function(x){ return x.id; }).indexOf(r.id), mine = list[at];
+    if (r.deleted){                     /* deleted by someone else: go, unless changed here since */
+      if (mine && sent[r.id] === signature(r.kind === "comment" ? revitNote(mine) : revitIssue(mine))) list.splice(at, 1);
+      delete sent[r.id];
+      return;
+    }
+    if (mine && String(r.mod || "") <= String(mine.mod || mine.at || "")){
+      if (sent[r.id] === undefined) sent[r.id] = signature(r);
+      return;
+    }
+    var cam_ = cameraFromModel(r.cam), p = isPoint3(r.p) ? fromModel(r.p) : null, item;
+    if (r.kind === "comment"){
+      if (!p) return;
+      item = { id:r.id, n:r.n, p:p, o:ORIGIN.slice(), el:(r.els || [])[0] || "", on:r.on || "", text:r.desc || "",
+               who:r.by || "", at:r.at, mod:r.mod, done:!!r.done, cam:cam_, img:r.img || (mine && mine.img) || "" };
+      if (!validNote(item)) return;
+    } else {
+      item = { id:r.id, guid:r.guid, n:r.n, title:r.title || "Issue", desc:r.desc || "", status:r.status,
+               priority:r.priority, who:r.who || "", due:r.due || "", by:r.by || "", at:r.at, mod:r.mod, p:p,
+               o:ORIGIN.slice(), els:r.els || [], on:r.on || "", clash:r.clash || "", note:r.note || "",
+               cam:cam_, img:r.img || (mine && mine.img) || "", replies:r.replies || [] };
+      if (!validIssue(item)) return;
+      cleanIssue(item);
+      if (!mine && list.some(function(x){ return x.n === item.n; })) item.n = nextIssueNumber();
+    }
+    if (mine) list[at] = item; else list.push(item);
+    came.push(item.id);
+  });
+  came.forEach(function(id){
+    var n = NOTES.list.filter(function(x){ return x.id === id; })[0];
+    var i = ISSUES.list.filter(function(x){ return x.id === id; })[0];
+    sent[id] = signature(n ? revitNote(n) : revitIssue(i));
+  });
+  store(modelKey("deeviz-revit"), sent);
+  saveNotes(); saveIssues();
+}
+
+function linkFetch(path, options){
+  var url = "http://127.0.0.1:" + LINK.port + path + (path.indexOf("?") < 0 ? "?" : "&") + "t=" + LINK.token;
+  return fetch(url, options).then(function(r){
+    return r.json().then(function(j){
+      if (!r.ok) throw new Error(j.error || "Revit refused");
+      return j;
+    });
+  }, function(){
+    throw new Error("Revit did not answer. Is it still open? If it was restarted, run DeeViz again.");
+  });
+}
+/* hand Revit a piece of work and wait for it to have done it */
+function revitJob(kind, data){
+  var body = Object.assign({ kind:kind, doc:LINK.doc }, data);
+  return linkFetch("/revit", { method:"POST", body:JSON.stringify(body) }).then(function(made){
+    return new Promise(function(done, failed){
+      var tries = 0;
+      (function ask(){
+        linkFetch("/job?id=" + made.job).then(function(j){
+          if (j.state === "done") return done(j.result);
+          if (j.state === "error") return failed(new Error(j.error));
+          if (++tries === 10 && j.state === "waiting") toast("Waiting for Revit: finish the command or dialog open there");
+          if (tries > 900) return failed(new Error("Revit did not get to it"));
+          setTimeout(ask, 600);
+        }, failed);
+      })();
+    });
+  });
+}
+function saveForRevit(){
+  var items = revitItems(), deleted = gone();
+  Object.keys(deleted).forEach(function(id){
+    items.push({ id:id, kind:deleted[id], deleted:true, mod:new Date().toISOString() });
+  });
+  if (!items.length) return toast("No issues or comments yet");
+  saveBlob(fileName("revit", "json"),
+           new Blob([JSON.stringify({ model:DATA.model, revit:items })], { type:"application/json" }));
+  toast("Saved. In Revit: Shift+Click DeeViz, then Import a DeeViz issues file.");
+}
+function updateRevit(){
+  if (!LINK) return saveForRevit();
+  if (REVIT.busy) return;
+  var items = pendingItems();
+  if (!items.length) return toast("Revit already has all of it");
+  REVIT.busy = true; refreshTool();
+  toast("Writing " + items.length + " item(s) into Revit\u2026");
+  revitJob("apply", { items:items }).then(function(result){
+    markSent(items.filter(function(i){ return i.deleted || result.views[i.id] !== undefined; }));
+    toast("Revit: " + result.text);
+  }).catch(function(e){ toast(e.message); }).then(function(){
+    REVIT.busy = false;
+    if (TOOL.name === "issue" || TOOL.name === "note") refreshTool();
+  });
+}
+function showInRevit(id){
+  revitJob("open", { id:id }).then(function(r){ toast("Opened in Revit: " + r.view); })
+    .catch(function(e){ toast(e.message); });
+}
+/* the button at the top of Issues and Comments */
+function revitBar(){
+  var box = node("div", "revitbar");
+  if (!LINK){
+    add(box, add(node("div", "btns"), button("Save file for Revit", saveForRevit, "",
+        "Then in Revit: Shift+Click DeeViz > Import a DeeViz issues file")));
+    return box;
+  }
+  var waiting = pendingItems().length;
+  var b = button(REVIT.busy ? "Writing into Revit\u2026" : (waiting ? "Update Revit (" + waiting + ")" : "Revit is up to date"),
+                 updateRevit, waiting && !REVIT.busy ? "on" : "",
+                 "Writes them as 3D views of the type 3Dee View");
+  b.disabled = REVIT.busy || !waiting;
+  return add(box, add(node("div", "btns"), b));
+}
+function inRevit(id){ return !!LINK && sentMap()[id] !== undefined; }
+
+/* ==================================================================
+   ACC: reports saved into ACC Docs, through Desktop Connector
+   ================================================================== */
+var ACC = { folder:"", folders:[], canSave:false, loading:false, error:"", saved:"", busy:false,
+            want:{ issues:true, csv:false, bcf:true, comments:true, clash:true, clashcsv:false, view:false } };
+
+/* what can be sent, as [key, label, build]; build resolves to [[name, blob]] */
+function accChoices(){
+  var out = [];
+  function one(f){ return function(){ return Promise.resolve([f()]); }; }
+  if (ISSUES.list.length) out.push(
+    ["issues", "Issues report (HTML)", one(buildIssuesHtml)],
+    ["csv", "Issues list (CSV)", one(buildIssuesCsv)],
+    ["bcf", "Issues for ACC (BCF)", buildAccBcf]);
+  if (NOTES.list.length) out.push(["comments", "Comments report (HTML)", one(buildNotesHtml)]);
+  if (CLASH.results && CLASH.results.length) out.push(
+    ["clash", "Coordination report (HTML)", one(buildClashHtml)],
+    ["clashcsv", "Coordination list (CSV)", one(buildClashCsv)]);
+  out.push(["view", "The 3D view itself (HTML)", one(buildShared)]);
+  return out;
+}
+function accFiles(){
+  var wanted = accChoices().filter(function(c){ return ACC.want[c[0]]; });
+  return Promise.all(wanted.map(function(c){ return c[2](); })).then(function(all){
+    return all.reduce(function(a, b){ return a.concat(b); }, []);
+  });
+}
+function accOpen(folder){
+  ACC.loading = true; ACC.error = "";
+  refreshTool();
+  linkFetch("/acc/list?path=" + encodeURIComponent(folder)).then(function(r){
+    ACC.folder = r.path; ACC.folders = r.folders; ACC.canSave = r.canSave;
+  }).catch(function(e){
+    if (folder){ store(modelKey("deeviz-acc"), ""); ACC.folder = ""; ACC.folders = []; ACC.canSave = false; }
+    ACC.error = e.message;
+  }).then(function(){
+    ACC.loading = false;
+    if (TOOL.name === "acc") refreshTool();
+  });
+}
+function accSave(){
+  if (ACC.busy) return;
+  ACC.busy = true; ACC.saved = ""; refreshTool();
+  accFiles().then(function(files){
+    if (!files.length) throw new Error("Tick at least one thing to save");
+    return files.reduce(function(chain, file){
+      return chain.then(function(){
+        return linkFetch("/acc/save?path=" + encodeURIComponent(ACC.folder) + "&name=" + encodeURIComponent(file[0]),
+                         { method:"POST", body:new Blob([file[1]], { type:"text/plain" }) });
+      });
+    }, Promise.resolve()).then(function(){
+      store(modelKey("deeviz-acc"), ACC.folder);
+      ACC.saved = files.length + " file(s) saved. Desktop Connector uploads them to ACC.";
+      toast(ACC.saved);
+    });
+  }).catch(function(e){ toast(e.message); }).then(function(){
+    ACC.busy = false;
+    if (TOOL.name === "acc") refreshTool();
+  });
+}
+function accDownload(){
+  accFiles().then(function(files){
+    if (!files.length) return toast("Tick at least one thing to save");
+    files.forEach(function(f){ saveBlob(f[0], f[1]); });
+    toast(files.length + " file(s) downloaded: add them in ACC Docs");
+  });
+}
+TOOLS.acc = {
+  title:"ACC",
+  open:function(body){
+    var choices_ = accChoices();
+    add(body, node("h3", "", "What to save"));
+    choices_.forEach(function(c){
+      add(body, checkRow(c[1], !!ACC.want[c[0]], function(v){ ACC.want[c[0]] = v; }));
+    });
+    if (!ISSUES.list.length) add(body, node("div", "note", "Issue reports appear here once there is an issue."));
+    if (ACC.want.bcf && ISSUES.list.length)
+      add(body, node("div", "note", "To make ACC issues from the BCF: in ACC open the model, Issues > More > Import from BCF."));
+    if (!LINK){
+      add(body, node("div", "note", "To pick an ACC folder here, open DeeViz from Revit. From this page you can download the files."),
+          add(node("div", "btns"), button("Download", accDownload, "on")));
+      return;
+    }
+    add(body, node("h3", "", "ACC folder"),
+        node("div", "note crumbs", "ACC Docs" + (ACC.folder ? " / " + ACC.folder.split("/").join(" / ") : "")));
+    if (ACC.error) add(body, node("div", "note", ACC.error));
+    var list = node("div", "folders");
+    if (ACC.folder) list.appendChild(button("\u2191 Up", function(){
+      accOpen(ACC.folder.split("/").slice(0, -1).join("/")); }));
+    if (ACC.loading) list.appendChild(node("div", "note", "Reading the folder\u2026"));
+    else ACC.folders.forEach(function(name){
+      list.appendChild(button(name, function(){ accOpen(ACC.folder ? ACC.folder + "/" + name : name); }, "folder", name));
+    });
+    body.appendChild(list);
+    var save = button(ACC.busy ? "Saving\u2026" : "Save to this folder", accSave, "on");
+    save.disabled = ACC.busy || ACC.loading || !ACC.canSave;
+    add(body, add(node("div", "btns"), save));
+    add(body, node("div", "note", ACC.canSave ? (ACC.saved || "Saved files appear in ACC Docs once Desktop Connector has uploaded them.")
+                   : "Open a hub, a project and Project Files to choose where to save."),
+        add(node("div", "btns"), button("Download instead", accDownload)));
+  },
+  close:function(){},
+  opened:function(){ if (LINK) accOpen(ACC.folder || stored(modelKey("deeviz-acc"), "")); }
+};
+
+/* ==================================================================
    the layout: a rail and one panel on a wide window; on a phone the rail
    becomes tabs along the bottom and the panel a sheet that pulls up
    ================================================================== */
@@ -6657,9 +7467,10 @@ function layout(){
   list.toggle("tall", UI.sheet === "tall");
   Object.keys(TAB_NAMES).forEach(function(t){ list.toggle("tab-" + t, t === tab); });
   if (UI.open) list.remove("bigcompass");
-  Array.prototype.forEach.call($("rail").children, function(b){
-    var lit = UI.open && b.getAttribute("data-tab") === tab;
-    b.className = lit ? "on" : "";
+  Array.prototype.forEach.call($("rail").querySelectorAll("button"), function(b){
+    var lit = UI.open && (b.getAttribute("data-tab") === tab ||
+                          (!!TOOL.name && b.getAttribute("data-tool") === TOOL.name));
+    b.classList.toggle("on", lit);
     b.setAttribute("aria-pressed", lit ? "true" : "false");
   });
   $("panel_name").textContent = TAB_NAMES[tab];
@@ -6745,9 +7556,13 @@ function wireStick(){
   });
 }
 function wireLayout(){
-  Array.prototype.forEach.call($("rail").children, function(b){
+  Array.prototype.forEach.call($("rail").querySelectorAll("button[data-tab]"), function(b){
     on(b, "click", function(){ b.blur(); showTab(b.getAttribute("data-tab")); });
   });
+  Array.prototype.forEach.call($("rail").querySelectorAll("button[data-tool]"), function(b){
+    on(b, "click", function(){ b.blur(); closeMenu(); openTool(b.getAttribute("data-tool")); });
+  });
+  on($("r_export"), "click", function(){ $("r_export").blur(); captureMenu($("r_export")); });
   on($("panel_close"), "click", hidePanel);
   on($("tool_hide"), "click", hidePanel);
   wireSheet($("panel"));
@@ -6822,8 +7637,10 @@ function boot(){
     wireTools();
     wireLayout();
     initMaterials();
+    loadSections();
     loadNotes();
     loadIssues();
+    readFromModel();
     initClash();
     var style = S.style; S.style = "real";
     canvasSize();

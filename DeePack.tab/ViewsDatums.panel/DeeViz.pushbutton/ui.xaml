@@ -12,7 +12,9 @@
         <CheckBox x:Name="data_cb" Content="Include element data (parameters)" Margin="0,6,0,0"/>
         <CheckBox x:Name="views_cb" Content="Include views and sheets (for the preview)" Margin="0,6,0,0"/>
         <CheckBox x:Name="cad_cb" Content="Include imported CAD drawings (DWG)" Margin="0,6,0,0"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+        <Button x:Name="import_b" Content="Import a DeeViz issues file into this model..."
+                Height="28" Margin="0,14,0,0" Click="import_click"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button x:Name="open_b" Content="Open DeeViz" Width="140" Height="32"
                     FontWeight="Bold" IsDefault="True" Click="open_click"/>
             <Button x:Name="cancel_b" Content="Cancel" Width="90" Height="32"

@@ -498,13 +498,18 @@ check("template has no external references",
 
 check("viewer has its tool buttons",
       all('id="{0}"'.format(i) in template for i in
-          ("b_proj", "t_measure", "t_clash", "t_issue", "t_mat", "t_note", "t_preset", "b_capture")))
+          ("b_proj", "t_measure", "t_section", "t_clash", "t_issue", "t_mat", "t_note", "t_preset",
+           "t_acc", "b_capture", "r_export", "b_all", "f_all")))
 
 rail = re.findall(r'<button[^>]*\sdata-tab="(\w+)"', template)
 check("layout: five rail sections, and every panel section belongs to one",
       rail == ["view", "sun", "tools", "issues", "more"]
       and len(re.findall(r"<section\b", template)) == len(re.findall(r'<section[^>]*\sdata-tab="', template))
       and set(re.findall(r'<section[^>]*\sdata-tab="(\w+)"', template)) <= set(rail))
+check("layout: every tool stands on the rail itself, one under the other",
+      re.findall(r'<button[^>]*\sdata-tool="(\w+)"', template)
+      == ["measure", "section", "clash", "mat", "note", "preset", "acc"]
+      and "#rail .pc,#rail hr{display:none}" in template and "#rail .tabtools{display:none}" in template)
 check("layout: made for phones too",
       "viewport-fit=cover" in template and "@media (max-width:700px)" in template)
 
@@ -518,6 +523,11 @@ code = re.findall(r"<script>([\s\S]*?)</script>", template)
 check("viewer has one script and one slot for shared work",
       len(code) == 1 and code[0].count("/*SAVED*/null/*END-SAVED*/") == 1
       and "</script" not in code[0] and "<!--" not in code[0])
+linked = viz.linked_template(template, {"port": 1234, "token": u"sesame", "doc": u"C:\\a </script> \u0646.rvt"})
+check("viewer has one slot for the line to Revit, and filling it cannot end the script",
+      code[0].count("/*LINK*/null/*END-LINK*/") == 1 and "sesame" in linked
+      and len(re.findall(r"<script>([\s\S]*?)</script>", linked)) == 1 and linked.count("</script") == 1
+      and viz.linked_template(template, None) == template)
 
 
 def script_errors():
@@ -558,8 +568,9 @@ def function_source(name):
 def shared_page():
     """export twice over, with text that could end a script or a comment"""
     awkward = u"</script><!-- /*END-SAVED*/ $& \u2028 end"
+    linked = viz.linked_template(template, {"port": 1, "token": u"sesame-token", "doc": u"d"})
     script = (u"var SHELL = { html:'<html><body></body></html>', code:{ textContent:"
-              + json.dumps(re.findall(r"<script>([\s\S]*?)</script>", template)[0]) + u" } };\n"
+              + json.dumps(re.findall(r"<script>([\s\S]*?)</script>", linked)[0]) + u" } };\n"
               + u"function sharedData(){ return { text:" + json.dumps(awkward) + u" }; }\n"
               + function_source("sharedPage") + u"""
 var out = [];
@@ -568,7 +579,8 @@ for (var turn = 0; turn < 2; turn++){
   var code = found[0].slice(8, -9);
   new Function(code.replace('__DEE3D_PAYLOAD__', '{}'));
   var slot = code.match(/var SAVED = \\/\\*SAVED\\*\\/([\\s\\S]*?)\\/\\*END-SAVED\\*\\/;/)[1];
-  out.push({ scripts:found.length, text:JSON.parse(slot).text, size:page.length });
+  out.push({ scripts:found.length, text:JSON.parse(slot).text, size:page.length,
+             line:page.indexOf('sesame-token') >= 0 });
   SHELL.code.textContent = code;
 }
 console.log(JSON.stringify(out));
@@ -576,6 +588,7 @@ console.log(JSON.stringify(out));
     first, second = json.loads(run_node(script))
     check("shared page: the work goes in once and survives a second export",
           first == second and first["scripts"] == 1 and first["text"] == awkward)
+    check("shared page: the line to this PC's Revit is left out", not first["line"])
 
 
 def bcf_zip():
@@ -594,9 +607,85 @@ zipStore([['bcf.version', enc.encode('<a/>')], ['1/markup.bcf', enc.encode('<b>\
           and archive.read("1/markup.bcf").decode("utf-8") == u"<b>\u0646</b>")
 
 
+def one_function(name):
+    """a whole function of the viewer, whether written on one line or many"""
+    first = re.search(r"^function %s\(.*$" % name, template, re.M).group(0).rstrip()
+    if first.endswith(u"}") and first.count(u"{") == first.count(u"}"):
+        return first
+    return function_source(name)
+
+
+def sections_and_revit():
+    """section boxes, cuts, and what Revit is told"""
+    names = ("v3add", "v3sub", "v3mul", "isPoint3", "shiftOf", "validSection", "sectionHere", "refreshClip",
+             "sectionClipped", "sectionBounds", "gone", "sentMap", "forget", "toModel", "fromModel",
+             "sectionShifted", "cameraToModel", "cameraFromModel", "regionOf", "revitIssue", "numberNotes",
+             "revitNote", "signature", "revitItems", "pendingItems", "markSent")
+    script = u"""
+var KEPT = {}, MAX_BOXES = 8, ORIGIN = [100, 200, 0];
+function stored(k, d){ return k in KEPT ? JSON.parse(KEPT[k]) : d; }
+function store(k, v){ KEPT[k] = JSON.stringify(v); return true; }
+function modelKey(p){ return p; }
+var bmin = [0,0,0], bmax = [20,10,8];
+function keyIndex(){ return new Map([["Host model/1", 0]]); }
+function boxOfElements(){ return { lo:[1,1,0], hi:[4,2,3] }; }
+var SECTIONS = { list:[] }, CLIPNOW = { boxes:[], lo:null, hi:null, cutting:false };
+var ISSUES = { list:[] }, NOTES = { list:[] };
+""" + u"\n".join(one_function(n) for n in names) + u"""
+var out = {};
+SECTIONS.list = [{ id:"a", type:"box", on:true, lo:[0,0,0], hi:[5,10,8] },
+                 { id:"b", type:"box", on:true, lo:[10,0,0], hi:[15,10,3] },
+                 { id:"c", type:"cut", on:true, axis:2, at:6 },
+                 { id:"d", type:"cut", on:false, axis:0, at:1 }];
+refreshClip();
+out.clip = [sectionClipped(2,4,2), sectionClipped(7,4,2), sectionClipped(12,4,2), sectionClipped(12,4,5),
+            sectionClipped(2,4,7)];
+out.bounds = sectionBounds(bmin, bmax);
+SECTIONS.list[2].flip = true; refreshClip();
+out.flipped = [sectionClipped(2,4,2), sectionClipped(2,4,7)];
+
+ISSUES.list = [{ id:"i1", n:1, title:"Door", desc:"", status:"Open", priority:"High", who:"", due:"", by:"A",
+  at:"2026-01-01", els:["Host model/1"], p:[2,3,1], o:[100,200,0], replies:[],
+  cam:{ mode:"orbit", eye:[1,1,5], yaw:0, pitch:0, dist:4, fov:55, o:[100,200,0],
+        sec:[{ id:"s", type:"cut", on:true, axis:0, at:4, o:[100,200,0] }] } }];
+NOTES.list = [{ id:"n1", p:[1,2,3], o:[100,200,0], text:"Sill", at:"2026-01-01", done:false, el:"" }];
+var first = pendingItems();
+out.first = first.map(function(i){ return [i.kind, i.n, i.p, i.cam ? i.cam.eye : null, i.box]; });
+out.cut = first[0].cam.sec[0].at;
+markSent(first);
+out.after = pendingItems().length;
+/* the same model opened again, its scene now starting somewhere else */
+ORIGIN = [110, 205, 0];
+var i = ISSUES.list[0], n = NOTES.list[0];
+i.p = [-8,-2,1]; i.o = ORIGIN.slice(); i.cam = cameraFromModel(cameraToModel(i.cam));
+n.p = [-9,-3,3]; n.o = ORIGIN.slice();
+out.moved = pendingItems().length;
+i.title = "Door swing";
+out.edited = pendingItems().map(function(x){ return x.id; });
+ISSUES.list = []; forget("i1", "issue");
+out.deleted = pendingItems().map(function(x){ return [x.id, !!x.deleted]; });
+markSent(pendingItems());
+out.done = pendingItems().length;
+console.log(JSON.stringify(out));
+"""
+    out = json.loads(run_node(script))
+    check("section: boxes add up and cuts trim",
+          out["clip"] == [False, True, False, True, True] and out["flipped"] == [True, False])
+    check("section: the view is framed on what is left",
+          out["bounds"] == {"lo": [0, 0, 0], "hi": [15, 10, 6]})
+    check("revit: items go out in the model's own coordinates",
+          out["first"][0][:4] == ["issue", 1, [102, 203, 1], [101, 201, 5]]
+          and out["first"][0][4] == [100, 200, 0, 104, 210, 8] and out["cut"] == 104
+          and out["first"][1][:3] == ["comment", 1, [101, 202, 3]])
+    check("revit: only what changed is sent, whatever the scene's origin",
+          out["after"] == 0 and out["moved"] == 0 and out["edited"] == ["i1"])
+    check("revit: a deletion is told once", out["deleted"] == [["i1", True]] and out["done"] == 0)
+
+
 if not IRONPYTHON and shutil.which("node"):
     shared_page()
     bcf_zip()
+    sections_and_revit()
 
 
 # ---- sun maths, run by node -----------------------------------------------

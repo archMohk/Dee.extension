@@ -10,8 +10,10 @@ Revit - the view's camera, its section box, the project's location and
 true north, the view's solar study - and it opens the result as its own
 window. The renderer is lib/deeviz_viewer.html.
 
-The model is only read. There is no Transaction anywhere in DeeViz. The
-page is written to the Windows temp folder and old ones are removed.
+Opening DeeViz only reads the model. The window can ask for its issues and
+comments to be written into it (lib/dee_viz_revit.py, over the line in
+lib/dee_viz_link.py), and those already kept there are read back. The page
+is written to the Windows temp folder and old ones are removed.
 
 --------------------------------------------------------------------
 NEEDS LIVE-REVIT VERIFICATION (written without Revit access)
@@ -25,6 +27,8 @@ NEEDS LIVE-REVIT VERIFICATION (written without Revit access)
      with its Transform for the cut.
 """
 import datetime
+import io
+import json
 import math
 import os
 import tempfile
@@ -37,6 +41,7 @@ from Autodesk.Revit.DB import (
 )
 
 import dee_3d_export_service as core
+import dee_viz_revit as sync
 
 FEET_TO_M = core.FEET_TO_M
 
@@ -604,6 +609,24 @@ def build(doc, view, settings, progress=None):
     return scene, terrain, left_out
 
 
+def read_ifc_guids(doc, scene):
+    """The IFC GlobalId of each element of this model ('' for linked ones),
+    so that a BCF file can name elements for other tools."""
+    out = [u""] * len(scene.els)
+    try:
+        from Autodesk.Revit.DB import ExportUtils
+        host, _linked = _indices_of(scene)
+        for number, index in host.items():
+            try:
+                element_id = sync._element_id(number)
+                out[index] = sync.ifc_guid(ExportUtils.GetExportId(doc, element_id))
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return out
+
+
 def make_payload(doc, view, scene, terrain, model_name, cad_left_out=0,
                  settings=None, progress=None):
     payload = core.build_payload(doc, scene, {
@@ -640,6 +663,9 @@ def make_payload(doc, view, scene, terrain, model_name, cad_left_out=0,
         # what was taken off every position, so that viewpoints can be given
         # back to other tools in the model's own coordinates (metres)
         "origin": list(scene.origin or (0.0, 0.0, 0.0)),
+        "ifc": read_ifc_guids(doc, scene),
+        # issues and comments kept in the model, in its own coordinates
+        "revit": sync.read_items(doc),
     }
     return payload
 
@@ -656,13 +682,39 @@ def output_folder():
     return os.path.join(tempfile.gettempdir(), "DeeViz")
 
 
-def write_page(payload, model_name, view_name):
+LINK_SLOT = u"/*LINK*/null/*END-LINK*/"
+
+
+def linked_template(template, link):
+    """The viewer's text with this Revit session's address in its slot."""
+    if not link:
+        return template
+    blob = core._ascii_script_safe(json.dumps(link, ensure_ascii=False))
+    return template.replace(LINK_SLOT, u"/*LINK*/{0}/*END-LINK*/".format(blob))
+
+
+def write_page(payload, model_name, view_name, link=None):
     folder = output_folder()
     prune_old(folder)
     stamp = datetime.datetime.now().strftime("%H%M%S")
     path = os.path.join(folder, page_name(model_name, view_name, stamp))
-    core.write_html(payload, path, template_file=TEMPLATE)
+    with io.open(TEMPLATE, "r", encoding="utf-8") as source:
+        template = source.read()
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
+    with io.open(path, "w", encoding="utf-8", newline="") as target:
+        target.write(core.render_html(payload, linked_template(template, link)))
     return path
+
+
+def revit_link(doc):
+    """The window's line back to this Revit, or None: without it DeeViz
+    still opens, and offers files instead."""
+    try:
+        import dee_viz_link
+        return dee_viz_link.start_for(doc)
+    except Exception:
+        return None
 
 
 def launch(path):
@@ -711,7 +763,7 @@ def run_with_ui(doc, view, settings):
             if not scene.cancelled:
                 bar.title = "DeeViz - reading views and sheets, {value} of {max_value}"
                 payload = make_payload(doc, view, scene, terrain, name, cad, settings, progress)
-                path = write_page(payload, name, core.element_name(view))
+                path = write_page(payload, name, core.element_name(view), revit_link(doc))
         if path is None:
             return
         launch(path)
