@@ -217,7 +217,7 @@ def to_text(value):
         try:
             return value.decode(encoding)
         except Exception:
-            continue
+            pass
     try:
         return u"".join([UCHR(ord(c)) for c in value])
     except Exception:
@@ -391,7 +391,7 @@ def list_3d_views(doc):
                 continue
             views.append(v)
         except Exception:
-            continue
+            pass
     views.sort(key=lambda x: (element_name(x) or "").lower())
     return views
 
@@ -608,7 +608,7 @@ def collect_link_sources(doc, view, _parent_xf=None, _seen=None, _depth=0):
             out.append((element_name(li), link_doc, combined_xf))
             out.extend(collect_link_sources(link_doc, None, combined_xf, _seen, _depth + 1))
         except Exception:
-            continue
+            pass
     return out
 
 
@@ -628,7 +628,7 @@ def collect_link_elements(doc, view):
                 if _is_model_element(el):
                     out.append(el)
         except Exception:
-            continue
+            pass
     return out
 
 
@@ -753,7 +753,7 @@ def _ogs_effect(ogs):
             rgb = (int(col.Red), int(col.Green), int(col.Blue))
             break
         except Exception:
-            continue
+            pass
     try:
         transparency = max(0, min(100, int(ogs.Transparency)))
     except Exception:
@@ -813,7 +813,7 @@ def _curtain_owner_map(elements):
                         if key != _eid(el.Id):
                             owner[key] = el
                 except Exception:
-                    continue
+                    pass
     return owner
 
 
@@ -1003,7 +1003,7 @@ class ViewOverrides(object):
                 if ef is None or ef.PassesFilter(source_doc, element.Id):
                     hits.append(raw)
             except Exception:
-                continue
+                pass
         got = self._category_entry(element)
         if got is not None:
             hits.append(got)
@@ -1090,7 +1090,7 @@ def _element_meta(doc, element, scene, source_label, cat_name):
                         level_name = element_name(lvl)
                         break
             except Exception:
-                continue
+                pass
 
     add = scene.strings.add
     return [add(cat_name), add(fam_name), add(type_name), add(level_name),
@@ -1122,7 +1122,7 @@ def _element_params(element, scene):
                 continue
             out.append([add(p.Definition.Name), add(value)])
         except Exception:
-            continue
+            pass
     return out
 
 
@@ -1211,6 +1211,8 @@ def _emit_mesh(mesh, xform, scene, arr, box):
             tri = mesh.get_Triangle(i)
             idx = (int(tri.get_Index(0)), int(tri.get_Index(1)), int(tri.get_Index(2)))
         except Exception:
+            idx = None
+        if idx is None:
             continue
         if idx[0] >= limit or idx[1] >= limit or idx[2] >= limit:
             continue
@@ -1292,7 +1294,7 @@ def _walk_geometry(geom, xform, element, scene, cat_name, lod, buckets, box, dep
                 _emit(obj, xform, scene.book.for_face(element, None, cat_name),
                       scene, buckets, box)
         except Exception:
-            continue
+            pass
 
 
 def build_scene(doc, view, options, progress=None):
@@ -1404,7 +1406,7 @@ def build_scene(doc, view, options, progress=None):
             try:
                 geom = element.get_Geometry(geom_opts)
             except Exception:
-                continue
+                geom = None
             if geom is None:
                 continue
 

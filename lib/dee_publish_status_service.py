@@ -126,10 +126,12 @@ def _post_with_retry(url, token, body):
                                     content_type="application/vnd.api+json")
         except Exception as e:
             last = str(e)
-            if _is_permanent(last):
-                break
-            if attempt < _MAX_ATTEMPTS - 1:
-                time.sleep(2 * (attempt + 1))
+        # reached only after a failure (success returned above); a "break"
+        # inside the except would cost stack
+        if _is_permanent(last):
+            break
+        if attempt < _MAX_ATTEMPTS - 1:
+            time.sleep(2 * (attempt + 1))
     raise Exception(last or "request failed")
 
 
@@ -230,11 +232,16 @@ def scan_statuses(project_id, items, token, max_workers=6, on_progress=None,
     def worker():
         while True:
             try:
-                index, (item_id, name) = q.get(timeout=0.5)
+                job = q.get(timeout=0.5)
             except queue.Empty:
+                job = None
+            # not "continue" inside the except: IronPython keeps that error, and
+            # every wait would go a level deeper into the stack until Revit dies
+            if job is None:
                 if q.unfinished_tasks == 0:
                     return
                 continue
+            index, (item_id, name) = job
             try:
                 if cancelled[0] or (time.time() - started) > time_budget:
                     rows[index] = {"item_id": item_id, "name": name,

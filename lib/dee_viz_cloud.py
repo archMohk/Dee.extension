@@ -450,6 +450,8 @@ class Session(object):
                 result["error"] = u"{0}".format(err)
                 if getattr(err, "status", 0) in (401, 403):
                     stopped = result["error"]
+                made = None
+            if made is None:
                 continue
             if data.get("attach") and picture(item.get("img")):
                 try:

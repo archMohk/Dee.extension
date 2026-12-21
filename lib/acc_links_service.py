@@ -169,10 +169,12 @@ def _get_with_retry(url, token):
             return acc_api.api_get(url, token)
         except Exception as e:
             last = str(e)
-            if _is_permanent(last):
-                break
-            if attempt < _MAX_ATTEMPTS - 1:
-                time.sleep(_retry_delay(attempt, last))
+        # reached only after a failure (success returned above); a "break"
+        # inside the except would cost stack
+        if _is_permanent(last):
+            break
+        if attempt < _MAX_ATTEMPTS - 1:
+            time.sleep(_retry_delay(attempt, last))
     raise Exception(last or "request failed")
 
 
@@ -297,6 +299,8 @@ def folder_path(project_id, folder_id, token, cache=None):
                 BASE_URL, project_id, _enc(current))
             data = _get_with_retry(url, token)
         except Exception:
+            data = None
+        if data is None:
             break
         entry = data.get("data", {}) or {}
         name = (entry.get("attributes", {}) or {}).get("displayName")
@@ -601,11 +605,16 @@ def scan_project(project_id, items, token, max_workers=6, on_progress=None,
     def worker():
         while True:
             try:
-                index, (item_id, _name) = q.get(timeout=0.5)
+                job = q.get(timeout=0.5)
             except queue.Empty:
+                job = None
+            # not "continue" inside the except: IronPython keeps that error, and
+            # every wait would go a level deeper into the stack until Revit dies
+            if job is None:
                 if q.unfinished_tasks == 0:
                     return
                 continue
+            index, (item_id, _name) = job
             try:
                 if cancelled[0] or (time.time() - started) > time_budget:
                     results[index] = {

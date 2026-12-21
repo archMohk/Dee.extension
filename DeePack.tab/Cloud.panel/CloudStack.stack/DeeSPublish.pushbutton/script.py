@@ -150,11 +150,16 @@ def _scan_all_folders(top_folders, project_id, token, pb, project_name, max_work
     def worker():
         while True:
             try:
-                fid, fname = q.get(timeout=0.5)
+                job = q.get(timeout=0.5)
             except queue.Empty:
+                job = None
+            # not "continue" inside the except: IronPython keeps that error, and
+            # every wait would go a level deeper into the stack until Revit dies
+            if job is None:
                 if q.unfinished_tasks == 0:
                     return
                 continue
+            fid, fname = job
             try:
                 if cancelled[0] or (time.time() - start_time) > _SCAN_TIME_BUDGET_SECONDS:
                     with lock:
@@ -175,10 +180,12 @@ def _scan_all_folders(top_folders, project_id, token, pb, project_name, max_work
                         break
                     except Exception as e:
                         last_err = str(e)
-                        if _is_permanent_error(last_err):
-                            break
-                        if attempt < _SCAN_MAX_ATTEMPTS - 1:
-                            time.sleep(_retry_delay_seconds(attempt, last_err))
+                    # reached only after a refusal (success broke out above);
+                    # a "break" inside the except would cost stack
+                    if _is_permanent_error(last_err):
+                        break
+                    if attempt < _SCAN_MAX_ATTEMPTS - 1:
+                        time.sleep(_retry_delay_seconds(attempt, last_err))
                 if not ok:
                     with lock:
                         failed_folders.append((fname, last_err))

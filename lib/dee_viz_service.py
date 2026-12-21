@@ -190,7 +190,7 @@ def prune_old(folder, now=None, keep_days=_KEEP_DAYS):
                 os.remove(path)
                 removed += 1
         except Exception:
-            continue
+            pass
     return removed
 
 
@@ -342,7 +342,7 @@ def read_ground(doc, scene_origin):
                 if best is None or key < best[0]:
                     best = (key, level.ProjectElevation)
             except Exception:
-                continue
+                pass
     except Exception:
         return None
     return None if best is None else best[1] * FEET_TO_M - scene_origin[2]
@@ -367,7 +367,7 @@ def _params_of(element, scene, group):
             out.append([scene.strings.add(core.to_text(p.Definition.Name)),
                         scene.strings.add(core.to_text(value)), group])
         except Exception:
-            continue
+            pass
     return out
 
 
@@ -513,6 +513,8 @@ def read_views(doc, scene, progress=None):
                 continue                  # nothing in it that the window has
             entry["s"] = shown + linked
         except Exception:
+            entry = None
+        if entry is None:       # not "continue" in the except: see test_waiting_loops
             continue
         index[core._eid(view.Id)] = len(out)
         out.append(entry)
@@ -576,7 +578,7 @@ def read_sheets(doc, views, view_index, scene_origin):
                                "t": core.to_text(core.element_name(sheet)),
                                "w": width * FEET_TO_M, "h": height * FEET_TO_M, "vp": ports})
         except Exception:
-            continue
+            pass
     sheets.sort(key=lambda s: s["n"])
     return sheets[:_MAX_SHEETS]
 
@@ -621,7 +623,7 @@ def read_ifc_guids(doc, scene):
                 element_id = sync._element_id(number)
                 out[index] = sync.ifc_guid(ExportUtils.GetExportId(doc, element_id))
             except Exception:
-                continue
+                pass
     except Exception:
         pass
     return out

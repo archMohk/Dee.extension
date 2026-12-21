@@ -246,11 +246,16 @@ def scan_level(top_folders, project_id, token, max_workers=4, pb=None, on_progre
     def worker():
         while True:
             try:
-                fid, fname = q.get(timeout=0.5)
+                job = q.get(timeout=0.5)
             except queue.Empty:
+                job = None
+            # not "continue" inside the except: IronPython keeps that error, and
+            # every wait would go a level deeper into the stack until Revit dies
+            if job is None:
                 if q.unfinished_tasks == 0:
                     return
                 continue
+            fid, fname = job
             try:
                 if cancelled[0] or (time.time() - start_time) > _SCAN_TIME_BUDGET_SECONDS:
                     with lock:
@@ -270,10 +275,12 @@ def scan_level(top_folders, project_id, token, max_workers=4, pb=None, on_progre
                         break
                     except Exception as e:
                         last_err = str(e)
-                        if _is_permanent_error(last_err):
-                            break
-                        if attempt < _SCAN_MAX_ATTEMPTS - 1:
-                            time.sleep(_retry_delay_seconds(attempt, last_err))
+                    # reached only after a refusal (success broke out above);
+                    # a "break" inside the except would cost stack
+                    if _is_permanent_error(last_err):
+                        break
+                    if attempt < _SCAN_MAX_ATTEMPTS - 1:
+                        time.sleep(_retry_delay_seconds(attempt, last_err))
                 if not ok:
                     with lock:
                         failed_folders.append((fname, last_err))
@@ -576,6 +583,8 @@ def pick_save_folder(hub_id, project_id, token):
             except Exception as e:
                 forms.alert(u"Could not open '{0}':\n\n{1}".format(
                     path, acc_upload.explain(e)))
+                subfolders = None
+            if subfolders is None:
                 trail.pop()
                 continue
         by_name = dict((name, fid) for fid, name in subfolders)
@@ -954,7 +963,6 @@ def open_cloud_document_detached(application, region, project_id, item_id, token
             return document, label
         except Exception as e:
             errors.append("{0}: {1}".format(label, e))
-            continue
     return None, " | ".join(errors)
 
 

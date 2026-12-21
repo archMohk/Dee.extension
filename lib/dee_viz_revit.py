@@ -165,7 +165,7 @@ def host_ids(item):
             try:
                 out.append(int(number))
             except ValueError:
-                continue
+                pass
     return out
 
 
@@ -227,8 +227,8 @@ def _stored_views(doc):
                 continue
             item = json.loads(entity.Get[String](field))
         except Exception:
-            continue
-        if valid_item(item):
+            item = None
+        if item is not None and valid_item(item):
             out.append((view, item))
     return out
 
@@ -424,6 +424,8 @@ def apply_items(doc, items):
                 new_view, warnings = _write_one(doc, item, view, view_type, old)
             except Exception as err:
                 result["failed"].append(u"{0}: {1}".format(view_name(item), err))
+                new_view = None
+            if new_view is None:
                 continue
             result["warnings"] += [u"{0} - {1}".format(view_name(item), w) for w in warnings]
             result["views"][item["id"]] = _number(new_view.Id)
