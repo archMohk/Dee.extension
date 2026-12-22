@@ -253,6 +253,7 @@ textarea{width:100%;background:rgba(255,255,255,.07);color:#e8ebf0;border:1px so
 .row button{flex:1}
 .seg{display:flex;gap:4px;margin:8px 0 2px}
 .seg button{flex:1}
+img.picture{display:block;width:100%;max-height:130px;object-fit:cover;border-radius:6px;margin:6px 0 2px}
 .steps{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:6px;margin:6px 0 2px}
 .steps button:disabled{opacity:.35;cursor:default}
 .count{text-align:center}
@@ -1213,6 +1214,7 @@ MAT_CHUNK,
 "flat out int v_flags;",
 "flat out float v_fade;",
 "flat out vec4 v_mat;",
+"flat out vec4 v_pic;",           /* a picture: layer (-1 none), width m, shape, turned */
 "void hide(){ gl_Position = vec4(0.0, 0.0, 3.0, 1.0); }",
 "void main(){",
 "  v_p = u_qmin + a_pos * u_qscale;",
@@ -1221,6 +1223,7 @@ MAT_CHUNK,
 "  v_flags = 0;",
 "  v_fade = 0.0;",
 "  v_mat = vec4(0.0);",
+"  v_pic = vec4(-1.0, 1.0, 1.0, 0.0);",
 "  vec3 p = v_p;",
 "  if (u_ground == 0){",
 "    vec4 st = elState();",
@@ -1230,6 +1233,7 @@ MAT_CHUNK,
 "    vec4 m = matColour(), look = matLook();",
 "    int bits = int(look.a + 0.5);",
 "    v_mat = vec4(look.rgb, (bits & 4) != 0 ? 1.0 : 0.0);",
+"    if ((bits & 8) != 0 && u_style != 5) v_pic = vec4(float(bits >> 4), m.r, m.g, m.b);",
 "    if ((bits & 1) != 0 && u_style != 5) v_c.rgb = m.rgb;",
 "    if ((bits & 2) != 0) v_c.a = m.a;",
 /* an edited material can move between the solid and the see-through pass */
@@ -1249,11 +1253,14 @@ MAT_CHUNK,
 "}"].join("\n");
 
 var FS_SCENE = GLSL + [
+"precision highp sampler2DArray;",
 "in vec3 v_p;",
 "in vec3 v_n;",
 "in vec4 v_c;",
 "flat in int v_flags;",
 "flat in vec4 v_mat;",
+"flat in vec4 v_pic;",
+"uniform highp sampler2DArray u_pics;",
 FADE,
 "uniform vec3 u_eye;",
 "uniform vec3 u_fwd;",
@@ -1326,6 +1333,25 @@ CLIP,
 "  }",
 "  return a;",
 "}",
+/* a picture hangs upright on walls, reading the right way from either side,
+   and lies north-up on floors */
+"vec3 picture(vec3 p, vec3 n, vec3 dx, vec3 dy){",
+"  vec3 an = abs(n);",
+"  vec2 uv, ux, uy;",
+"  if (an.z > 0.7){",
+"    float s = n.z > 0.0 ? -1.0 : 1.0;",
+"    uv = vec2(p.x, s*p.y); ux = vec2(dx.x, s*dx.y); uy = vec2(dy.x, s*dy.y);",
+"  } else if (an.x > an.y){",
+"    float s = n.x > 0.0 ? 1.0 : -1.0;",
+"    uv = vec2(s*p.y, -p.z); ux = vec2(s*dx.y, -dx.z); uy = vec2(s*dy.y, -dy.z);",
+"  } else {",
+"    float s = n.y > 0.0 ? -1.0 : 1.0;",
+"    uv = vec2(s*p.x, -p.z); ux = vec2(s*dx.x, -dx.z); uy = vec2(s*dy.x, -dy.z);",
+"  }",
+"  if (v_pic.w > 0.5){ uv = vec2(uv.y, -uv.x); ux = vec2(ux.y, -ux.x); uy = vec2(uy.y, -uy.x); }",
+"  vec2 size = max(vec2(v_pic.y, v_pic.y*v_pic.z), vec2(0.01));",
+"  return textureGrad(u_pics, vec3(uv/size, v_pic.x), ux/size, uy/size).rgb;",
+"}",
 "vec3 tintOf(int f){",                    /* interference: red, green, both */
 "  int t = f & 48;",
 "  return t == 16 ? vec3(0.85,0.02,0.02) : (t == 32 ? vec3(0.02,0.55,0.05) : vec3(0.85,0.45,0.0));",
@@ -1340,6 +1366,7 @@ CLIP,
 "  return sum/9.0;",
 "}",
 "void main(){",
+"  vec3 dx = dFdx(v_p), dy = dFdy(v_p);",     /* before anything discards */
 "  if (u_ground == 0){ clipTest(v_p); fadeTest(); }",
 "  vec3 n = normalize(v_n);",
 "  vec3 V = u_ortho > 0.5 ? -u_fwd : normalize(u_eye - v_p);",
@@ -1353,8 +1380,9 @@ CLIP,
 "  if (u_style == 2){ albedo = vec3(0.42,0.33,0.235); if (glass) albedo = vec3(0.20,0.32,0.34); }",
 "  if ((v_flags & 2) != 0) albedo = pow(base.rgb, vec3(2.2));",
 "  int mf = int(v_mat.x + 0.5);",
-"  if ((u_style == 0 || u_style == 4) && u_ground == 0 && (v_flags & 2) == 0 && mf >= 6 && mf <= 12)",
-"    albedo = pattern(albedo, mf, v_mat.y, v_p, n);",
+"  bool painted = (u_style == 0 || u_style == 4) && u_ground == 0 && (v_flags & 2) == 0;",
+"  if (painted && v_pic.x > -0.5) albedo = pow(picture(v_p, n, dx, dy), vec3(2.2));",
+"  else if (painted && mf >= 6 && mf <= 12) albedo = pattern(albedo, mf, v_mat.y, v_p, n);",
 "  bool picked = (v_flags & 4) != 0;",
 "  bool clashing = (v_flags & 48) != 0;",
 "  if (u_ground == 1){",
@@ -2163,6 +2191,9 @@ function renderSample(){
   bindTex(0, shadow.tex, pr.u.u_shadow);
   bindTex(1, stateTex, pr.u.u_state);
   bindTex(3, MATS.tex, pr.u.u_mats);
+  gl.activeTexture(gl.TEXTURE4);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, PICS.tex);
+  gl.uniform1i(pr.u.u_pics, 4);
   gl.uniform1i(pr.u.u_pass, 0);
 
   var xray = S.style === "xray";
@@ -5568,7 +5599,109 @@ function materialList(){
   });
   return MATS.list;
 }
+/* ---- pictures on materials: kept once each, shared by every model --- */
+var PICS = { map:{}, tex:null, key:null };
+var PIC_SIZE = 512, MAX_PICS = 32;
+function savePics(){ return store("deeviz-images", PICS.map); }
+/* pictures that came in a presets file or a shared page */
+function keepPictures(more){
+  var added = false;
+  Object.keys(more || {}).forEach(function(id){
+    var p = more[id];
+    if (!PICS.map[id] && p && safeImage(p.src)){ PICS.map[id] = { src:p.src, ar:+p.ar || 1 }; added = true; }
+  });
+  if (added) savePics();
+}
+/* the pictures these presets use, to travel with them */
+function picturesOf(list){
+  var out = {};
+  list.forEach(function(p){
+    Object.keys(p.mats || {}).forEach(function(k){
+      var id = p.mats[k].t;
+      if (id && PICS.map[id]) out[id] = PICS.map[id];
+    });
+  });
+  return out;
+}
+/* drop the ones no material of any model, and no preset, still uses */
+function prunePictures(){
+  var sets = presets().map(function(p){ return p.mats || {}; }).concat([MATS.edits]), mine = storageKey("deeviz-mats:");
+  for (var i = 0; i < localStorage.length; i++){
+    var key = localStorage.key(i);
+    if (key.indexOf(mine) === 0){
+      try { sets.push(JSON.parse(localStorage.getItem(key)) || {}); } catch (e) {}
+    }
+  }
+  var used = picturesOf(sets.map(function(m){ return { mats:m }; }));
+  if (Object.keys(used).length !== Object.keys(PICS.map).length){ PICS.map = used; savePics(); }
+}
+/* one layer a picture; rebuilt only when the set in use changes */
+function picTexture(ids){
+  var key = ids.join(",");
+  if (PICS.tex && key === PICS.key) return;
+  if (PICS.tex) gl.deleteTexture(PICS.tex);
+  PICS.key = key;
+  var tex = PICS.tex = gl.createTexture(), aniso = gl.getExtension("EXT_texture_filter_anisotropic");
+  gl.activeTexture(gl.TEXTURE4);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, ids.length ? 10 : 1, gl.RGBA8,
+                  ids.length ? PIC_SIZE : 1, ids.length ? PIC_SIZE : 1, Math.max(1, ids.length));
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, ids.length ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  if (aniso) gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT,
+                              Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  ids.forEach(function(id, layer){
+    var img = new Image();
+    img.onload = function(){
+      if (tex !== PICS.tex) return;
+      var square = node("canvas"), g = square.getContext("2d");
+      square.width = square.height = PIC_SIZE;
+      g.drawImage(img, 0, 0, PIC_SIZE, PIC_SIZE);
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, PIC_SIZE, PIC_SIZE, 1, gl.RGBA, gl.UNSIGNED_BYTE, square);
+      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+      invalidate();
+    };
+    img.src = PICS.map[id].src;
+  });
+}
+/* a picture from this PC or phone, shrunk so that it can be kept */
+function chooseImage(done){
+  var input = node("input");
+  input.type = "file"; input.accept = "image/*";
+  on(input, "change", function(){
+    var f = input.files && input.files[0];
+    if (!f) return;
+    var url = URL.createObjectURL(f), img = new Image();
+    img.onload = function(){
+      var k = Math.min(1, PIC_SIZE/Math.max(img.width, img.height)), c = node("canvas"), g = c.getContext("2d");
+      c.width = Math.max(1, Math.round(img.width*k)); c.height = Math.max(1, Math.round(img.height*k));
+      g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);     /* clear parts of a PNG stay white */
+      g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      done(c.toDataURL("image/jpeg", 0.86), img.height/img.width);
+    };
+    img.onerror = function(){ URL.revokeObjectURL(url); toast("That picture could not be read: use a JPG or PNG"); };
+    img.src = url;
+  });
+  input.click();
+}
+function setImage(i){
+  chooseImage(function(src, ar){
+    var id = "img-" + uid();
+    PICS.map[id] = { src:src, ar:ar };
+    if (!savePics()){ delete PICS.map[id]; return; }
+    editMaterial(i, function(e){ e.t = id; });
+    prunePictures();
+    refreshTool();
+  });
+}
+
 function initMaterials(){
+  PICS.map = stored("deeviz-images", {});
   MATS.edits = stored(modelKey("deeviz-mats"), {});
   MATS.h = Math.max(1, Math.ceil(colors.length/256));
   MATS.tex = gl.createTexture();
@@ -5581,7 +5714,7 @@ function initMaterials(){
 }
 /* the edits, as the shaders read them: two texels a material */
 function applyMaterials(){
-  var data = new Float32Array(512*MATS.h*4);
+  var data = new Float32Array(512*MATS.h*4), pics = [];
   MATS.cross = false;
   for (var i = 0; i < colors.length; i++){
     var c = colors[i], e = MATS.edits[materialKey(i)] || {}, at = i*8, bits = 0;
@@ -5594,6 +5727,12 @@ function applyMaterials(){
       data[at+3] = e.a; bits |= 2;
       if ((e.a < 0.985) !== (alpha < 0.985)) MATS.cross = true;
     }
+    var pic = e.t && PICS.map[e.t], layer = pic ? pics.indexOf(e.t) : -1;
+    if (pic && layer < 0 && pics.length < MAX_PICS) layer = pics.push(e.t) - 1;
+    if (layer >= 0){          /* the picture takes the colour's place */
+      data[at] = e.w || 1; data[at+1] = pic.ar || 1; data[at+2] = e.r ? 1 : 0;
+      bits = (bits & ~1) | 8 | (layer << 4);
+    }
     if (i === MATS.flash) bits |= 4;
     data[at+4] = e.f || 0;
     data[at+5] = e.s || FINISHES[e.f || 0][3];
@@ -5603,13 +5742,14 @@ function applyMaterials(){
   gl.activeTexture(gl.TEXTURE3);
   gl.bindTexture(gl.TEXTURE_2D, MATS.tex);
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 512, MATS.h, gl.RGBA, gl.FLOAT, data);
+  picTexture(pics);
   shadow.key = "";
   invalidate();
 }
 function editMaterial(i, change){
   var key = materialKey(i), e = MATS.edits[key] || {};
   change(e);
-  if (e.c || e.f || e.a !== undefined || e.g !== undefined || e.s) MATS.edits[key] = e; else delete MATS.edits[key];
+  if (e.c || e.f || e.t || e.a !== undefined || e.g !== undefined || e.s) MATS.edits[key] = e; else delete MATS.edits[key];
   store(modelKey("deeviz-mats"), MATS.edits);
   applyMaterials();
 }
@@ -5637,6 +5777,7 @@ function chooseMaterial(i, flash){
 function swatch(i){
   var e = MATS.edits[materialKey(i)] || {}, s = node("i", "chip");
   s.style.background = e.c || hex(colors[i]);
+  if (e.t && PICS.map[e.t]) s.style.background = 'url("' + PICS.map[e.t].src + '") center/cover';
   s.style.opacity = Math.max(0.35, e.a === undefined ? colors[i][3]/255 : e.a);
   return s;
 }
@@ -5653,11 +5794,30 @@ function materialEditor(i){
   add(card, add(node("div", "cardhead"), swatch(i), node("b", "", materialName(i))));
   add(card, selectRow("Finish", FINISHES.map(function(f, n){ return [String(n), f[0]]; }), String(finish),
                       function(v){ setFinish(i, +v); refreshTool(); }));
-  var row = node("div", "row"), colour = node("input");
-  colour.type = "color"; colour.value = e.c || hex(colors[i]);
-  on(colour, "input", function(){ editMaterial(i, function(x){ x.c = colour.value; }); });
-  on(colour, "change", function(){ refreshTool(); });
-  add(card, add(row, node("label", "", "Colour"), colour));
+  var pic = e.t && PICS.map[e.t];
+  add(card, add(node("div", "seg"),
+    button("Colour", function(){
+      if (!pic) return;
+      editMaterial(i, function(x){ delete x.t; delete x.w; delete x.r; });
+      refreshTool();
+    }, pic ? "" : "on"),
+    button("Real image", function(){ if (!pic) setImage(i); }, pic ? "on" : "",
+           "A photo or texture from this PC or phone, repeated over the surface")));
+  if (pic){
+    var thumb = node("img", "picture");
+    thumb.src = safeImage(pic.src);
+    add(card, thumb,
+        slider("Image width", 0.1, 10, 0.1, e.w || 1, " m", function(v){ editMaterial(i, function(x){ x.w = v; }); }),
+        add(node("div", "btns"),
+          button("Change image", function(){ setImage(i); }),
+          button("Turn 90\u00b0", function(){ editMaterial(i, function(x){ if (x.r) delete x.r; else x.r = 1; }); })));
+  } else {
+    var row = node("div", "row"), colour = node("input");
+    colour.type = "color"; colour.value = e.c || hex(colors[i]);
+    on(colour, "input", function(){ editMaterial(i, function(x){ x.c = colour.value; }); });
+    on(colour, "change", function(){ refreshTool(); });
+    add(card, add(row, node("label", "", "Colour"), colour));
+  }
   var alpha = e.a === undefined ? colors[i][3]/255 : e.a;
   add(card, slider("See-through", 0, 95, 5, Math.round((1 - alpha)*100), "%", function(v){
     editMaterial(i, function(x){ x.a = 1 - v/100; });
@@ -5665,7 +5825,7 @@ function materialEditor(i){
   add(card, slider("Shine", 0, 100, 5, Math.round((e.g === undefined ? FINISHES[finish][4] : e.g)*100), "%", function(v){
     editMaterial(i, function(x){ x.g = v/100; });
   }));
-  if (finish >= 6 && finish <= 12)
+  if (!pic && finish >= 6 && finish <= 12)
     add(card, slider("Pattern size", 0.05, 3, 0.025, e.s || FINISHES[finish][3], " m", function(v){
       editMaterial(i, function(x){ x.s = v; });
     }));
@@ -6645,6 +6805,7 @@ function importPresets(text){
   try { got = JSON.parse(text); } catch (e) { return toast("That is not a DeeViz presets file"); }
   var list = (got && got.presets || []).filter(validPreset);
   if (!list.length) return toast("No presets in that file");
+  keepPictures(got.images);
   var all = presets(), have = {};
   all.forEach(function(p){ have[p.id] = 1; });
   var fresh = list.filter(function(p){ return !have[p.id]; });
@@ -6702,7 +6863,8 @@ TOOLS.preset = {
     body.appendChild(list);
     var foot = node("div", "btns");
     if (all.length) foot.appendChild(button("Save to file", function(){
-      saveBlob(fileName("presets", "json"), new Blob([JSON.stringify({ presets:presets() })], { type:"application/json" }));
+      saveBlob(fileName("presets", "json"), new Blob([JSON.stringify({ presets:presets(), images:picturesOf(presets()) })],
+                                                     { type:"application/json" }));
     }));
     foot.appendChild(button("Open file", function(){ chooseFile(".json", importPresets); }));
     body.appendChild(foot);
@@ -6713,9 +6875,10 @@ TOOLS.preset = {
    share: this page again, with the work done in it packed inside
    ================================================================== */
 function sharedData(){
-  return { id:uid(), at:new Date().toISOString(), by:authorName(),
-           state:capturePreset("Shared view"),
-           presets:presets().filter(function(p){ return p.model === (DATA.model || ""); }) };
+  var state = capturePreset("Shared view"),
+      mine = presets().filter(function(p){ return p.model === (DATA.model || ""); });
+  return { id:uid(), at:new Date().toISOString(), by:authorName(), state:state, presets:mine,
+           images:picturesOf([state].concat(mine)) };
 }
 function buildShared(){
   return [fileName("shared", "html"), new Blob([sharedPage()], { type:"text/html" })];
@@ -6740,6 +6903,8 @@ function exportHtml(){
 function openShared(){
   if (!SAVED || !SAVED.state) return;
   var all = { look:true, vis:true, mats:true, notes:true, clash:true, meas:true, view:true };
+  keepPictures(SAVED.images);
+  applyMaterials();
   if (!stored("deeviz-opened", false)){
     storePresets((SAVED.presets || []).filter(validPreset));
     applyPreset(SAVED.state, all);

@@ -14,7 +14,7 @@ are, and V V opens Visibility/Graphics, laid out like Revit's own dialog.
 A rail on the right holds every tool, one under the other: View, Sun,
 Measure (length, angle and an X Y Z laser), Section (several section boxes and
 X, Y, Z cuts, or a cut into any face you click), Clashes (within this file and against linked models),
-Materials, Comments, Presets, Export (screenshots, short video, or one HTML
+Materials (a new colour, or a real picture from this PC), Comments, Presets, Export (screenshots, short video, or one HTML
 file holding the model and the work done on it, which opens in a browser
 without Revit), Issues (status, priority, owner and due date, with HTML, CSV
 and BCF reports), ACC and More. The bar at the bottom is for moving about:
