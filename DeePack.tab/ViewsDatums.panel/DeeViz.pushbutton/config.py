@@ -68,7 +68,7 @@ class DeeVizOptions(dee_branding.DeeBrandedWindow):
         self.Close()
 
 
-def import_file(doc):
+def import_file(doc, uidoc):
     """Issues and comments saved by a DeeViz window that could not reach
     Revit (an exported page, or another PC), written into this model."""
     path = forms.pick_file(file_ext="json", title="DeeViz file for Revit")
@@ -85,7 +85,7 @@ def import_file(doc):
                     "Save file for Revit.", title="DeeViz")
         return
     try:
-        result = sync.apply_items(doc, items)
+        result = sync.apply_items(doc, items, uidoc)
     except Exception as err:
         forms.alert(u"Nothing was written:\n\n{0}".format(err), title="DeeViz")
         return
@@ -106,7 +106,7 @@ def main():
     window = DeeVizOptions(_XAML_FILE, views, current)
     window.ShowDialog()
     if window.wants_import:
-        import_file(doc)
+        import_file(doc, uidoc)
     elif window.chosen is not None:
         viz.run_with_ui(doc, window.chosen, window.settings)
 

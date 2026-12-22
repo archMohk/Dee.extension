@@ -396,7 +396,11 @@ def _find_doc(uiapp, key):
 
 def _apply(uiapp, data):
     import dee_viz_revit
-    result = dee_viz_revit.apply_items(_find_doc(uiapp, data.get("doc")), data.get("items"))
+    doc = _find_doc(uiapp, data.get("doc"))
+    uidoc = uiapp.ActiveUIDocument
+    if uidoc is not None and doc_key(uidoc.Document) != data.get("doc"):
+        uidoc = None
+    result = dee_viz_revit.apply_items(doc, data.get("items"), uidoc)
     result["text"] = dee_viz_revit.describe_result(result)
     return result
 

@@ -5862,7 +5862,7 @@ TOOLS.note = {
   open:function(body){
     add(body, node("div", "note", "Click on the model to pin a comment. Each one remembers the view you were in."),
         checkRow("Show pins", NOTES.pins, function(v){ NOTES.pins = v; redrawOverlay(); }));
-    if (NOTES.list.length || Object.keys(gone()).length) body.appendChild(revitBar());
+    add(body, revitBar("comment"));
     var list = node("div", "cards");
     NOTES.list.forEach(function(n, i){
       var card = node("div", "card" + (n === NOTES.current ? " on" : "") + (n.done ? " done" : ""));
@@ -5877,7 +5877,7 @@ TOOLS.note = {
           node("div", "note", [n.who, noteDate(n), n.on].filter(Boolean).join(" \u00b7 ")));
       var sure = false;
       var del = button("Delete", function(){
-        if (!sure){ sure = true; del.textContent = "Sure?"; return; }
+        if (!sure){ sure = true; del.textContent = inRevit(n.id) ? "Sure? Its Revit view too" : "Sure?"; return; }
         NOTES.list.splice(NOTES.list.indexOf(n), 1); forget(n.id, "comment"); saveNotes(); refreshTool();
       });
       add(card, add(node("div", "btns"),
@@ -6122,7 +6122,7 @@ function issueCard(issue, steps){
                          function(v){ issue.status = v; saveIssues(issue); refreshTool(); });
   var sure = false;
   var del = button("Delete", function(){
-    if (!sure){ sure = true; del.textContent = "Sure?"; return; }
+    if (!sure){ sure = true; del.textContent = inRevit(issue.id) ? "Sure? Its Revit view too" : "Sure?"; return; }
     ISSUES.list.splice(ISSUES.list.indexOf(issue), 1); forget(issue.id, "issue"); saveIssues(); refreshTool();
   });
   var acts = add(node("div", "btns"),
@@ -6352,7 +6352,7 @@ TOOLS.issue = {
     var seg = !ISSUES.list.length ? null : add(node("div", "seg"),
         button("One at a time", function(){ ISSUES.all = false; refreshTool(); }, one ? "on" : ""),
         button("List (" + shown.length + ")", function(){ ISSUES.all = true; refreshTool(); }, one ? "" : "on"));
-    var sync_ = ISSUES.list.length || Object.keys(gone()).length ? revitBar() : null;
+    var sync_ = revitBar("issue");
     var list = node("div", "cards");
     if (!one){
       shown.forEach(function(issue){ list.appendChild(issueCard(issue)); });
@@ -7293,11 +7293,16 @@ var REVIT = { busy:false, up:null };
 
 function gone(){ return stored(modelKey("deeviz-gone"), {}); }
 function sentMap(){ return stored(modelKey("deeviz-revit"), {}); }
-/* an issue or comment deleted here: not to come back, and Revit to be told */
-function forget(id, kind){
+function noteGone(id, kind){
   var g = gone();
   g[id] = kind;
   store(modelKey("deeviz-gone"), g);
+}
+function removal(id, kind){ return { id:id, kind:kind, deleted:true, mod:new Date().toISOString() }; }
+/* an issue or comment deleted here: not to come back, and its view goes from Revit */
+function forget(id, kind){
+  noteGone(id, kind);
+  if (LINK && sentMap()[id] !== undefined) removeFromRevit(removal(id, kind));
 }
 function toModel(p, o){ return v3add(p, isPoint3(o) ? o : ORIGIN); }
 function fromModel(p){ return v3sub(p, ORIGIN); }
@@ -7379,20 +7384,22 @@ function revitItems(){
   numberNotes();
   return ISSUES.list.map(revitIssue).concat(NOTES.list.map(revitNote));
 }
-/* what Revit has not been told yet */
-function pendingItems(){
-  var sent = sentMap(), now = revitItems();
-  var out = now.filter(function(i){ return sent[i.id] !== signature(i); });
+/* what Revit has not been told yet, of one kind or of both */
+function pendingItems(kind){
+  var sent = sentMap(), now = revitItems(), here = {};
+  var out = now.filter(function(i){ here[i.id] = true; return sent[i.id] !== signature(i); });
   var deleted = gone();
   Object.keys(deleted).forEach(function(id){
-    if (sent[id] !== undefined) out.push({ id:id, kind:deleted[id], deleted:true, mod:new Date().toISOString() });
+    if (!here[id] && sent[id] !== undefined) out.push(removal(id, deleted[id]));
   });
-  return out;
+  return kind ? out.filter(function(i){ return i.kind === kind; }) : out;
 }
-function markSent(items){
+/* what Revit says it has done */
+function markSent(items, result){
   var sent = sentMap();
   items.forEach(function(i){
-    if (i.deleted) delete sent[i.id]; else sent[i.id] = signature(i);
+    if (i.deleted){ if ((result.gone || []).indexOf(i.id) >= 0) delete sent[i.id]; }
+    else if (result.views[i.id] !== undefined) sent[i.id] = signature(i);
   });
   store(modelKey("deeviz-revit"), sent);
 }
@@ -7400,17 +7407,23 @@ function markSent(items){
 function readFromModel(){
   var held = Array.isArray(VIZ.revit) ? VIZ.revit : [];
   if (!held.length) return;
-  var deleted = gone(), sent = sentMap(), came = [];
+  var deleted = gone(), sent = sentMap(), came = [], stale = [];
   held.forEach(function(r){
-    if (!r || typeof r.id !== "string" || deleted[r.id]) return;
+    if (!r || typeof r.id !== "string") return;
+    if (deleted[r.id]){ if (r.stale) stale.push(r.id); return; }
     var list = r.kind === "comment" ? NOTES.list : ISSUES.list;
     var at = list.map(function(x){ return x.id; }).indexOf(r.id), mine = list[at];
     if (mine && r.acc && !mine.acc) mine.acc = r.acc;   /* made in ACC from another window */
     if (r.deleted){                     /* deleted by someone else: go, unless changed here since */
-      if (mine && sent[r.id] === signature(r.kind === "comment" ? revitNote(mine) : revitIssue(mine))) list.splice(at, 1);
+      if (mine && sent[r.id] === signature(r.kind === "comment" ? revitNote(mine) : revitIssue(mine))){
+        list.splice(at, 1);
+        mine = null;
+      }
       delete sent[r.id];
+      if (r.stale && !mine){ noteGone(r.id, r.kind); stale.push(r.id); }
       return;
     }
+    if (r.stale) stale.push(r.id);
     if (mine && String(r.mod || "") <= String(mine.mod || mine.at || "")){
       if (sent[r.id] === undefined) sent[r.id] = signature(r);
       return;
@@ -7439,6 +7452,7 @@ function readFromModel(){
     var i = ISSUES.list.filter(function(x){ return x.id === id; })[0];
     sent[id] = signature(n ? revitNote(n) : revitIssue(i));
   });
+  stale.forEach(function(id){ sent[id] = "stale"; });    /* the next push tidies its view */
   store(modelKey("deeviz-revit"), sent);
   saveNotes(); saveIssues();
 }
@@ -7473,46 +7487,60 @@ function revitJob(kind, data){
   });
 }
 function saveForRevit(){
-  var items = revitItems(), deleted = gone();
+  var items = revitItems(), here = {}, deleted = gone();
+  items.forEach(function(i){ here[i.id] = true; });
   Object.keys(deleted).forEach(function(id){
-    items.push({ id:id, kind:deleted[id], deleted:true, mod:new Date().toISOString() });
+    if (!here[id]) items.push(removal(id, deleted[id]));
   });
   if (!items.length) return toast("No issues or comments yet");
   saveBlob(fileName("revit", "json"),
            new Blob([JSON.stringify({ model:DATA.model, revit:items })], { type:"application/json" }));
   toast("Saved. In Revit: Shift+Click DeeViz, then Import a DeeViz issues file.");
 }
-function updateRevit(){
-  if (!LINK) return saveForRevit();
+function revitRefresh(){ if (TOOL.name === "issue" || TOOL.name === "note") refreshTool(); }
+function updateRevit(kind){
   if (REVIT.busy) return;
-  var items = pendingItems();
-  if (!items.length) return toast("Revit already has all of it");
+  var items = pendingItems(kind), many = kind + "s";
+  if (!items.length) return toast("Revit already has the " + many);
   REVIT.busy = true; refreshTool();
-  toast("Writing " + items.length + " item(s) into Revit\u2026");
+  toast("Writing " + items.length + " " + many + " into Revit\u2026");
   revitJob("apply", { items:items }).then(function(result){
-    markSent(items.filter(function(i){ return i.deleted || result.views[i.id] !== undefined; }));
+    markSent(items, result);
     toast("Revit: " + result.text);
   }).catch(function(e){ toast(e.message); }).then(function(){
     REVIT.busy = false;
-    if (TOOL.name === "issue" || TOOL.name === "note") refreshTool();
+    revitRefresh();
   });
+}
+function removeFromRevit(item){
+  revitJob("apply", { items:[item] }).then(function(result){
+    markSent([item], result);
+    if (result.failed.length) toast("Revit kept its view: " + result.failed[0]);
+    else if (result.removed) toast("Its view was removed from Revit");
+  }).catch(function(e){ toast(e.message + " \u2014 push again to remove its view"); }).then(revitRefresh);
 }
 function showInRevit(id){
   revitJob("open", { id:id }).then(function(r){ toast("Opened in Revit: " + r.view); })
     .catch(function(e){ toast(e.message); });
 }
-/* the button at the top of Issues and Comments */
-function revitBar(){
+/* the button at the top of Issues and of Comments: each pushes only its own */
+function revitBar(kind){
+  var has = (kind === "comment" ? NOTES.list : ISSUES.list).length, many = kind + "s";
   var box = node("div", "revitbar");
   if (!LINK){
+    var deleted = gone();
+    if (!has && !Object.keys(deleted).some(function(id){ return deleted[id] === kind; })) return null;
     add(box, add(node("div", "btns"), button("Save file for Revit", saveForRevit, "",
         "Then in Revit: Shift+Click DeeViz > Import a DeeViz issues file")));
     return box;
   }
-  var waiting = pendingItems().length;
-  var b = button(REVIT.busy ? "Writing into Revit\u2026" : (waiting ? "Update Revit (" + waiting + ")" : "Revit is up to date"),
-                 updateRevit, waiting && !REVIT.busy ? "on" : "",
-                 "Writes them as 3D views of the type 3Dee View");
+  var waiting = pendingItems(kind).length;
+  if (!has && !waiting) return null;
+  var b = button(REVIT.busy ? "Writing into Revit\u2026"
+                 : waiting ? "Push " + many + " to Revit (" + waiting + ")" : "Revit has these " + many,
+                 function(){ updateRevit(kind); }, waiting && !REVIT.busy ? "on" : "",
+                 "Writes each one as a 3D view of the type 3Dee " + (kind === "comment" ? "Comment" : "Issue") +
+                 " View, and removes the views of deleted ones");
   b.disabled = REVIT.busy || !waiting;
   return add(box, add(node("div", "btns"), b));
 }

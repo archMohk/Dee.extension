@@ -619,9 +619,9 @@ def sections_and_revit():
     """section boxes, cuts, and what Revit is told"""
     names = ("v3add", "v3sub", "v3mul", "isPoint3", "shiftOf", "validSection", "sectionHere", "refreshClip",
              "sectionClipped", "sectionBounds", "v3dot", "v3len", "v3norm", "v3cross", "facePlane", "planePoints", "planeBox",
-             "planeOutline", "gone", "sentMap", "forget", "toModel", "fromModel",
+             "planeOutline", "gone", "sentMap", "noteGone", "removal", "forget", "toModel", "fromModel",
              "sectionShifted", "cameraToModel", "cameraFromModel", "regionOf", "revitIssue", "numberNotes",
-             "revitNote", "signature", "revitItems", "pendingItems", "markSent")
+             "revitNote", "signature", "revitItems", "pendingItems", "markSent", "readFromModel")
     script = u"""
 var KEPT = {}, MAX_BOXES = 8, MAX_PLANES = 8, ORIGIN = [100, 200, 0];
 function stored(k, d){ return k in KEPT ? JSON.parse(KEPT[k]) : d; }
@@ -632,6 +632,20 @@ function keyIndex(){ return new Map([["Host model/1", 0]]); }
 function boxOfElements(){ return { lo:[1,1,0], hi:[4,2,3] }; }
 var SECTIONS = { list:[] }, CLIPNOW = { boxes:[], lo:null, hi:null, cutting:false };
 var ISSUES = { list:[] }, NOTES = { list:[] };
+var LINK = {}, REMOVED = [], VIZ = {};
+function removeFromRevit(item){ REMOVED.push(item); }
+function validNote(n){ return !!n; }
+function validIssue(i){ return !!i; }
+function cleanIssue(i){ return i; }
+function saveNotes(){}
+function saveIssues(){}
+function nextIssueNumber(){ return 99; }
+/* Revit saying it did everything it was asked */
+function done(items){
+  var out = { views:{}, gone:[] };
+  items.forEach(function(i){ if (i.deleted) out.gone.push(i.id); else out.views[i.id] = 1; });
+  return out;
+}
 """ + u"\n".join(one_function(n) for n in names) + u"""
 var out = {};
 SECTIONS.list = [{ id:"a", type:"box", on:true, lo:[0,0,0], hi:[5,10,8] },
@@ -671,7 +685,11 @@ NOTES.list = [{ id:"n1", p:[1,2,3], o:[100,200,0], text:"Sill", at:"2026-01-01",
 var first = pendingItems();
 out.first = first.map(function(i){ return [i.kind, i.n, i.p, i.cam ? i.cam.eye : null, i.box]; });
 out.cut = first[0].cam.sec[0].at;
-markSent(first);
+out.kinds = [pendingItems("issue").map(function(x){ return x.id; }),
+             pendingItems("comment").map(function(x){ return x.id; })];
+markSent(pendingItems("comment"), done(pendingItems("comment")));
+out.one = pendingItems().map(function(x){ return x.id; });
+markSent(first, done(first));
 out.after = pendingItems().length;
 /* the same model opened again, its scene now starting somewhere else */
 ORIGIN = [110, 205, 0];
@@ -682,9 +700,24 @@ out.moved = pendingItems().length;
 i.title = "Door swing";
 out.edited = pendingItems().map(function(x){ return x.id; });
 ISSUES.list = []; forget("i1", "issue");
+out.atOnce = REMOVED.map(function(x){ return [x.id, x.kind, x.deleted]; });
 out.deleted = pendingItems().map(function(x){ return [x.id, !!x.deleted]; });
-markSent(pendingItems());
+markSent(pendingItems(), { views:{}, gone:[] });
+out.refused = pendingItems().length;
+markSent(pendingItems(), done(pendingItems()));
 out.done = pendingItems().length;
+forget("never-sent", "comment");
+out.unsent = REMOVED.length;
+
+/* what the model holds from before: a shared view type, and a view only renamed Deleted */
+KEPT = {}; NOTES.list = [];
+VIZ.revit = [{ id:"c9", kind:"comment", n:3, desc:"Old", p:[111,206,1], at:"2026-01-01", mod:"2", els:[], stale:true },
+             { id:"i9", kind:"issue", n:4, deleted:true, stale:true, mod:"3" },
+             { id:"i8", kind:"issue", n:5, deleted:true, mod:"3" }];
+readFromModel();
+out.tidy = pendingItems().map(function(x){ return [x.id, !!x.deleted]; });
+out.read = NOTES.list.length;
+markSent(pendingItems(), done(pendingItems()));
 console.log(JSON.stringify(out));
 """
     out = json.loads(run_node(script))
@@ -706,7 +739,14 @@ console.log(JSON.stringify(out));
           and out["first"][1][:3] == ["comment", 1, [101, 202, 3]])
     check("revit: only what changed is sent, whatever the scene's origin",
           out["after"] == 0 and out["moved"] == 0 and out["edited"] == ["i1"])
-    check("revit: a deletion is told once", out["deleted"] == [["i1", True]] and out["done"] == 0)
+    check("revit: issues and comments are pushed apart",
+          out["kinds"] == [["i1"], ["n1"]] and out["one"] == ["i1"])
+    check("revit: a deletion goes to Revit at once, and is told once",
+          out["atOnce"] == [["i1", "issue", True]] and out["deleted"] == [["i1", True]] and out["done"] == 0
+          and out["unsent"] == 1)
+    check("revit: a view Revit would not remove is tried again", out["refused"] == 1)
+    check("revit: views written the old way are tidied by the next push",
+          out["tidy"] == [["c9", False], ["i9", True]] and out["read"] == 1)
 
 
 if not IRONPYTHON and shutil.which("node"):

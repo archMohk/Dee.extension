@@ -45,6 +45,7 @@ class Doc(object):
         self.next = 1000
         self.elements = {11: object(), 12: object()}
         self.views, self.notes, self.types, self.log = [], {}, [], []
+        self.stores = []
         self.types.append(ViewFamilyType(self, u"3D View"))
 
     def new_id(self):
@@ -52,10 +53,21 @@ class Doc(object):
         return Id(self.next)
 
     def GetElement(self, element_id):
+        for thing in self.views + self.types:
+            if thing.Id == element_id:
+                return thing
         return self.notes.get(element_id.Value) or self.elements.get(element_id.Value)
 
     def Delete(self, element_id):
-        del self.notes[element_id.Value]
+        if element_id.Value in self.notes:
+            del self.notes[element_id.Value]
+            return
+        view = [v for v in self.views if v.Id == element_id][0]
+        if view is getattr(self, "on_screen", None):
+            raise ValueError("the active view cannot be deleted")
+        self.views.remove(view)
+        for note in [n for n in self.notes.values() if n.view == view.Id]:
+            del self.notes[note.Id.Value]
 
     def GetDefaultElementTypeId(self, _group):
         return Id(5)
@@ -86,6 +98,18 @@ class View3D(object):
         self.doc, self.Id, self.type_id, self.Name = doc, doc.new_id(), type_id, u"{3D}"
         self.entity, self.locked, self.box, self.orientation = None, False, None, None
         self.overrides, self.title = {}, Parameter()
+        self.UniqueId = u"view-{0}".format(self.Id.Value)
+
+    IsTemplate, CanBePrinted = False, True
+
+    def GetTypeId(self):
+        return self.type_id
+
+    def ChangeTypeId(self, type_id):
+        self.type_id = type_id
+
+    def DeleteEntity(self, _schema):
+        self.entity = None
 
     @staticmethod
     def CreateIsometric(doc, type_id):
@@ -120,6 +144,45 @@ class View3D(object):
         return self.title
 
 
+class DataStorage(object):
+    entity = None
+
+    @staticmethod
+    def Create(doc):
+        holder = DataStorage()
+        doc.stores.append(holder)
+        return holder
+
+    def SetEntity(self, entity):
+        self.entity = entity
+
+    def GetEntity(self, _schema):
+        return self.entity or Entity(None)
+
+
+class UIView(object):
+    def __init__(self, view):
+        self.ViewId = view.Id
+
+
+class UIDoc(object):
+    """the model's window: shows one view, has some open"""
+    def __init__(self, doc, on_screen, open_=()):
+        self.Document, self.open_ = doc, [on_screen] + list(open_)
+        self.ActiveView = on_screen
+
+    @property
+    def ActiveView(self):
+        return self.Document.on_screen
+
+    @ActiveView.setter
+    def ActiveView(self, view):
+        self.Document.on_screen = view
+
+    def GetOpenUIViews(self):
+        return [UIView(v) for v in self.open_]
+
+
 class Collector(object):
     def __init__(self, doc, view_id=None):
         self.doc, self.view_id, self.found = doc, view_id, []
@@ -127,6 +190,8 @@ class Collector(object):
     def OfClass(self, cls):
         if cls in (View3D, View):
             self.found = list(self.doc.views)
+        elif cls is DataStorage:
+            self.found = list(self.doc.stores)
         elif cls is ViewFamilyType:
             self.found = list(self.doc.types)
         elif cls is FillPatternElement:
@@ -303,7 +368,7 @@ sys.modules["Autodesk.Revit.DB"].ViewFamily.ThreeDimensional = "3d"
 sys.modules["Autodesk.Revit.DB"].BuiltInParameter.VIEW_DESCRIPTION = 1
 sys.modules["Autodesk.Revit.DB"].ElementTypeGroup.TextNoteType = 1
 module("Autodesk.Revit.DB.ExtensibleStorage", AccessLevel=types.ModuleType("al"), Entity=Entity,
-       Schema=Schema, SchemaBuilder=SchemaBuilder)
+       Schema=Schema, SchemaBuilder=SchemaBuilder, DataStorage=DataStorage)
 sys.modules["Autodesk.Revit.DB.ExtensibleStorage"].AccessLevel.Public = 1
 
 import dee_viz_link as link
@@ -358,7 +423,7 @@ check("section box: feet, with a floor on thickness",
 check("oversized picture is not stored", "img" not in sync.kept(dict(item, img="x" * 200000))
       and sync.kept(dict(item, img="data:image/png;base64,AA"))["img"])
 check("describe", sync.describe_result({"created": 2, "updated": 0, "removed": 1, "failed": []})
-      == u"2 view(s) created, 1 marked deleted")
+      == u"2 view(s) created, 1 view(s) removed")
 
 
 # ---- writing into the model ------------------------------------------------
@@ -368,11 +433,13 @@ check("nothing kept in a new model, and looking defines nothing",
 comment = {"id": "c1", "kind": "comment", "n": 1, "desc": u"Check this", "by": u"Omar", "done": False,
            "p": [0, 0, 0], "els": [], "mod": u"1"}
 result = sync.apply_items(doc, [item, comment, {"kind": "issue"}])
-view = doc.views[0]
-check("write: a view each, under the 3Dee View type",
+view, note_view = doc.views[0], doc.views[1]
+type_of = lambda v: doc.GetElement(v.type_id).Name
+check("write: a view each, issues and comments under their own types",
       result["created"] == 2 and len(doc.views) == 2 and doc.log == ["start", "commit"]
-      and [t.Name for t in doc.types] == [u"3D View", u"3Dee View"]
-      and view.type_id == doc.types[1].Id and not result["failed"] and not result["warnings"])
+      and [t.Name for t in doc.types] == [u"3D View", u"3Dee Issue View", u"3Dee Comment View"]
+      and type_of(view) == u"3Dee Issue View" and type_of(note_view) == u"3Dee Comment View"
+      and not result["failed"] and not result["warnings"])
 check("write: named, described, turned, boxed, locked",
       view.Name == name and view.title.value == sync.summary(item) and view.locked
       and view.orientation is not None and view.box is not None)
@@ -381,7 +448,7 @@ check("write: elements coloured by priority", sorted(view.overrides) == [11, 12]
 check("write: the text is in the view", len([n for n in doc.notes.values() if n.view == view.Id]) == 1)
 back = sync.read_items(doc)
 check("read back: both, as they were written",
-      [i["id"] for i in back] == ["c1", "a1"] and back[1] == item and sync.NOTE_KEY not in back[1])
+      [i["id"] for i in back] == ["c1", "a1"] and back[1] == item)
 
 theirs = TextNote.Create(doc, view.Id, None, u"a note of their own", None)
 result = sync.apply_items(doc, [item, comment])
@@ -394,11 +461,50 @@ check("update: same view renamed, recoloured, one DeeViz note, their note kept",
       and view.overrides[11] == (46, 158, 91) and view.overrides[12] is None and view.locked
       and theirs.Id.Value in doc.notes
       and len([n for n in doc.notes.values() if n.view == view.Id]) == 2)
-result = sync.apply_items(doc, [{"id": "a1", "kind": "issue", "deleted": True},
-                                {"id": "zz", "kind": "issue", "deleted": True}])
-check("delete: the view stays, marked", result["removed"] == 1 and len(doc.views) == 2
-      and view.Name.endswith(u" - Deleted")
-      and [i for i in sync.read_items(doc) if i["id"] == "a1"][0]["deleted"] is True)
+
+# delete: the view on screen, so another has to be shown first
+plan = View3D.CreateIsometric(doc, doc.types[0].Id)
+copy = View3D.CreateIsometric(doc, view.type_id)
+copy.entity, copy.Name = view.entity, view.Name + u" Copy 1"
+uidoc = UIDoc(doc, view, [plan])
+gone = {"id": "a1", "kind": "issue", "deleted": True, "mod": u"3"}
+result = sync.apply_items(doc, [gone, {"id": "zz", "kind": "issue", "deleted": True}], uidoc)
+check("delete: the view is removed, even from the screen",
+      result["removed"] == 1 and result["gone"] == ["a1", "zz"] and not result["failed"]
+      and view not in doc.views and doc.on_screen is plan)
+check("delete: a duplicate somebody made stays, and no longer counts",
+      copy in doc.views and copy.entity is None and note_view in doc.views)
+held = dict((i["id"], i) for i in sync.read_items(doc))
+check("delete: the model remembers, for the other windows",
+      len(doc.stores) == 1 and held["a1"] == {"id": "a1", "kind": "issue", "deleted": True, "mod": u"3"})
+result = sync.apply_items(doc, [gone])
+check("delete again: nothing left to do", result["removed"] == 0 and result["gone"] == ["a1"]
+      and len(doc.stores) == 1)
+result = sync.apply_items(doc, [dict(item, mod=u"4")])
+check("changed elsewhere since: written again, and that is newer than the deletion",
+      result["created"] == 1 and not sync.read_items(doc)[1].get("deleted"))
+
+# a view that will not go stays in the list to try again
+doc.on_screen = note_view
+result = sync.apply_items(doc, [{"id": "c1", "kind": "comment", "deleted": True, "mod": u"5"}])
+check("delete refused by Revit: reported, not counted as gone",
+      result["failed"] and result["gone"] == [] and note_view in doc.views and len(doc.stores) == 1)
+doc.on_screen = None
+
+# views written before there were two types
+shared = doc.types[0].Duplicate(sync.OLD_VIEW_TYPE)
+note_view.type_id = shared.Id
+check("old shared type: flagged for tidying",
+      [i for i in sync.read_items(doc) if i["id"] == "c1"][0]["stale"] is True)
+result = sync.apply_items(doc, [comment])
+check("old shared type: moved to the comments type, though nothing else changed",
+      result["updated"] == 1 and type_of(note_view) == u"3Dee Comment View"
+      and "stale" not in sync.read_items(doc)[0])
+sync._set_data(note_view, dict(comment, deleted=True, mod=u"6"))
+check("a view that was only renamed Deleted: flagged, and removed by the next push",
+      sync.read_items(doc)[0]["stale"] is True
+      and sync.apply_items(doc, [{"id": "c1", "kind": "comment", "deleted": True, "mod": u"7"}])["removed"] == 1
+      and note_view not in doc.views)
 doc.IsReadOnly = True
 try:
     sync.apply_items(doc, [comment])

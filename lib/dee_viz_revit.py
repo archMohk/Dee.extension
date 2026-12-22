@@ -3,15 +3,16 @@
 dee_viz_revit
 DeeViz issues and comments, written into the Revit model.
 
-Each one becomes a 3D view of the type "3Dee View": turned the way the
-issue was seen, section-boxed around what it is about, those elements
-coloured, the orientation locked and the text written in the view. The
-item itself is kept on the view in extensible storage, so the next DeeViz
-reads it back - from this PC or any other that has the model.
+Each one becomes a 3D view - issues of the type "3Dee Issue View", comments
+of the type "3Dee Comment View": turned the way it was seen, section-boxed
+around what it is about, those elements coloured, the orientation locked and
+the text written in the view. The item itself is kept on the view in
+extensible storage, so the next DeeViz reads it back - from this PC or any
+other that has the model.
 
-Nothing is written unless somebody presses Update Revit (or imports a
-file). Views are never deleted: an item deleted in DeeViz has its view
-renamed "... - Deleted".
+Views are written when somebody pushes (or imports a file). An item deleted
+in DeeViz has its view deleted, and a small record of that is kept in the
+model so that another window does not keep, or bring back, its own copy.
 
 Items arrive in metres in the model's own coordinates:
     {id, kind: "issue"|"comment", n, title, desc, status, priority, who,
@@ -22,12 +23,14 @@ import json
 import math
 
 FOOT = 0.3048
-VIEW_TYPE = u"3Dee View"
+VIEW_TYPES = {"issue": u"3Dee Issue View", "comment": u"3Dee Comment View"}
+OLD_VIEW_TYPE = u"3Dee View"    # one type for both, as first written
 SCHEMA_GUID = "4b1f6a0e-93c2-4d7a-9a1e-5c3b7e0f2a61"
 SCHEMA_NAME = "DeeVizItem"
 SCHEMA_FIELD = "json"
 HOST = u"Host model"
 NOTE_KEY = "_note"             # which text note in the view is DeeViz's own
+VIEW_KEY = "_view"             # which view was written: a duplicate is not it
 
 _BAD_IN_NAMES = u"\\:{}[]|;<>?`~\r\n\t"
 _MAX_IMAGE = 90000             # characters of a thumbnail kept in the model
@@ -179,7 +182,7 @@ def kept(item):
 
 def bare(item):
     """A stored item without what only the Revit side keeps with it."""
-    return dict((k, v) for k, v in item.items() if k != NOTE_KEY)
+    return dict((k, v) for k, v in item.items() if k not in (NOTE_KEY, VIEW_KEY))
 
 
 def valid_item(item):
@@ -211,36 +214,70 @@ def _schema(make=True):
     return schema
 
 
-def _stored_views(doc):
-    """[(view, item)] for every view DeeViz has written."""
+def _read_entity(element, schema):
+    """The item kept on an element, or None."""
     from System import String
-    from Autodesk.Revit.DB import FilteredElementCollector, View3D
+    try:
+        entity = element.GetEntity(schema)
+        if entity is None or not entity.IsValid():
+            return None
+        item = json.loads(entity.Get[String](schema.GetField(SCHEMA_FIELD)))
+    except Exception:
+        return None
+    return item if valid_item(item) else None
+
+
+def _stored(doc, cls):
+    """[(element, item)] for every element of a class DeeViz has written on."""
+    from Autodesk.Revit.DB import FilteredElementCollector
     schema = _schema(make=False)
     if schema is None:
         return []
-    field = schema.GetField(SCHEMA_FIELD)
-    out = []
-    for view in FilteredElementCollector(doc).OfClass(View3D):
-        try:
-            entity = view.GetEntity(schema)
-            if entity is None or not entity.IsValid():
-                continue
-            item = json.loads(entity.Get[String](field))
-        except Exception:
-            item = None
-        if item is not None and valid_item(item):
-            out.append((view, item))
-    return out
+    pairs = [(e, _read_entity(e, schema)) for e in FilteredElementCollector(doc).OfClass(cls)]
+    return [(e, item) for e, item in pairs if item is not None]
+
+
+def _stored_views(doc):
+    """[(view, item)]; where a view was duplicated, the original first."""
+    from Autodesk.Revit.DB import View3D
+    return sorted(_stored(doc, View3D), key=lambda pair: _is_copy(*pair))
+
+
+def _is_copy(view, item):
+    """Duplicating a view in Revit copies what is stored on it."""
+    return item.get(VIEW_KEY) not in (None, view.UniqueId)
+
+
+def _tombstones(doc):
+    """The records of deleted items whose views are gone."""
+    from Autodesk.Revit.DB.ExtensibleStorage import DataStorage
+    return [item for _holder, item in _stored(doc, DataStorage) if item.get("deleted")]
+
+
+def _type_name(doc, view):
+    from Autodesk.Revit.DB import Element
+    kind = doc.GetElement(view.GetTypeId())
+    return None if kind is None else Element.Name.GetValue(kind)
 
 
 def read_items(doc):
-    """The issues and comments kept in the model, newest copy of each."""
+    """The issues and comments kept in the model, newest copy of each. One
+    marked "stale" has a view the next push has to tidy: it is still under
+    the old shared view type, or it was only renamed when it was deleted."""
     newest = {}
+
+    def keep(item):
+        have = newest.get(item["id"])
+        if have is None or (item.get("mod") or u"") > (have.get("mod") or u""):
+            newest[item["id"]] = item
+
     try:
-        for _view, item in _stored_views(doc):
-            have = newest.get(item["id"])
-            if have is None or (item.get("mod") or u"") > (have.get("mod") or u""):
-                newest[item["id"]] = item
+        for view, item in _stored_views(doc):
+            if item.get("deleted") or _type_name(doc, view) == OLD_VIEW_TYPE:
+                item = dict(item, stale=True)
+            keep(item)
+        for item in _tombstones(doc):
+            keep(item)
     except Exception:
         return []
     return sorted([bare(i) for i in newest.values()], key=lambda i: (i.get("kind"), i.get("n") or 0))
@@ -255,19 +292,19 @@ def _element_id(number):
         return ElementId(number)
 
 
-def _view_type(doc):
-    """The "3Dee View" 3D view type, made on first use."""
+def _view_type(doc, kind):
+    """The 3D view type of issues or of comments, made on first use."""
     from Autodesk.Revit.DB import Element, FilteredElementCollector, ViewFamily, ViewFamilyType
-    first = None
+    name, first = VIEW_TYPES[kind], None
     for vft in FilteredElementCollector(doc).OfClass(ViewFamilyType):
         if vft.ViewFamily != ViewFamily.ThreeDimensional:
             continue
-        if Element.Name.GetValue(vft) == VIEW_TYPE:
+        if Element.Name.GetValue(vft) == name:
             return vft
         first = first or vft
     if first is None:
         raise ValueError("This model has no 3D view type to copy.")
-    return first.Duplicate(VIEW_TYPE)
+    return first.Duplicate(name)
 
 
 def _free_name(doc, wanted, own=None):
@@ -344,17 +381,22 @@ def _write_note(doc, view, item, old=None):
     return _number(TextNote.Create(doc, view.Id, at, note_text(item), kind).Id)
 
 
-def _set_data(view, item, note=None):
+def _set_entity(element, value):
     from System import String
-    from Autodesk.Revit.DB import BuiltInParameter
     from Autodesk.Revit.DB.ExtensibleStorage import Entity
     schema = _schema()
     entity = Entity(schema)
+    entity.Set[String](schema.GetField(SCHEMA_FIELD), _dumps(value))
+    element.SetEntity(entity)
+
+
+def _set_data(view, item, note=None):
+    from Autodesk.Revit.DB import BuiltInParameter
     stored = kept(item)
+    stored[VIEW_KEY] = view.UniqueId
     if note:
         stored[NOTE_KEY] = note
-    entity.Set[String](schema.GetField(SCHEMA_FIELD), _dumps(stored))
-    view.SetEntity(entity)
+    _set_entity(view, stored)
     title = view.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION)
     if title is not None and not title.IsReadOnly:
         title.Set(summary(item))
@@ -371,32 +413,66 @@ def _write_one(doc, item, view, view_type, old=None):
         except Exception as err:
             warnings.append(u"{0}: {1}".format(what, err))
 
-    created = view is None
-    if created:
+    if view is None:
         view = View3D.CreateIsometric(doc, view_type.Id)
     else:
         attempt(u"unlock", view.Unlock)
+        if _type_name(doc, view) == OLD_VIEW_TYPE:   # a type of the user's own choosing stays
+            attempt(u"view type", lambda: view.ChangeTypeId(view_type.Id))
     view.Name = _free_name(doc, view_name(item), view)
     note = [(old or {}).get(NOTE_KEY)]
-    if not item.get("deleted"):
-        attempt(u"view direction and section box", lambda: _orient(view, item))
-        attempt(u"colour", lambda: _colour_elements(doc, view, item, old))
-        attempt(u"lock", view.SaveOrientationAndLock)
+    attempt(u"view direction and section box", lambda: _orient(view, item))
+    attempt(u"colour", lambda: _colour_elements(doc, view, item, old))
+    attempt(u"lock", view.SaveOrientationAndLock)
 
-        def write_text():
-            note[0] = _write_note(doc, view, item, old)
+    def write_text():
+        note[0] = _write_note(doc, view, item, old)
 
-        attempt(u"text", write_text)
+    attempt(u"text", write_text)
     _set_data(view, item, note[0])
     return view, warnings
 
 
-def apply_items(doc, items):
+def _remove_views(doc, found):
+    """Deletes an item's view. A duplicate somebody made of it is theirs:
+    it stays, and only stops counting as the item."""
+    for view, old in found:
+        if _is_copy(view, old):
+            view.DeleteEntity(_schema())
+        else:
+            doc.Delete(view.Id)
+
+
+def _remember_deleted(doc, item):
+    from Autodesk.Revit.DB.ExtensibleStorage import DataStorage
+    _set_entity(DataStorage.Create(doc), {"id": item["id"], "kind": item["kind"], "deleted": True,
+                                          "mod": item.get("mod") or u""})
+
+
+def _leave(uidoc, doomed):
+    """Revit cannot delete the view on screen: shows another one first."""
+    from Autodesk.Revit.DB import FilteredElementCollector, View
+    doc = uidoc.Document
+    active = uidoc.ActiveView
+    if active is None or _number(active.Id) not in doomed:
+        return
+    others = [doc.GetElement(window.ViewId) for window in uidoc.GetOpenUIViews()]
+    others += [v for v in FilteredElementCollector(doc).OfClass(View)
+               if not v.IsTemplate and v.CanBePrinted]
+    for view in others:
+        if view is not None and _number(view.Id) not in doomed:
+            uidoc.ActiveView = view
+            return
+
+
+def apply_items(doc, items, uidoc=None):
     """Writes the items into the model in one undoable step. Returns
-    {created, updated, removed, failed: [text], warnings: [text],
-     views: {item id: view id}}."""
+    {created, updated, removed, gone: [ids of deleted items dealt with],
+     failed: [text], warnings: [text], views: {item id: view id}}.
+    uidoc: the model's, when it is the active one."""
     from Autodesk.Revit.DB import Transaction
-    result = {"created": 0, "updated": 0, "removed": 0, "failed": [], "warnings": [], "views": {}}
+    result = {"created": 0, "updated": 0, "removed": 0, "gone": [], "failed": [], "warnings": [],
+              "views": {}}
     items = [i for i in items or [] if valid_item(i)]
     if not items:
         return result
@@ -404,33 +480,42 @@ def apply_items(doc, items):
         raise ValueError("The model is read-only at the moment.")
     have = {}
     for view, item in _stored_views(doc):
-        have.setdefault(item["id"], (view, item))
+        have.setdefault(item["id"], []).append((view, item))
+    doomed = [_number(view.Id) for i in items if i.get("deleted")
+              for view, old in have.get(i["id"], []) if not _is_copy(view, old)]
+    if doomed and uidoc is not None:
+        try:
+            _leave(uidoc, doomed)
+        except Exception as err:       # the deletion then says why it failed
+            result["warnings"].append(u"Changing the view: {0}".format(err))
     transaction = Transaction(doc, "DeeViz: issues and comments")
     transaction.Start()
     try:
-        view_type = None
+        types = {}
         for item in items:
-            view, old = have.get(item["id"], (None, None))
-            if item.get("deleted"):
-                if view is None:
-                    continue
-                item = dict(old, deleted=True, mod=item.get("mod") or old.get("mod"))
-            elif view is not None and kept(item) == bare(old):
-                result["views"][item["id"]] = _number(view.Id)
-                continue
+            found = have.get(item["id"], [])
+            view, old = found[0] if found else (None, None)
+            label = view_name(old or item)
             try:
-                if view is None and view_type is None:
-                    view_type = _view_type(doc)
-                new_view, warnings = _write_one(doc, item, view, view_type, old)
+                if item.get("deleted"):
+                    if found:
+                        _remove_views(doc, found)
+                        _remember_deleted(doc, item)
+                        result["removed"] += 1
+                    result["gone"].append(item["id"])
+                elif (view is not None and kept(item) == bare(old)
+                      and _type_name(doc, view) != OLD_VIEW_TYPE):
+                    result["views"][item["id"]] = _number(view.Id)
+                else:
+                    kind = item["kind"]
+                    if kind not in types:
+                        types[kind] = _view_type(doc, kind)
+                    new_view, warnings = _write_one(doc, item, view, types[kind], old)
+                    result["warnings"] += [u"{0} - {1}".format(view_name(item), w) for w in warnings]
+                    result["views"][item["id"]] = _number(new_view.Id)
+                    result["created" if view is None else "updated"] += 1
             except Exception as err:
-                result["failed"].append(u"{0}: {1}".format(view_name(item), err))
-                new_view = None
-            if new_view is None:
-                continue
-            result["warnings"] += [u"{0} - {1}".format(view_name(item), w) for w in warnings]
-            result["views"][item["id"]] = _number(new_view.Id)
-            key = "removed" if item.get("deleted") else "created" if view is None else "updated"
-            result[key] += 1
+                result["failed"].append(u"{0}: {1}".format(label, err))
         transaction.Commit()
     except Exception:
         transaction.RollBack()
@@ -452,13 +537,13 @@ def open_view(uidoc, item_id):
             from Autodesk.Revit.DB import Element
             uidoc.RequestViewChange(view)
             return Element.Name.GetValue(view)
-    raise ValueError("That item is not in the model yet - press Update Revit first.")
+    raise ValueError("That item is not in the model yet - push it to Revit first.")
 
 
 def describe_result(result):
     """What happened, in a sentence."""
     parts = [u"{0} {1}".format(result[key], word) for key, word in
-             (("created", "view(s) created"), ("updated", "updated"), ("removed", "marked deleted"))
+             (("created", "view(s) created"), ("updated", "updated"), ("removed", "view(s) removed"))
              if result[key]]
     text = u", ".join(parts) or u"Revit already had everything"
     if result["failed"]:

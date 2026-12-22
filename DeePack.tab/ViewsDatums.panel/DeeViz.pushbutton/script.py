@@ -20,12 +20,14 @@ without Revit), Issues (status, priority, owner and due date, with HTML, CSV
 and BCF reports), ACC and More. The bar at the bottom is for moving about:
 orbit, walk, fly, perspective or ortho, fit, and Show all.
 
-"Update Revit" writes the issues and comments into the model, each as a 3D
-view of the type "3Dee View", boxed round what it is about, with its elements
-coloured, a text note and the whole record stored on the view, so the next
-window reads them back. Views are never deleted - one whose issue was deleted
-is renamed. ACC saves the reports into a folder of ACC Docs through Autodesk
-Desktop Connector, including a BCF file that ACC can import as issues - and
+Issues and Comments each have their own "Push to Revit": every issue becomes a
+3D view of the type "3Dee Issue View", every comment one of the type "3Dee
+Comment View", boxed round what it is about, with its elements coloured, a text
+note and the whole record stored on the view, so the next window reads them
+back. Deleting one in DeeViz deletes its view.
+
+ACC saves the reports into a folder of ACC Docs through Autodesk Desktop
+Connector, including a BCF file that ACC can import as issues - and
 creates ACC issues directly. It uses the Autodesk sign-in of the other Dee ACC
 tools (acc_config.json, DeeAccount), so there is nothing extra to set up.
 
@@ -40,7 +42,7 @@ The work lives in lib/dee_viz_service.py, the window itself is
 lib/deeviz_viewer.html, the line between the window and Revit is
 lib/dee_viz_link.py, the writing is lib/dee_viz_revit.py and Autodesk's cloud
 is lib/dee_viz_cloud.py. Opening DeeViz only reads the model; it is changed
-when "Update Revit" is pressed, or a saved issues file is imported from
+when you push to Revit or delete there, or a saved issues file is imported from
 Shift+Click.
 """
 from pyrevit import forms
