@@ -63,6 +63,9 @@ select option{background:#171b23}
   gap:4px;padding:6px;white-space:nowrap;z-index:2}
 #bar button{padding:6px 12px}
 #bar .gap{width:1px;background:rgba(255,255,255,.14);margin:2px 3px}
+/* only a window Revit opened can ask it anything */
+#b_revit,#fabs #f_revit{display:none}
+body.linked #b_revit{display:inline-block}
 body:has(#preview.show) #legend{display:none !important}
 #legend{position:fixed;left:324px;bottom:calc(22px + var(--barh,44px));padding:8px 10px;max-height:40vh;overflow-y:auto;display:none;min-width:150px}
 #legend div.li{display:flex;align-items:center;gap:7px;margin:2px 0}
@@ -341,7 +344,8 @@ body.touch.moving #lift{display:flex}
     border-width:1px 0 0;padding:4px max(4px,env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px))}
   #rail button{flex:1;min-height:0;font-size:11px}
   #rail .pc,#rail hr{display:none}
-  #b_all{display:none}
+  #b_all,body.linked #b_revit{display:none}
+  body.linked #fabs #f_revit{display:flex}
   #panel,#tool{left:0;right:0;top:auto;bottom:var(--tabs);width:auto;height:52vh;height:52dvh;
     border-radius:16px 16px 0 0;border-width:1px 0 0;background:rgba(18,22,29,.95)}
   body.tall #panel,body.tall #tool{height:80vh;height:80dvh}
@@ -513,6 +517,7 @@ button.pel{display:flex;gap:6px;width:100%;text-align:left;margin-top:3px;paddin
   <button data-tab="more" title="Full screen, hide panels, help"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span>More</span></button>
 </nav>
 <div id="fabs">
+  <button id="f_revit" class="glass" title="Match Revit" aria-label="Match the Revit 3D view"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.700 5.600M4 12a8 8 0 0 1 13.700-5.600M18 2v4.500h-4.500M6 22v-4.500h4.500"/></svg></button>
   <button id="f_all" class="glass" title="Show all" aria-label="Show the whole model"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M18 3h4v4M6 21H2v-4"/></svg></button>
   <button id="f_kp" class="glass" title="Key plan" aria-label="Key plan"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4zM8 2v16M16 6v16"/></svg></button>
   <button id="f_fit" class="glass" title="Fit the model" aria-label="Fit the model"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="3"/></svg></button>
@@ -724,6 +729,7 @@ button.pel{display:flex;gap:6px;width:100%;text-align:left;margin-top:3px;paddin
   <button id="b_proj" title="Perspective, ortho and standard views">Persp &#9652;</button>
   <button id="b_fit" title="Key F">Fit</button>
   <button id="b_all" title="Show the whole model again (R)">Show all</button>
+  <button id="b_revit" title="Turn this window to what your Revit 3D view shows">Match Revit</button>
 </div>
 
 <div id="tool" class="glass">
@@ -764,6 +770,7 @@ button.pel{display:flex;gap:6px;width:100%;text-align:left;margin-top:3px;paddin
     <tr><td>C</td><td>Comments</td></tr>
     <tr><td>Section</td><td>Boxes, X Y Z cuts, or a cut into a face you click; drag the round handles</td></tr>
     <tr><td>Show all</td><td>Unhides everything and switches the cuts off</td></tr>
+    <tr><td>Match Revit</td><td>Turns this window to what your Revit 3D view shows: angle, zoom, section box and what is hidden</td></tr>
   </table>
   <div class="note">Walking follows floors and stairs. Walls do not block you.</div>
 </div>
@@ -3646,6 +3653,8 @@ function wireElements(){
     drawPreview();
   });
   ["v_all","b_all","f_all"].forEach(function(id){ on($(id), "click", showEverything); });
+  ["b_revit","f_revit"].forEach(function(id){ on($(id), "click", matchRevit); });
+  document.body.classList.toggle("linked", !!LINK);
   on($("v_undo"), "click", function(){ fixes = {}; saveFixes(); applyState(); if (sel.length) showInfo(); toast("Glitch fixes undone"); });
   if (!VIEWS.length) $("a_prev").style.display = "none";
   buildVV();
@@ -7755,6 +7764,75 @@ function removeFromRevit(item){
 function showInRevit(id){
   revitJob("open", { id:id }).then(function(r){ toast("Opened in Revit: " + r.view); })
     .catch(function(e){ toast(e.message); });
+}
+/* ---- Match Revit: the 3D view's camera, zoom, section box and what it hides ---- */
+var MATCHING = false;
+/* the camera that shows what Revit's view shows, in a window this wide for
+   its height. mid, the middle of the model, sets what orbit turns around.
+   eye is null when the zoom is not known and the model is to be framed. */
+function revitCamera(v, aspect, fov, mid){
+  var f = v3norm(v.cam.d), right = v3norm(v3cross(f, v.cam.u));
+  /* straight down or up, only the view's right hand says which way is north */
+  var flat = Math.hypot(f[0], f[1]) > 1e-6;
+  var out = { yaw:flat ? Math.atan2(f[1], f[0]) : Math.atan2(right[0], -right[1]),
+              pitch:Math.asin(clamp(f[2], -1, 1)), fov:fov, dist:0, eye:null };
+  if (v.cam.p){
+    if (v.lens) out.fov = clamp(Math.round(20*Math.atan(Math.max(v.lens.y, v.lens.x/aspect))/RAD)/10, 10, 120);
+    out.eye = v.cam.e.slice();
+    out.dist = Math.max(4, v3dot(v3sub(mid, out.eye), f));
+  } else if (v.frame){
+    var half = Math.max(v.frame.h/2, v.frame.w/2/aspect);
+    var pivot = v3add(v.frame.c, v3mul(f, v3dot(v3sub(mid, v.frame.c), f)));
+    out.dist = half/Math.tan(fov*RAD/2);
+    out.eye = v3sub(pivot, v3mul(f, out.dist));
+  }
+  return out;
+}
+/* the elements Revit's view does not show. v.ids are the model's own; v.links
+   has each shown link's, or null for all of it */
+function revitHidden(v, count, sourceOfElement, idOf){
+  var own = new Set(v.ids), links = new Map();
+  Object.keys(v.links || {}).forEach(function(name){ links.set(name, v.links[name] && new Set(v.links[name])); });
+  var out = [];
+  for (var i = 0; i < count; i++){
+    var src = sourceOfElement(i), id = idOf(i), shown;
+    if (src === "Host model") shown = own.has(id);
+    else shown = links.has(src) && (!links.get(src) || links.get(src).has(id));
+    if (!shown && id > 0) out.push(i);
+  }
+  return out;
+}
+function applyRevitView(v){
+  showEverything();                       /* start clean: our own hides and cuts off */
+  setMode("orbit");
+  setProjection(!v.cam.p);
+  if (v.cam.p) S.twopoint = false;        /* Revit's perspective keeps its three points */
+  if (v.box){ VIZ.box = v.box; S.sbox = true; $("boxrow").style.display = ""; }
+  var off = revitHidden(v, els.length, sourceOf, function(i){ return els[i][4]; });
+  off.forEach(function(i){ tempHidden[i] = 1; });
+  setSelection([]);
+  sectionsChanged();
+  var b = visibleBounds();
+  var c = revitCamera(v, viewRef.w/viewRef.h, S.fov, v3mul(v3add(b.lo, b.hi), 0.5));
+  cam.yaw = c.yaw; cam.pitch = c.pitch; S.fov = c.fov;
+  if (c.eye){ cam.eye = c.eye; cam.dist = c.dist; } else fit();
+  floorCheck = 0; shadow.key = "";
+  syncUI();
+  invalidate();
+  toast("Matched Revit view " + v.cam.n + "." +
+        (off.length ? " What is hidden there is hidden here; Show all brings it back." : "") +
+        (!v.cam.p && !v.frame ? " It is not open in Revit, so its zoom was not copied." : "") +
+        (v.cam.p && !v.lens ? " Its lens angle could not be read." : ""), 6000);
+}
+function matchRevit(){
+  if (!LINK || MATCHING) return;
+  MATCHING = true;
+  toast("Reading your Revit 3D view\u2026", 8000);
+  revitJob("match", { origin:ORIGIN, name:DATA.view || "" }).then(applyRevitView).catch(function(e){
+    /* a Revit that was running before this button came does not know the request */
+    toast(e.message === "Unknown request." ? "Restart Revit, then open DeeViz again, to use Match Revit."
+                                           : e.message, 6000);
+  }).then(function(){ MATCHING = false; });
 }
 /* the button at the top of Issues and of Comments: each pushes only its own */
 function revitBar(kind){

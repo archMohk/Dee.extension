@@ -530,6 +530,161 @@ check("viewer has one slot for the line to Revit, and filling it cannot end the 
       and viz.linked_template(template, None) == template)
 
 
+# ---- Match Revit: which view, and what it shows ----------------------------
+class _Eid(object):
+    def __init__(self, value):
+        self.Value = value
+
+    def __eq__(self, other):
+        return getattr(other, "Value", None) == self.Value
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
+
+    def __hash__(self):
+        return self.Value
+
+
+class _Xyz(object):
+    def __init__(self, x, y, z):
+        self.X, self.Y, self.Z = float(x), float(y), float(z)
+
+
+class _Named(object):
+    def __init__(self, name, **more):
+        self.Name = name
+        self.__dict__.update(more)
+
+
+class _Tab(object):
+    def __init__(self, view, low, high):
+        self.ViewId, self.corners = view.Id, [_Xyz(*low), _Xyz(*high)]
+
+    def GetZoomCorners(self):
+        return self.corners
+
+
+class _Live(db.View3D):
+    """A 3D view looking north, level."""
+
+    def __init__(self, number, name, temporary=(), filters=()):
+        self.Id, self.Name, self.number = _Eid(number), name, number
+        self.IsTemplate = self.IsPerspective = self.IsSectionBoxActive = False
+        self.temporary, self.filters = set(temporary), list(filters)
+
+    def GetOrientation(self):
+        return _Named("", EyePosition=_Xyz(0, -100, 0), ForwardDirection=_Xyz(0, 1, 0),
+                      UpDirection=_Xyz(0, 0, 1))
+
+    def GetTypeId(self):
+        return _Eid(900 if self.number != 3 else 901)
+
+    def IsTemporaryHideIsolateActive(self):
+        return bool(self.temporary)
+
+    def IsElementVisibleInTemporaryViewMode(self, _mode, element_id):
+        return element_id.Value not in self.temporary
+
+    def GetFilters(self):
+        return self.filters
+
+    def GetFilterVisibility(self, _filter_id):
+        return False
+
+
+class _Rule(object):
+    def GetCategories(self):
+        return [_Eid(-2000011)]
+
+    def GetElementFilter(self):
+        return _Named("", PassesFilter=lambda _doc, element_id: element_id.Value == 12)
+
+
+own = _Live(3, "Issue 001")
+shared, mine, clip = _Live(1, "{3D}"), _Live(2, "{3D - sara}"), _Live(4, "Lobby")
+made = lambda v: v is own
+check("match: the view being worked in wins", viz.pick_view(clip, [shared, mine], "{3D - sara}", made) is clip)
+check("match: else the one DeeViz came from", viz.pick_view(None, [shared, mine], "{3D - sara}", made) is mine)
+check("match: else one DeeViz did not make", viz.pick_view(None, [own, shared], "gone", made) is shared)
+check("match: else whatever 3D view is open", viz.pick_view(None, [own], "gone", made) is own)
+check("match: no 3D view open", viz.pick_view(None, [], "gone", made) is None)
+
+frame = viz.frame_of((0, 0, 0), (10, 0, 6), (0, 1, 0), (0, 0, 1), (1.0, 0.0, 0.0))
+check("match: what a tab shows, in metres",
+      close([frame["w"], frame["h"]] + frame["c"], [3.048, 1.8288, 0.524, 0.0, 0.9144]))
+check("match: a tab with no size gives no zoom",
+      viz.frame_of((0, 0, 0), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, 0)) is None)
+lens = viz.lens_of(0.094, 0.07, 0.1)
+check("match: lens from the picture at a distance", close([lens["x"], lens["y"]], [0.47, 0.35]))
+check("match: no lens from nothing", viz.lens_of(1.0, 1.0, 0.0) is None)
+
+
+def _match_checks():
+    elements = dict((n, _Named("e", Category=_Named("c", Id=_Eid(c))))
+                    for n, c in ((10, -2000011), (11, -2000023), (12, -2000011), (13, -2000011)))
+    elements.update({1: shared, 3: own, 50: _Rule(), 900: _Named("3D View"), 901: _Named("3Dee Issue View")})
+    link = _Named("Structure.rvt : 1", Id=_Eid(70))
+    seen = {(1, None): [10, 11, 12, 13], (1, 70): [501, 502]}
+
+    class Collector(object):
+        def __init__(self, _doc, view_id, link_id=None):
+            self.key = (view_id.Value, None if link_id is None else link_id.Value)
+
+        def OfClass(self, _kind):
+            return [link]
+
+        def WhereElementIsNotElementType(self):
+            return self
+
+        def ToElementIds(self):
+            return [_Eid(n) for n in seen[self.key]]
+
+    doc = _Named("model", PathName=u"C:/tower.rvt", Title=u"tower",
+                 GetElement=lambda element_id: elements.get(element_id.Value))
+    shared.temporary, shared.filters = set([13]), [_Eid(50)]
+    tabs = [_Tab(own, (0, 0, 0), (1, 0, 1)), _Tab(shared, (0, 0, 0), (10, 0, 6))]
+    plan = _Named("Level 01", IsTemplate=False)
+    uidoc = _Named("", Document=doc, ActiveGraphicalView=plan, GetOpenUIViews=lambda: tabs)
+    uiapp = _Named("", ActiveUIDocument=uidoc)
+
+    ui = types.ModuleType("Autodesk.Revit.UI")
+    ui.UIDocument = lambda _doc: uidoc
+    before = (viz.FilteredElementCollector, viz.core.collect_link_sources, viz.core.list_3d_views)
+    sys.modules["Autodesk.Revit.UI"] = ui
+    db.TemporaryViewMode = _Named("", TemporaryHideIsolate=1)
+    viz.FilteredElementCollector = Collector
+    viz.core.collect_link_sources = lambda _doc, _view: [(u"Structure.rvt : 1", None, None),
+                                                          (u"Nested", None, None)]
+    viz.core.list_3d_views = lambda _doc: [shared, own]
+    try:
+        got = viz.match_view(uiapp, doc, u"{3D}", [1.0, 0.0, 0.0])
+        check("match: a plan being worked in gives way to the open 3D view", got["cam"]["n"] == u"{3D}")
+        check("match: the camera, in the window's coordinates",
+              close(got["cam"]["e"], [-1.0, -30.48, 0.0]) and got["cam"]["p"] is False)
+        check("match: the zoom of its tab", close([got["frame"]["w"]], [3.048]) and got["lens"] is None)
+        check("match: temporary hide and switched-off filters count as hidden", got["ids"] == [10, 11])
+        check("match: a link's own elements where Revit says, else the whole link",
+              got["links"] == {u"Structure.rvt : 1": [501, 502], u"Nested": None})
+        check("match: no section box, none sent", got["box"] is None)
+
+        del tabs[:]
+        got = viz.match_view(uiapp, doc, u"{3D}", None)
+        check("match: the view DeeViz came from, even closed, without a zoom",
+              got["cam"]["n"] == u"{3D}" and got["frame"] is None)
+        try:
+            viz.match_view(uiapp, doc, u"no such view", None)
+            said = u""
+        except ValueError as error:
+            said = u"{0}".format(error)
+        check("match: with no 3D view it says to open one", u"Open the 3D view" in said)
+    finally:
+        viz.FilteredElementCollector, viz.core.collect_link_sources, viz.core.list_3d_views = before
+        del sys.modules["Autodesk.Revit.UI"]
+        del db.TemporaryViewMode
+
+
+_match_checks()
+
 def script_errors():
     """what node says about the viewer's scripts; empty when they parse"""
     import subprocess
@@ -749,7 +904,50 @@ console.log(JSON.stringify(out));
           out["tidy"] == [["c9", False], ["i9", True]] and out["read"] == 1)
 
 
+def match_camera():
+    """Match Revit, the window's half: the camera and what to hide"""
+    names = ("clamp", "v3add", "v3sub", "v3mul", "v3dot", "v3len", "v3norm", "v3cross",
+             "revitCamera", "revitHidden")
+    script = u"var RAD = Math.PI/180;\n" + u"\n".join(one_function(n) for n in names) + u"""
+function cam(d, u, p){ return { d:d, u:u, p:!!p, e:[0,-50,0], n:"v" }; }
+var out = {};
+var top = revitCamera({ cam:cam([0,0,-1],[0,1,0]) }, 2, 55, [0,0,0]);
+var turned = revitCamera({ cam:cam([0,0,-1],[1,0,0]) }, 2, 55, [0,0,0]);
+var front = revitCamera({ cam:cam([0,1,0],[0,0,1]) }, 2, 55, [0,0,0]);
+out.top = [top.yaw, top.pitch]; out.turned = [turned.yaw, turned.pitch]; out.front = [front.yaw, front.pitch];
+out.unframed = front.eye;
+var wide = revitCamera({ cam:cam([0,1,0],[0,0,1]), frame:{ c:[5,-200,3], w:40, h:10 } }, 2, 55, [1,7,1]);
+out.half = Math.tan(55*RAD/2)*wide.dist;
+out.line = [wide.eye[0], wide.eye[2], wide.eye[1] + wide.dist];
+var tall = revitCamera({ cam:cam([0,1,0],[0,0,1]), frame:{ c:[5,-200,3], w:8, h:30 } }, 2, 55, [1,7,1]);
+out.halfTall = Math.tan(55*RAD/2)*tall.dist;
+var seen = { cam:cam([0,1,0],[0,0,1],true), lens:{ x:0.47, y:0.35 } };
+out.fov = revitCamera(seen, 2, 55, [0,0,0]).fov;
+out.narrow = revitCamera(seen, 0.8, 55, [0,0,0]).fov;
+out.eye = revitCamera(seen, 2, 55, [0,0,0]).eye;
+out.kept = revitCamera({ cam:cam([0,1,0],[0,0,1],true), lens:null }, 2, 55, [0,0,0]).fov;
+var src = ["Host model","Host model","Str","Str","Nested","Gone","Host model"];
+var ids = [10, 11, 501, 503, 7, 8, 0];
+out.hidden = revitHidden({ ids:[10], links:{ Str:[501], Nested:null } }, ids.length,
+                         function(i){ return src[i]; }, function(i){ return ids[i]; });
+console.log(JSON.stringify(out));
+"""
+    out = json.loads(run_node(script))
+    half = math.pi / 2
+    check("match: straight down, north stays where Revit has it",
+          close(out["top"], [half, -half]) and close(out["turned"], [0.0, -half]))
+    check("match: a front view", close(out["front"], [half, 0.0]) and out["unframed"] is None)
+    check("match: a wide view fits across, a tall one up",
+          close([out["half"], out["halfTall"]], [10.0, 15.0]))
+    check("match: the middle of Revit's view is the middle of ours", close(out["line"], [5.0, 3.0, 7.0]))
+    check("match: the lens, opened wider in a narrow window",
+          close([out["fov"], out["narrow"]], [38.6, 60.9], 0.001)
+          and out["eye"] == [0, -50, 0] and out["kept"] == 55)
+    check("match: hidden is what Revit does not show", out["hidden"] == [1, 3, 5])
+
+
 if not IRONPYTHON and shutil.which("node"):
+    match_camera()
     shared_page()
     bcf_zip()
     sections_and_revit()

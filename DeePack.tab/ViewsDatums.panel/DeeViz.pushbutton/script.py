@@ -18,7 +18,9 @@ Materials (a new colour, or a real picture from this PC), Parameter, Comments, P
 file holding the model and the work done on it, which opens in a browser
 without Revit), Issues (status, priority, owner and due date, with HTML, CSV
 and BCF reports), ACC and More. The bar at the bottom is for moving about:
-orbit, walk, fly, perspective or ortho, fit, and Show all.
+orbit, walk, fly, perspective or ortho, fit, Show all and Match Revit, which
+turns the window to what the Revit 3D view shows now: angle, zoom or lens,
+section box, and what is hidden there.
 
 Parameter checks a list of parameters against the model: preset 1 is Dubai BIM
 Parameters, then every parameter the model has, then any Excel list you load.

@@ -629,6 +629,257 @@ def read_ifc_guids(doc, scene):
     return out
 
 
+# ---- "Match Revit": what the 3D view in Revit shows now ------------------
+
+def pick_view(active, open_views, named, is_own):
+    """The Revit 3D view to copy: the one being worked in; else, among those
+    open in tabs, the one DeeViz was opened from, then one DeeViz did not
+    make itself. None when no 3D view is open."""
+    if active is not None:
+        return active
+    same = [v for v in open_views if core.to_text(core.element_name(v)) == named]
+    others = [v for v in open_views if not is_own(v)]
+    for found in (same, others, open_views):
+        if found:
+            return found[0]
+    return None
+
+
+def frame_of(low, high, forward, up, scene_origin):
+    """What a parallel view's tab shows, from its two zoom corners (feet):
+    the middle in the window's coordinates, the width and height in metres."""
+    right = (forward[1] * up[2] - forward[2] * up[1],
+             forward[2] * up[0] - forward[0] * up[2],
+             forward[0] * up[1] - forward[1] * up[0])
+    span = [high[i] - low[i] for i in range(3)]
+    width = abs(sum(span[i] * right[i] for i in range(3))) * FEET_TO_M
+    height = abs(sum(span[i] * up[i] for i in range(3))) * FEET_TO_M
+    if not (width > 0 and height > 0):
+        return None
+    middle = [(low[i] + high[i]) / 2.0 * FEET_TO_M - scene_origin[i] for i in range(3)]
+    return {"c": middle, "w": width, "h": height}
+
+
+def lens_of(across, up, distance):
+    """The tangents of half the lens angle, from the size of the picture at
+    a distance from the eye."""
+    if not (across > 0 and up > 0 and distance > 0):
+        return None
+    return {"x": across / 2.0 / distance, "y": up / 2.0 / distance}
+
+
+_LENS_CLASS = []
+
+
+def _lens_class():
+    if not _LENS_CLASS:
+        from Autodesk.Revit.DB import IExportContext, RenderNodeAction
+
+        class Lens(IExportContext):
+            """Takes a view's camera and skips the model. Nothing here may
+            raise: Revit is the caller."""
+            tangents = None
+
+            def OnViewBegin(self, node):
+                try:
+                    camera = node.GetCameraInfo()
+                    self.tangents = lens_of(camera.HorizontalExtent, camera.VerticalExtent,
+                                            camera.TargetDistance)
+                except Exception:
+                    pass
+                return RenderNodeAction.Skip
+
+            def Start(self):
+                return True
+
+            def IsCanceled(self):
+                return False
+
+            def Finish(self):
+                pass
+
+            def OnElementBegin(self, element_id):
+                return RenderNodeAction.Skip
+
+            def OnInstanceBegin(self, node):
+                return RenderNodeAction.Skip
+
+            def OnLinkBegin(self, node):
+                return RenderNodeAction.Skip
+
+            def OnFaceBegin(self, node):
+                return RenderNodeAction.Skip
+
+            def OnViewEnd(self, element_id):
+                pass
+
+            def OnElementEnd(self, element_id):
+                pass
+
+            def OnInstanceEnd(self, node):
+                pass
+
+            def OnLinkEnd(self, node):
+                pass
+
+            def OnFaceEnd(self, node):
+                pass
+
+            def OnRPC(self, node):
+                pass
+
+            def OnLight(self, node):
+                pass
+
+            def OnMaterial(self, node):
+                pass
+
+            def OnPolymesh(self, node):
+                pass
+
+        _LENS_CLASS.append(Lens)
+    return _LENS_CLASS[0]
+
+
+def read_lens(doc, view):
+    """A perspective view's lens, or None. Revit tells it only to an exporter."""
+    try:
+        from Autodesk.Revit.DB import CustomExporter
+        context = _lens_class()()
+        exporter = CustomExporter(doc, context)
+        exporter.IncludeGeometricObjects = False
+        exporter.ShouldStopOnError = False
+        exporter.Export(view)
+        return context.tangents
+    except Exception:
+        return None
+
+
+def filter_test(doc, view):
+    """f(element id) -> True when a filter switched off in the view takes the
+    element; None when no filter is switched off."""
+    rules = []
+    try:
+        for filter_id in view.GetFilters():
+            if not view.GetFilterVisibility(filter_id):
+                rule = doc.GetElement(filter_id)
+                if hasattr(rule, "GetElementFilter"):
+                    rules.append((set(core._eid(c) for c in rule.GetCategories()),
+                                  rule.GetElementFilter(), None))
+                else:
+                    rules.append((None, None, set(core._eid(i) for i in rule.GetElementIds())))
+    except Exception:
+        return None
+    if not rules:
+        return None
+
+    def taken(element_id):
+        element = doc.GetElement(element_id)
+        category = None if element.Category is None else core._eid(element.Category.Id)
+        for categories, element_filter, ids in rules:
+            if ids is not None:
+                if core._eid(element_id) in ids:
+                    return True
+            elif category in categories and (element_filter is None
+                                             or element_filter.PassesFilter(doc, element_id)):
+                return True
+        return False
+
+    return taken
+
+
+def shown_ids(doc, view):
+    """The ids of what a view shows, its temporary hide/isolate and its
+    switched-off filters counted in."""
+    from Autodesk.Revit.DB import TemporaryViewMode
+    temporary = view.IsTemporaryHideIsolateActive()
+    filtered = filter_test(doc, view)
+    out = []
+    collector = FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType()
+    for element_id in collector.ToElementIds():
+        if temporary and not view.IsElementVisibleInTemporaryViewMode(
+                TemporaryViewMode.TemporaryHideIsolate, element_id):
+            pass
+        elif filtered is None or not filtered(element_id):
+            out.append(core._eid(element_id))
+    return out
+
+
+def shown_links(doc, view):
+    """{source name: ids shown, or None for the whole link} for the links a
+    view shows, named as the export names them."""
+    from Autodesk.Revit.DB import RevitLinkInstance
+    out, taken = {}, [u"Host model"]
+    for name, _link_doc, _xf in core.collect_link_sources(doc, view):
+        label = core.unique_label(name, taken)
+        taken.append(label)
+        out[core.to_text(label)] = None
+    try:
+        # Revit 2024 and later also say which of a link's elements show
+        for instance in FilteredElementCollector(doc, view.Id).OfClass(RevitLinkInstance):
+            label = core.to_text(core.element_name(instance))
+            if label in out:
+                seen = FilteredElementCollector(doc, view.Id, instance.Id)
+                ids = seen.WhereElementIsNotElementType().ToElementIds()
+                out[label] = [core._eid(i) for i in ids] or None
+    except Exception:
+        pass
+    return out
+
+
+def _made_by_deeviz(doc, view):
+    try:
+        return core.to_text(core.element_name(doc.GetElement(view.GetTypeId()))).startswith(u"3Dee ")
+    except Exception:
+        return False
+
+
+def match_view(uiapp, doc, name, scene_origin):
+    """What the model's 3D view in Revit shows now, in the window's terms:
+    camera, zoom or lens, section box and what is visible. Reads only."""
+    from Autodesk.Revit.UI import UIDocument
+    import dee_viz_link
+    origin = [float(v) for v in scene_origin or (0.0, 0.0, 0.0)]
+    uidoc = uiapp.ActiveUIDocument
+    active = None
+    if uidoc is not None and dee_viz_link.doc_key(uidoc.Document) == dee_viz_link.doc_key(doc):
+        # not ActiveView: that can be the Project Browser
+        active = uidoc.ActiveGraphicalView
+    else:
+        uidoc = UIDocument(doc)
+    tabs = []
+    for tab in uidoc.GetOpenUIViews():
+        view = doc.GetElement(tab.ViewId)
+        if isinstance(view, View3D) and not view.IsTemplate:
+            tabs.append((view, tab))
+    if not (isinstance(active, View3D) and not active.IsTemplate):
+        active = None
+    view = pick_view(active, [v for v, _tab in tabs], name, lambda v: _made_by_deeviz(doc, v))
+    if view is None:
+        closed = [v for v in core.list_3d_views(doc)
+                  if core.to_text(core.element_name(v)) == name]
+        if not closed:
+            raise ValueError("Open the 3D view you want in Revit, then press Match Revit again.")
+        view = closed[0]
+    camera = read_camera(view, origin)
+    if camera is None:
+        raise ValueError("Revit did not give this view's camera.")
+    frame = lens = None
+    if camera["p"]:
+        lens = read_lens(doc, view)
+    else:
+        for other, tab in tabs:
+            if other.Id == view.Id:
+                corners = tab.GetZoomCorners()
+                orientation = view.GetOrientation()
+                frame = frame_of(_xyz(corners[0]), _xyz(corners[1]),
+                                 _xyz(orientation.ForwardDirection),
+                                 _xyz(orientation.UpDirection), origin)
+    return {"cam": camera, "frame": frame, "lens": lens,
+            "box": read_section_box(view, origin),
+            "ids": shown_ids(doc, view), "links": shown_links(doc, view)}
+
+
 def make_payload(doc, view, scene, terrain, model_name, cad_left_out=0,
                  settings=None, progress=None):
     payload = core.build_payload(doc, scene, {
