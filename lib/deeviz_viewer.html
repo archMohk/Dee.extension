@@ -438,34 +438,52 @@ body.clean #fabs,body.clean #stick,body.clean #lift,body.clean #tool,body.clean 
 body.clean.touch #b_show{display:block;position:fixed;right:10px;top:calc(10px + var(--top));opacity:.75;z-index:5}
 /* ---- the Parameter panel ---- */
 body.tool-param #tool{width:360px}
-.ptiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
-.ptile{border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:6px 9px;min-width:0}
-.ptile span,.ptile small{display:block;opacity:.65;font-size:11px}
-.ptile b{display:block;font-size:19px;font-weight:600;line-height:1.25}
+body.tool-param #tool_body .note{font-size:12px;opacity:.72}
+body.tool-param #tool_body .note.warn{opacity:1}
+.pbig{font-size:17px;font-weight:600;line-height:1.3;margin:8px 0 6px;overflow-wrap:anywhere}
 .pbar{display:flex;gap:2px;height:8px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.06)}
 .pbar i{display:block;flex-basis:0;min-width:2px}
-.plegend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 2px;font-size:11px}
+.plegend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 2px;font-size:12px}
+.psteps{display:flex;gap:4px;margin:8px 0;align-items:stretch}
+.psteps>*{flex:1;text-align:center;font-size:12px}
+.psteps span{opacity:.65;align-self:center}
+.pchips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.pchips button{font-size:12px;padding:3px 8px;border-radius:12px}
+.psee{display:flex;gap:4px;align-items:center;margin:8px 0}
+.psee span{font-size:12px;opacity:.72;margin-right:2px}
+.psee button{flex:1;font-size:12px;padding:4px 2px;white-space:nowrap}
 .pfilters{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0 6px}
 .pfilters select{min-width:0;width:100%}
-.pfold>summary{cursor:pointer;opacity:.7;font-size:11px;padding:6px 0 2px}
+.pfold>summary{cursor:pointer;opacity:.75;font-size:12px;padding:6px 0 2px}
 button.prow{display:block;width:100%;text-align:left;margin-top:4px;padding:6px 8px}
 button.prow.on{background:rgba(217,130,43,.22);border-color:#ffb347}
 .prow .phead{display:flex;gap:8px;margin-bottom:4px}
 .prow .phead b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .prow .phead span{opacity:.75;font-variant-numeric:tabular-nums}
 .prow .pbar{height:6px}
-.prow small{display:block;opacity:.55;margin-top:2px}
-.pels{margin:2px 0 4px 8px;border-left:2px solid rgba(255,179,71,.5);padding-left:6px}
+.prow small{display:block;opacity:.7;font-size:12px;margin-top:2px}
+.ptasks{margin:2px 0 6px 8px;border-left:2px solid rgba(255,179,71,.5);padding-left:8px}
+.ptask{display:flex;gap:6px;align-items:center;margin-top:4px}
+.ptask>button.pname{flex:1;min-width:0;text-align:left;background:none;border:0;padding:3px 0;overflow-wrap:anywhere}
+.ptask>button.pname b{font-weight:600}
+.ptask>button.pname small{display:block;opacity:.7;font-size:12px}
+.ptask>button.small{flex:0 0 auto}
+.pdet{margin:2px 0 8px}
+.ptick{display:flex;gap:8px;align-items:center;padding:5px 0;border-top:1px solid rgba(255,255,255,.08);cursor:pointer}
+.ptick input{width:16px;height:16px;accent-color:#ffa23a;flex:0 0 auto}
+.ptick>span{min-width:0;overflow-wrap:anywhere}
+.ptick>span:first-of-type{flex:1}
+.ptick small{display:block;opacity:.7;font-size:12px}
+.puse{display:flex;gap:4px;margin:6px 0}
+.puse input{flex:1;min-width:0}
+.pwhat{margin-top:6px;overflow-wrap:anywhere}
 button.pel{display:flex;gap:6px;width:100%;text-align:left;margin-top:3px;padding:3px 6px;overflow-wrap:anywhere}
-.pel small{display:block;opacity:.55}
-.pline{display:flex;align-items:center;gap:6px;margin-bottom:4px}
-.pline input{width:16px;height:16px;accent-color:#ffa23a;flex:0 0 auto}
-button.plink{flex:1;min-width:0;text-align:left;background:none;border:0;padding:2px 0;font-weight:600;overflow-wrap:anywhere}
-.card input[type=text]+small{display:block}
-.psection{margin:12px 0 4px;color:#ffb347;font-size:11px;letter-spacing:.9px;text-transform:uppercase}
-.pfill{position:sticky;bottom:-12px;background:#141920;padding:6px 0;z-index:1}
-#pres .btns button{white-space:normal}
-@media (max-width:700px){body.tool-param #tool{width:auto}.pfold>summary{min-height:36px;font-size:13px}.pline input{width:22px;height:22px}button.prow,button.pel{min-height:44px}}
+.pel small{display:block;opacity:.6}
+.psection{margin:10px 0 2px;color:#ffb347;font-size:11px;letter-spacing:.9px;text-transform:uppercase}
+.pact{position:sticky;bottom:-12px;background:#141920;padding:4px 0 8px;margin-top:8px;border-top:1px solid rgba(255,255,255,.12);z-index:1}
+.pact .btns{margin:4px 0}
+#pres .btns button,.pact .btns button{white-space:normal}
+@media (max-width:700px){body.tool-param #tool{width:auto}.pfold>summary{min-height:36px;font-size:13px}.ptick{min-height:44px}.ptick input{width:22px;height:22px}button.prow,button.pel,.ptask>button,.psee button,.psteps button,.pact button{min-height:44px}}
 </style>
 </head>
 <body>
@@ -786,12 +804,12 @@ function v3cross(a, b){ return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b
 var RAD = Math.PI / 180;
 
 var toastTimer = null;
-function toast(msg){
+function toast(msg, ms){
   var t = $("toast");
   t.textContent = msg;
   t.className = "glass show";
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(function(){ t.className = "glass"; }, 2200);
+  toastTimer = setTimeout(function(){ t.className = "glass"; }, ms || 2200);
 }
 function fail(msg){
   $("splash").style.display = "flex";
@@ -8200,16 +8218,19 @@ function wireLayout(){
    parameters: what a list asks for, what is filled, what is probably
    meant, and writing it into Revit
    ================================================================== */
-var PARAMS = { lists:null, choice:"dubai_bim", result:null, busy:"", page:"dash",
-               f:{ q:"", cat:"", state:"", muni:"", kind:"", level:"", group:"param" },
-               paint:null, rooms:null, show:"", levelCut:null, roomLevel:"", focus:null,
-               more:60, fill:{ values:{}, ticked:{}, defaults:false, sure:false }, index:null };
+var PARAMS = { lists:null, choice:"dubai_bim", result:null, busy:"", page:"fill",
+               f:{ q:"", cat:"", state:"", muni:"", kind:"", level:"", group:"category" },
+               paint:null, rooms:null, show:"", view:"status", levelCut:null, roomLevel:"", focus:null,
+               more:60, open:-1, todo:true, defaults:false, unfolded:false, oneByOne:false, index:null,
+               draft:{}, failed:[], addOff:{}, showAbsent:false, walk:null };
 var PSTATE = { "1":"filled", "0":"empty", "m":"missing" };
 var PNAME = { filled:"Filled", empty:"Empty", missing:"Not added" };
 var PMARK = { filled:"\u2713", empty:"\u25cb", missing:"\u2715" };
 var PCOLOUR = { filled:"#0aac23", empty:"#fbb315", missing:"#dc3c3d" };
 var PRANK = { filled:1, empty:2, missing:3 };
 var PSURE = { 3:"Sure", 2:"Likely", 1:"Assumption" };
+var PSHEET = ["Parameter Name", "Revit Category", "Instance or Type ?", "Data Type", "Element ID",
+              "Element / Type Name", "Level", "Suggested Value", "Why Suggested", "New Value"];
 
 /* ---- counting (no page needed: the tests run these as they are) ---- */
 /* for a category: the positions of the elements of each type */
@@ -8252,6 +8273,7 @@ function paramEach(result, f, each){
   var q = (f.q || "").toLowerCase();
   result.pairs.forEach(function(pair, pi){
     var p = result.params[pair.p], cat = result.cats[pair.c], type = p[1] === "T";
+    if (f.pi !== undefined && pi !== f.pi) return;
     if ((f.cat && cat.n !== f.cat) || (f.muni && p[2] !== f.muni) || (f.kind && p[1] !== f.kind)) return;
     if (q && p[0].toLowerCase().indexOf(q) < 0 && cat.n.toLowerCase().indexOf(q) < 0) return;
     var members = type && f.level ? paramMembers(result, pair.c) : null;
@@ -8403,11 +8425,139 @@ function paramApply(result, changes, done){
     if (states) pair.s = states.join("");
   });
 }
+/* the checks under the filters, one task per parameter and category */
+function paramTasks(result, f, defaults){
+  var made = {}, order = [];
+  function task(pi){
+    if (!made[pi]) order.push(made[pi] = { pi:pi, filled:0, empty:0, missing:0, rows:[], open:[] });
+    return made[pi];
+  }
+  paramEach(result, f, function(pi, pair, at, state){ task(pi)[state]++; });
+  var found = paramProposals(result, f, defaults);
+  found.proposals.forEach(function(row){ task(row.pi).rows.push(row); });
+  found.open.forEach(function(row){ task(row.pi).open = row.at; });
+  function name(t){ var pair = result.pairs[t.pi]; return result.params[pair.p][0] + " " + result.cats[pair.c].n; }
+  /* what can be filled now first, then what is not added, then what is done */
+  function rank(t){ return t.empty ? 0 : t.missing ? 1 : 2; }
+  return order.sort(function(a, b){
+    return rank(a) - rank(b) || (b.empty + b.missing) - (a.empty + a.missing) ||
+           (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0);
+  });
+}
+/* the suggestions safe to take in one go: sure and likely, never assumptions */
+function paramReady(rows){ return rows.filter(function(row){ return row.sure >= 2; }); }
+/* values chosen and not yet written: "pair|position" -> value; "" takes them back */
+function paramSet(draft, pi, positions, value){
+  var text = String(value).trim();
+  positions.forEach(function(at){
+    if (text === "") delete draft[pi + "|" + at];
+    else draft[pi + "|" + at] = text;
+  });
+}
+function paramDrafted(draft, pi, positions){
+  return positions.filter(function(at){ return draft[pi + "|" + at] !== undefined; }).length;
+}
+/* the draft as Revit writes it: [[id, parameter, value]] */
+function paramDraftChanges(result, draft){
+  return paramChanges(result, Object.keys(draft).map(function(key){
+    var cut = key.indexOf("|");
+    return { pi:+key.slice(0, cut), at:[+key.slice(cut + 1)], value:draft[key] };
+  }));
+}
+/* the values the model already has for a parameter, most used first */
+function paramSuggest(result, name, dtype){
+  var count = {};
+  result.pairs.forEach(function(pair){
+    if (result.params[pair.p][0] !== name || !pair.v) return;
+    pair.v.forEach(function(v){ if (v >= 0) count[v] = (count[v] || 0) + 1; });
+  });
+  var out = Object.keys(count).sort(function(a, b){ return count[b] - count[a]; })
+    .map(function(v){ return result.values[v]; });
+  if (/yes\s*\/\s*no|bool/i.test(dtype || "")) ["Yes", "No"].forEach(function(v){
+    if (out.indexOf(v) < 0) out.push(v);
+  });
+  return out.slice(0, 30);
+}
+/* every empty check under the filters, for filling one at a time */
+function paramWalk(result, f){
+  var out = [];
+  paramEach(result, f, function(pi, pair, at, state){ if (state === "empty") out.push({ pi:pi, at:at }); });
+  return out;
+}
+/* of the positions given, those like this one: the same type, for rooms the
+   same name, for types the same family */
+function paramAlike(result, pi, at, among){
+  var pair = result.pairs[pi], cat = result.cats[pair.c], type = result.params[pair.p][1] === "T";
+  function key(a){
+    if (type) return cat.types[a][2] || "";
+    var row = cat.els[a];
+    if (row[3] >= 0) return "t" + row[3];
+    return cat.n.toLowerCase() === "rooms" ? row[1].split(" - ").slice(1).join(" - ").toLowerCase() : "";
+  }
+  var want = key(at);
+  return want ? among.filter(function(a){ return a !== at && key(a) === want; }) : [];
+}
+/* what step 2 adds: the missing parameters, kept to the ticked categories.
+   "*" stands for their categories that have nothing placed yet */
+function paramAddPlan(result, missing, everywhere, off){
+  var here = paramMissingItems(result, missing, false);
+  var all = everywhere ? paramMissingItems(result, missing, true) : here;
+  var cats = {}, items = [], unplaced = 0;
+  here.forEach(function(item, i){
+    var rest = all[i].categories.slice(item.categories.length);
+    if (rest.length) unplaced++;
+    item.categories.forEach(function(c){ cats[c] = (cats[c] || 0) + 1; });
+    var kept = item.categories.filter(function(c){ return !off[c]; });
+    if (kept.length) items.push(Object.assign({}, item, { categories:kept.concat(off["*"] ? [] : rest) }));
+  });
+  return { items:items, cats:cats, unplaced:unplaced, total:here.length };
+}
+/* the empty values, one row each, to fill in Excel (the columns are PSHEET) */
+function paramFillRows(result, f){
+  var rows = [];
+  paramEach(result, f, function(pi, pair, at, state){
+    if (state !== "empty") return;
+    var p = result.params[pair.p], cat = result.cats[pair.c], type = p[1] === "T",
+        row = type ? cat.types[at] : cat.els[at], guess = pair.g && pair.g[at];
+    rows.push([p[0], cat.n, type ? "Type" : "Instance", p[3], row[0], row[1], type ? "" : row[2],
+               guess ? result.values[guess[0]] : "", guess ? PSURE[guess[2]] + ": " + result.how[guess[1]] : "", ""]);
+  });
+  return rows;
+}
+/* rows read back from that sheet, [id, parameter, value, name, category],
+   as draft entries; the name and category must still match */
+function paramMatch(result, rows){
+  var where = {}, draft = {}, skipped = [], taken = 0;
+  result.pairs.forEach(function(pair, pi){
+    var p = result.params[pair.p], cat = result.cats[pair.c], targets = p[1] === "T" ? cat.types : cat.els;
+    for (var at = 0; at < pair.s.length; at++) where[targets[at][0] + "|" + p[0]] = [pi, at];
+  });
+  rows.forEach(function(row){
+    var hit = where[row[0] + "|" + row[1]];
+    if (!hit) return skipped.push("Not part of this check");
+    var pair = result.pairs[hit[0]], cat = result.cats[pair.c],
+        target = (result.params[pair.p][1] === "T" ? cat.types : cat.els)[hit[1]];
+    if ((row[4] && row[4] !== cat.n) || (row[3] && row[3] !== String(target[1]).trim()))
+      return skipped.push("Name or category differs: a sheet from another model?");
+    if (pair.s[hit[1]] === "1") return skipped.push("Already filled");
+    if (pair.s[hit[1]] === "m") return skipped.push("The parameter is not added yet");
+    draft[hit[0] + "|" + hit[1]] = row[2];
+    taken++;
+  });
+  return { draft:draft, taken:taken, skipped:skipped };
+}
 function paramPct(n, of){ return of ? Math.round(n*100/of) : 0; }
 function paramNum(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
 
 /* ---- what the window shows ----------------------------------------- */
 function paramFilter(){ return Object.assign({}, PARAMS.f, { focus:PARAMS.focus }); }
+/* what the 3D and Revit views show: with one parameter open, that one alone */
+function paramSeen(){
+  var f = paramFilter();
+  if (PARAMS.open >= 0 && PARAMS.page === "fill") f.pi = PARAMS.open;
+  if (PARAMS.page === "walk" && PARAMS.walk) f.pi = PARAMS.walk.list[PARAMS.walk.i].pi;
+  return f;
+}
 function paramHostIndex(id){ return keyIndex().get("Host model/" + id); }
 function paramRoomIds(result){
   var out = new Set();
@@ -8416,8 +8566,9 @@ function paramRoomIds(result){
   });
   return out;
 }
-/* show: "" off, "status" all coloured, "notfilled" or "filled" only those */
-function paramPaint(show){
+/* show: "" off, "status" all coloured, "notfilled" or "filled" only those.
+   quiet: it paints by itself, so it says nothing when there is nothing to paint */
+function paramPaint(show, quiet){
   var r = PARAMS.result;
   if (!show || !r){
     if (!PARAMS.paint) return;
@@ -8427,13 +8578,14 @@ function paramPaint(show){
     return;
   }
   var paint = new Map(), rooms = new Map(), roomIds = paramRoomIds(r);
-  paramStates(r, paramFilter()).forEach(function(state, id){
+  paramStates(r, paramSeen()).forEach(function(state, id){
     if ((show === "notfilled" && state === "filled") || (show === "filled" && state !== "filled")) return;
     if (roomIds.has(id)){ rooms.set(id, state); return; }
     var i = paramHostIndex(id);
     if (i !== undefined) paint.set(i, state);
   });
   if (!paint.size && !rooms.size){
+    if (quiet) return paramPaint("");
     toast(show === "filled" && !PARAMS.focus
           ? "No element has all of these filled yet. Pick one parameter in the list, then Filled."
           : "Nothing in this view matches");
@@ -8452,7 +8604,7 @@ function paramPaint(show){
   }
   /* rooms are flat drawings over the picture: on every floor at once they would
      cover the building, so without a level they are left out when there is more to see */
-  if (!level && rooms.size){ rooms = new Map(); toast("Choose a level to see its rooms too"); }
+  if (!level && rooms.size){ rooms = new Map(); if (!quiet) toast("Choose a level to see its rooms too"); }
   PARAMS.paint = paint; PARAMS.rooms = rooms; PARAMS.show = show; PARAMS.roomLevel = level;
   PARAMS.levelCut = null;
   if (level){
@@ -8526,8 +8678,10 @@ function paramCheck(){
   revitJob("params_check", data).then(function(result){
     paramPaint("");
     PARAMS.result = result; PARAMS.index = null; PARAMS.focus = null; PARAMS.more = 60;
-    PARAMS.f.cat = PARAMS.f.level = "";
-    PARAMS.fill = { values:{}, ticked:{}, defaults:false, sure:false };
+    PARAMS.f.cat = PARAMS.f.level = PARAMS.f.q = "";
+    PARAMS.draft = {}; PARAMS.failed = []; PARAMS.addOff = {}; PARAMS.open = -1; PARAMS.walk = null;
+    PARAMS.page = paramProposals(result, {}, false).missing.length ? "add" : "fill";
+    if (TOOL.name === "param") paramRepaint();
     if (sel.length) showInfo();
   }).catch(function(e){ toast(e.message); }).then(function(){ PARAMS.busy = ""; paramRefresh(); });
 }
@@ -8570,22 +8724,16 @@ function paramRevit(kind, data, after){
 function paramViewRequest(mode){
   var r = PARAMS.result, roomIds = paramRoomIds(r);
   var groups = { filled:[], empty:[], missing:[] }, rooms = { filled:[], empty:[], missing:[] };
-  paramStates(r, paramFilter()).forEach(function(state, id){
+  var f = paramSeen();
+  paramStates(r, f).forEach(function(state, id){
     (roomIds.has(id) ? rooms : groups)[state].push(id);
   });
-  var f = paramFilter();
-  var title = [r.name, f.focus && f.focus.label, f.cat, f.level].filter(Boolean).join(" \u00b7 ");
+  var one = f.pi === undefined ? "" : r.params[r.pairs[f.pi].p][0];
+  var title = [r.name, f.focus && f.focus.label, one, f.cat, f.level].filter(Boolean).join(" \u00b7 ");
   return { title:title, mode:mode, groups:groups, rooms:rooms };
 }
-function paramViewMenu(anchor){
-  openMenu(anchor, [
-    ["Coloured by status", function(){ paramRevit("params_view", paramViewRequest("status")); }],
-    ["Only not filled", function(){ paramRevit("params_view", paramViewRequest("notfilled")); }],
-    ["Only filled", function(){ paramRevit("params_view", paramViewRequest("filled")); }]
-  ]);
-}
 function paramSelectInRevit(){
-  var f = paramFilter(), ids = [];
+  var f = paramSeen(), ids = [];
   paramStates(PARAMS.result, f).forEach(function(state, id){
     if (f.state || state !== "filled") ids.push(id);
   });
@@ -8616,8 +8764,27 @@ function paramLegend(c){
   });
   return row;
 }
-function paramTile(label, value, sub){
-  return add(node("div", "ptile"), node("span", "", label), node("b", "", value), node("small", "", sub));
+function paramBtns(){
+  var row = node("div", "btns");
+  for (var i = 0; i < arguments.length; i++) if (arguments[i]) row.appendChild(arguments[i]);
+  return row;
+}
+/* paint the 3D view the way the user last chose. Step 2 is about parameters the
+   model does not have, where everything would be red: there it keeps its colours */
+function paramRepaint(){ paramPaint(PARAMS.page === "add" ? "" : PARAMS.view, true); }
+/* after anything that changes what is counted */
+function paramChanged(){
+  PARAMS.open = -1; PARAMS.more = 60;
+  paramRepaint();
+  refreshTool();
+}
+function paramGo(page){
+  PARAMS.page = page; PARAMS.walk = null;
+  /* step 2 is about the whole list, not the card left open on step 3 */
+  if (page === "add"){ PARAMS.focus = null; PARAMS.open = -1; }
+  paramRepaint();
+  refreshTool();
+  $("tool_body").scrollTop = 0;
 }
 function paramHead(body){
   var lists = PARAMS.lists || [{ key:"dubai_bim", name:"Dubai BIM Parameters" },
@@ -8633,8 +8800,26 @@ function paramHead(body){
   var check = button(PARAMS.busy ? "Working\u2026" : PARAMS.result ? "Check again" : "Check the model",
                      paramCheck, PARAMS.result ? "" : "on");
   check.disabled = !!PARAMS.busy;
-  add(body, add(node("div", "btns"), check,
-      button("Load Excel list", paramLoadList, "", "A workbook with a Parameter Name column")));
+  add(body, paramBtns(check, button("Load Excel list", paramLoadList, "", "A workbook with a Parameter Name column")));
+}
+function paramSteps(body){
+  var r = PARAMS.result, left = paramAddPlan(r, paramProposals(r, {}, false).missing, false, {}).total;
+  var row = node("div", "psteps");
+  var two = button(left ? "2 Add (" + paramNum(left) + ")" : "2 Add \u2713", function(){ paramGo("add"); },
+                   PARAMS.page === "add" ? "on" : "", "Put the missing parameters into the model");
+  var three = button("3 Fill", function(){ paramGo("fill"); }, PARAMS.page !== "add" ? "on" : "",
+                     "Give them values");
+  add(body, add(row, node("span", "", "1 Check \u2713"), two, three));
+}
+/* what narrows the list right now, each removable with one click */
+function paramChips(body){
+  var f = PARAMS.f, row = node("div", "pchips");
+  [["cat", ""], ["level", ""], ["state", "Status: "], ["muni", ""], ["kind", "Only "], ["q", "Search: "]].forEach(function(k){
+    if (!f[k[0]]) return;
+    var text = k[0] === "kind" ? (f.kind === "T" ? "type" : "instance") : f[k[0]];
+    row.appendChild(button(k[1] + text + "  \u00d7", function(){ f[k[0]] = ""; paramChanged(); }, "", "Remove this filter"));
+  });
+  if (row.firstChild) body.appendChild(row);
 }
 function paramSelect(label, options, key){
   var menu = node("select");
@@ -8647,9 +8832,8 @@ function paramSelect(label, options, key){
   menu.value = PARAMS.f[key];
   on(menu, "change", function(){
     PARAMS.f[key] = menu.value;
-    PARAMS.focus = null; PARAMS.more = 60; PARAMS.fill.sure = false;
-    if (PARAMS.paint) paramPaint(PARAMS.show);
-    refreshTool();
+    PARAMS.focus = null;
+    paramChanged();
   });
   return menu;
 }
@@ -8659,20 +8843,11 @@ function paramFilters(body){
   var order = (VIZ.levels || []).map(function(l){ return l.n; });
   var names = Object.keys(levels).sort(function(a, b){ return order.indexOf(a) - order.indexOf(b); });
   var cats = r.cats.map(function(c){ return c.n; }).sort();
-  var search = node("input");
-  search.type = "text"; search.value = PARAMS.f.q; search.placeholder = "Search parameter or category";
-  search.setAttribute("aria-label", "Search parameter or category");
-  on(search, "input", function(){
-    PARAMS.f.q = search.value;
-    PARAMS.focus = null; PARAMS.more = 60;
-    paramResults($("pres"));
-  });
-  /* folded away on a phone, where they would push the numbers off the screen */
   var used = ["cat", "level", "state", "muni", "kind"].filter(function(k){ return PARAMS.f[k]; }).length;
   var fold = node("details", "pfold");
-  fold.open = PARAMS.folded === undefined ? window.innerWidth > 700 : !PARAMS.folded;
-  on(fold, "toggle", function(){ PARAMS.folded = !fold.open; });
-  add(body, search, fold);
+  fold.open = !!PARAMS.unfolded;
+  on(fold, "toggle", function(){ PARAMS.unfolded = fold.open; });
+  add(body, fold);
   add(fold, node("summary", "", "Filters and grouping" + (used ? " (" + used + " on)" : "")), add(node("div", "pfilters"),
     paramSelect("Category", [["", "All categories"]].concat(cats.map(function(c){ return [c, c]; })), "cat"),
     paramSelect("Level", [["", "All levels"]].concat(names.map(function(n){ return [n, n]; })), "level"),
@@ -8681,119 +8856,296 @@ function paramFilters(body){
     paramSelect("Municipality", [["", "All requirements"], ["Required", "Required"],
                                  ["Conditional", "Conditional"]], "muni"),
     paramSelect("Instance or type", [["", "Instance + type"], ["I", "Instance"], ["T", "Type"]], "kind"),
-    paramSelect("Group by", [["param", "By parameter"], ["category", "By category"],
-                             ["level", "By level"], ["element", "By element"]], "group")));
+    paramSelect("Group by", [["category", "By category"], ["param", "By parameter"],
+                             ["level", "By level"], ["element", "By element"]], "group")),
+    checkRow("Hide what is complete", PARAMS.todo, function(v){ PARAMS.todo = v; paramChanged(); }),
+    checkRow("Suggest No / 0 where there is nothing to go on", PARAMS.defaults, function(v){
+      PARAMS.defaults = v; paramChanged();
+    }));
 }
-/* the part under the filters, redrawn on its own while typing */
+
+/* ---- the numbers, and what the 3D view shows ------------------------ */
+function paramSummaryBox(box){
+  if (!box) return;
+  var r = PARAMS.result, f = PARAMS.f, s = paramSummary(r, f);
+  var narrowed = ["cat", "level", "state", "muni", "kind", "q"].some(function(k){ return f[k]; });
+  var other = r.params.length - s.asked;
+  box.textContent = "";
+  add(box, node("div", "pbig", paramNum(s.total.filled) + " of " + paramNum(s.checks) + " values filled (" +
+                paramPct(s.total.filled, s.checks) + "%)"),
+      paramBar(s.total), paramLegend(s.total),
+      node("div", "note", s.added + " of " + s.asked + " parameters added, " + s.used + " with a value." +
+           (!narrowed && other > 0 ? " " + other + " more in the list do not apply to this model." : "")));
+  paramFailed(box);
+}
+function paramSee(body){
+  var row = node("div", "psee");
+  row.appendChild(node("span", "", "3D view"));
+  [["status", "All", "Every checked element, coloured: green filled, amber empty, red not added"],
+   ["notfilled", "Not filled", "Only what still needs a value"],
+   ["filled", "Filled", "Only elements where all of these are filled"],
+   ["", "Off", "The model's own colours"]].forEach(function(o){
+    row.appendChild(button(o[1], function(){
+      PARAMS.view = o[0];
+      paramPaint(o[0]);
+      refreshTool();
+    }, PARAMS.show === o[0] ? "on" : "", o[2]));
+  });
+  body.appendChild(row);
+}
+
+/* ---- the list: one card per group, its parameters inside ------------ */
 function paramResults(box){
   if (!box) return;
   box.textContent = "";
-  if (PARAMS.page === "fill") paramFillList(box); else paramDashList(box);
-}
-function paramDashList(box){
-  var r = PARAMS.result, f = PARAMS.f, s = paramSummary(r, f);
-  add(box, add(node("div", "ptiles"),
-    paramTile("Parameters added", s.added + " / " + s.asked, "of " + r.params.length + " in the list"),
-    paramTile("With a value", s.used + " / " + s.asked, s.complete + " filled everywhere"),
-    paramTile("Values filled", paramPct(s.total.filled, s.checks) + "%",
-              paramNum(s.total.filled) + " of " + paramNum(s.checks)),
-    paramTile("Still open", paramNum(s.total.empty + s.total.missing),
-              paramNum(s.total.missing) + " not added")),
-    paramBar(s.total), paramLegend(s.total));
-
-  if (PARAMS.focus) add(box, add(node("div", "btns"),
-    button("Only: " + PARAMS.focus.label + "  \u00d7", function(){
-      PARAMS.focus = null;
-      if (PARAMS.paint) paramPaint(PARAMS.show);
-      refreshTool();
-    }, "on")));
-  add(box, add(node("div", "btns"),
-    button("Colour", function(){ paramPaint("status"); refreshTool(); }, PARAMS.show === "status" ? "on" : "",
-           "Green filled, amber empty, red not added"),
-    button("Not filled", function(){ paramPaint("notfilled"); refreshTool(); },
-           PARAMS.show === "notfilled" ? "on" : "", "Show only what still needs a value"),
-    button("Filled", function(){ paramPaint("filled"); refreshTool(); },
-           PARAMS.show === "filled" ? "on" : "", "Show only elements where all of these are filled"),
-    button("Show all", function(){ paramPaint(""); refreshTool(); })));
-  if (LINK){
-    var view = button("3D view in Revit \u25b4", function(){ paramViewMenu(view); }, "",
-                      "A view of the type 3Dee Parameter View; rooms get a plan per level");
-    add(box, add(node("div", "btns"), view, button("Select in Revit", paramSelectInRevit)));
-  }
-  add(box, add(node("div", "btns"),
-    button("Excel", paramExportExcel, "", "The same two sheets your dashboard reads"),
-    button("HTML report", paramExportHtml, "", "A page to print or send")));
-
-  if (!s.groups.length) add(box, node("div", "note", "Nothing matches these filters."));
-  s.groups.slice(0, PARAMS.more).forEach(function(g){
-    var on_ = PARAMS.focus && PARAMS.focus.key === g.key && PARAMS.focus.group === f.group;
-    var card = node("button", "prow" + (on_ ? " on" : ""));
-    add(card, add(node("span", "phead"), node("b", "", g.label),
-                  node("span", "", paramNum(g.filled) + " / " + paramNum(g.filled + g.empty + g.missing))),
-        paramBar(g), g.sub ? node("small", "", g.sub) : null);
+  var r = PARAMS.result, f = PARAMS.f, groups = paramSummary(r, f).groups, waiting = {};
+  Object.keys(PARAMS.draft).forEach(function(key){
+    var cut = key.indexOf("|"), pair = r.pairs[+key.slice(0, cut)];
+    paramGroupKeys(r, pair, +key.slice(cut + 1), f.group).forEach(function(k){
+      waiting["$" + k.key] = (waiting["$" + k.key] || 0) + 1;
+    });
+  });
+  if (PARAMS.todo) groups = groups.filter(function(g){ return g.empty + g.missing > 0; });
+  if (!groups.length) add(box, node("div", "note", PARAMS.todo && paramSummary(r, f).checks
+    ? "Everything here is filled." : "Nothing matches these filters."));
+  groups.slice(0, PARAMS.more).forEach(function(g){
+    var open = !!(PARAMS.focus && PARAMS.focus.key === g.key && PARAMS.focus.group === f.group);
+    var card = node("button", "prow" + (open ? " on" : ""));
+    var sub = [g.sub, waiting["$" + g.key] ? paramNum(waiting["$" + g.key]) + " to write" : ""].filter(Boolean).join(" \u00b7 ");
+    card.setAttribute("aria-expanded", open ? "true" : "false");
+    add(card, add(node("span", "phead"), node("b", "", (open ? "\u25be " : "\u25b8 ") + g.label),
+                  node("span", "", paramNum(g.filled) + " of " + paramNum(g.filled + g.empty + g.missing))),
+        paramBar(g), sub ? node("small", "", sub) : null);
     on(card, "click", function(){
-      PARAMS.focus = on_ ? null : { group:f.group, key:g.key, label:g.label };
-      if (PARAMS.focus){ paramPaint("status"); paramZoom(); }
-      else paramPaint("");
+      PARAMS.focus = open ? null : { group:f.group, key:g.key, label:g.label };
+      PARAMS.open = -1;
+      paramRepaint();
+      if (PARAMS.focus && PARAMS.paint) paramZoom();
       refreshTool();
     });
     box.appendChild(card);
-    if (on_) paramElements(box);
+    if (open) paramTaskList(box);
   });
-  if (s.groups.length > PARAMS.more)
-    add(box, add(node("div", "btns"), button("Show more (" + (s.groups.length - PARAMS.more) + ")", function(){
+  if (groups.length > PARAMS.more)
+    add(box, paramBtns(button("Show more (" + (groups.length - PARAMS.more) + ")", function(){
       PARAMS.more += 200;
       paramResults($("pres"));
     })));
+  paramActions(box);
 }
-/* the checks inside the chosen row */
-function paramElements(box){
-  var r = PARAMS.result, list = node("div", "pels"), shown = 0, total = 0;
-  paramEach(r, paramFilter(), function(pi, pair, at, state){
-    total++;
-    if (shown >= 80) return;
+/* the parameters (or categories) inside the open card */
+function paramTaskList(box){
+  var r = PARAMS.result, list = node("div", "ptasks"), shown = 0, absent = [];
+  paramTasks(r, paramFilter(), PARAMS.defaults).forEach(function(t){
+    if (t.missing && !t.empty && !t.filled) return absent.push(t);
+    if ((PARAMS.todo && !t.empty && !t.missing) || shown >= 60) return;
     shown++;
-    var p = r.params[pair.p], cat = r.cats[pair.c], type = p[1] === "T",
-        row = type ? cat.types[at] : cat.els[at];
-    var value = state === "filled" && pair.v ? r.values[pair.v[at]] : PNAME[state];
-    var line = node("button", "pel"), mark = node("b", "", PMARK[state]);
-    mark.style.color = PCOLOUR[state];
-    add(line, mark, add(node("span"),
-        node("span", "", PARAMS.f.group === "element" ? p[0] + ": " + value : value),
-        node("small", "", row[1] + (type ? " \u00b7 type" : " \u00b7 id " + row[0]))));
-    on(line, "click", function(){
-      var ids = paramPositions(r, pair, at).map(function(e){ return paramHostIndex(cat.els[e][0]); })
-                 .filter(function(i){ return i !== undefined; });
-      if (!ids.length) return toast("It has no shape in this view");
-      setSelection(ids);
-      zoomSelection();
-    });
+    var pair = r.pairs[t.pi], p = r.params[pair.p], cat = r.cats[pair.c];
+    var emptyAt = paramEmptyAt(t), waiting = paramDrafted(PARAMS.draft, t.pi, emptyAt);
+    var ready = paramReady(t.rows).reduce(function(all, row){ return all.concat(row.at); }, []);
+    var fresh = ready.filter(function(at){ return PARAMS.draft[t.pi + "|" + at] === undefined; });
+    var status = [];
+    if (waiting) status.push(paramNum(waiting) + " to write");
+    if (fresh.length) status.push(paramNum(fresh.length) + " ready to accept");
+    if (t.empty - waiting - fresh.length > 0) status.push(paramNum(t.empty - waiting - fresh.length) + " need a value");
+    if (t.missing) status.push(paramNum(t.missing) + " not added");
+    if (!status.length) status.push("All " + paramNum(t.filled) + " filled");
+    var open = PARAMS.open === t.pi, title = PARAMS.f.group === "param" ? cat.n : p[0];
+    var line = node("div", "ptask"), name = node("button", "pname");
+    name.setAttribute("aria-expanded", open ? "true" : "false");
+    add(name, node("b", "", title), node("small", "", status.join(" \u00b7 ")));
+    on(name, "click", function(){ paramOpen(open ? -1 : t.pi); });
+    line.appendChild(name);
+    if (fresh.length){
+      line.appendChild(button("Accept", function(){
+        paramReady(t.rows).forEach(function(row){ paramSet(PARAMS.draft, t.pi, row.at, row.value); });
+        paramRedraw();
+      }, "small", "Use the sure and likely suggestions"));
+    } else if (waiting){
+      line.appendChild(button("Undo", function(){
+        paramSet(PARAMS.draft, t.pi, emptyAt, "");
+        paramRedraw();
+      }, "small", "Take these values back before they are written"));
+    } else if (t.empty){
+      line.appendChild(button("Fill", function(){ paramOpen(t.pi); }, "small"));
+    }
     list.appendChild(line);
+    if (open) paramTaskDetail(list, t);
   });
-  if (total > shown) list.appendChild(node("div", "note", paramNum(total - shown) + " more: see the Excel export."));
+  if (absent.length) paramAbsent(list, absent);
   box.appendChild(list);
 }
-function paramTicked(row){
-  var t = PARAMS.fill.ticked[row.key];
-  return t === undefined ? row.sure >= 2 : t;
+/* what the model does not have here: one line, so it does not bury the rest */
+function paramAbsent(list, absent){
+  var r = PARAMS.result;
+  function items(tasks){
+    return paramMissingItems(r, tasks.map(function(t){ return { pi:t.pi, count:t.missing }; }), false);
+  }
+  var line = node("div", "ptask"), name = node("button", "pname"), all = items(absent);
+  name.setAttribute("aria-expanded", PARAMS.showAbsent ? "true" : "false");
+  add(name, node("b", "", paramNum(absent.length) + " not added to the model"),
+      node("small", "", PARAMS.showAbsent ? "Hide them" : "Show them"));
+  on(name, "click", function(){ PARAMS.showAbsent = !PARAMS.showAbsent; refreshTool(); });
+  list.appendChild(add(line, name, paramSure("Add " + paramNum(all.length), "Sure? Adds " + paramNum(all.length),
+                                             function(){ paramAdd(all); }, "small")));
+  if (!PARAMS.showAbsent) return;
+  absent.slice(0, 60).forEach(function(t){
+    var pair = r.pairs[t.pi], title = PARAMS.f.group === "param" ? r.cats[pair.c].n : r.params[pair.p][0];
+    list.appendChild(add(node("div", "row"), node("span", "grow", title),
+                         paramSure("Add", "Sure?", function(){ paramAdd(items([t])); }, "small")));
+  });
+  if (absent.length > 60) list.appendChild(node("div", "note", paramNum(absent.length - 60) + " more are in the button above."));
 }
-function paramValue(row){
-  var v = PARAMS.fill.values[row.key];
-  return v === undefined ? row.value : v;
+function paramRedraw(){ refreshTool(); }
+function paramOpen(pi){
+  PARAMS.open = pi;
+  paramRepaint();
+  refreshTool();
 }
-/* the rows that would be written now */
-function paramPicked(found){
-  return found.proposals.concat(found.open)
-    .filter(function(row){ return paramTicked(row) && String(paramValue(row)).trim() !== ""; })
-    .map(function(row){ return { pi:row.pi, at:row.at, value:String(paramValue(row)).trim() }; });
+function paramEmptyAt(task){
+  return task.rows.reduce(function(all, row){ return all.concat(row.at); }, []).concat(task.open);
 }
+/* a text box that offers the values the model already uses */
+function paramInput(pair, value){
+  var r = PARAMS.result, p = r.params[pair.p], input = node("input"), list = node("datalist");
+  input.type = "text"; input.value = value || "";
+  input.placeholder = "Type or pick a value (" + (p[3] || "Text") + ")";
+  input.setAttribute("aria-label", "Value of " + p[0]);
+  list.id = "pvalues";
+  paramSuggest(r, p[0], p[3]).forEach(function(v){
+    var item = node("option");
+    item.value = v;
+    list.appendChild(item);
+  });
+  input.setAttribute("list", "pvalues");
+  return [input, list];
+}
+function paramShow(pair, positions){
+  var cat = PARAMS.result.cats[pair.c], ids = [];
+  positions.forEach(function(at){
+    paramPositions(PARAMS.result, pair, at).forEach(function(e){
+      var i = paramHostIndex(cat.els[e][0]);
+      if (i !== undefined) ids.push(i);
+    });
+  });
+  if (!ids.length) return false;
+  setSelection(ids);
+  zoomSelection();
+  return true;
+}
+function paramTaskDetail(box, t){
+  var r = PARAMS.result, pair = r.pairs[t.pi], p = r.params[pair.p], cat = r.cats[pair.c], type = p[1] === "T";
+  var detail = node("div", "pdet"), emptyAt = paramEmptyAt(t), unit = type ? " type(s)" : " element(s)";
+  /* what Revit's own data says the empty ones probably are */
+  t.rows.forEach(function(row){
+    var mine = row.at.every(function(at){ return PARAMS.draft[t.pi + "|" + at] === row.value; });
+    var label = node("label", "ptick"), tick = node("input"), text = node("span");
+    tick.type = "checkbox"; tick.checked = mine;
+    on(tick, "change", function(){
+      paramSet(PARAMS.draft, t.pi, row.at, tick.checked ? row.value : "");
+      paramRedraw();
+    });
+    add(text, node("b", "", row.value), node("span", "", " for " + paramNum(row.at.length) + unit),
+        node("small", "", PSURE[row.sure] + " \u00b7 " + row.how));
+    detail.appendChild(add(label, tick, text));
+  });
+  if (emptyAt.length){
+    var rest = emptyAt.filter(function(at){ return PARAMS.draft[t.pi + "|" + at] === undefined; });
+    var targets = rest.length ? rest : emptyAt, box2 = paramInput(pair, "");
+    var use = button("Use for " + paramNum(targets.length), function(){
+      if (!box2[0].value.trim()) return toast("Type a value first");
+      paramSet(PARAMS.draft, t.pi, targets, box2[0].value);
+      paramRedraw();
+    }, "small", "Keep this value for the empty ones, to write later");
+    on(box2[0], "keydown", function(e){ if (e.key === "Enter") use.click(); });
+    detail.appendChild(add(node("div", "puse"), box2[0], box2[1], use));
+  }
+  /* what each one holds; a click shows it */
+  var shown = 0, f = paramFilter();
+  paramEach(r, f, function(pi, other, at, state){
+    if (pi !== t.pi || shown++ >= 40) return;
+    var row = type ? cat.types[at] : cat.els[at], waiting = PARAMS.draft[pi + "|" + at];
+    var value = waiting !== undefined ? "\u2192 " + waiting
+              : state === "filled" && pair.v ? r.values[pair.v[at]] : PNAME[state];
+    var line = node("button", "pel"), mark = node("b", "", PMARK[state]);
+    mark.style.color = PCOLOUR[state];
+    add(line, mark, add(node("span"), node("span", "", value),
+        node("small", "", row[1] + (type ? " \u00b7 type" : " \u00b7 id " + row[0]))));
+    on(line, "click", function(){ if (!paramShow(pair, [at])) toast("It has no shape in this view"); });
+    detail.appendChild(line);
+  });
+  if (shown > 40) detail.appendChild(node("div", "note", paramNum(shown - 40) + " more: use Excel to fill in (Share)."));
+  box.appendChild(detail);
+}
+
+/* ---- the buttons that stay in reach --------------------------------- */
+function paramActions(box){
+  var r = PARAMS.result, bar = node("div", "pact");
+  var n = paramDraftChanges(r, PARAMS.draft).length, ready = [];
+  paramReady(paramProposals(r, paramFilter(), PARAMS.defaults).proposals).forEach(function(row){
+    var at = row.at.filter(function(a){ return PARAMS.draft[row.pi + "|" + a] === undefined; });
+    if (at.length) ready.push({ pi:row.pi, at:at, value:row.value });
+  });
+  var count = paramChanges(r, ready).length;
+  if (n && LINK) add(bar, paramBtns(
+    paramSure("Write " + paramNum(n) + " to Revit", "Sure? Writes " + paramNum(n) + " into the model", paramWrite, "on"),
+    button("Clear", function(){ PARAMS.draft = {}; paramRedraw(); }, "", "Forget the values not written yet")));
+  var accept = !count ? null : button("Accept " + paramNum(count) + (n ? " more" : " sure + likely"), function(){
+    ready.forEach(function(row){ paramSet(PARAMS.draft, row.pi, row.at, row.value); });
+    paramRedraw();
+  }, n ? "" : "on", "Take the sure and likely suggestions. Nothing is written until you press Write.");
+  /* with values waiting, the second row holds all the others, to stay short */
+  if (accept && !n) add(bar, paramBtns(accept));
+  var share = button("Share \u25b4", function(){ paramShare(share); }, "", "Excel, HTML report, Revit views");
+  add(bar, paramBtns(n ? accept : null, button("Next missing \u2192", paramWalkStart, n || count ? "" : "on",
+                                               "Go through the empty values one by one"), share));
+  box.appendChild(bar);
+}
+/* what Revit or the loaded file did not take, and why */
+function paramFailed(box){
+  if (!PARAMS.failed.length) return;
+  var reasons = {};
+  PARAMS.failed.forEach(function(why){ reasons[why] = (reasons[why] || 0) + 1; });
+  add(box, node("div", "psection", "Not taken: " + PARAMS.failed.length));
+  Object.keys(reasons).slice(0, 6).forEach(function(why){
+    add(box, node("div", "note", why + (reasons[why] > 1 ? " (" + reasons[why] + ")" : "")));
+  });
+}
+function paramShare(anchor){
+  var items = [["Excel report", paramExportExcel], ["HTML report", paramExportHtml], null,
+               ["Excel to fill in", paramExportFill]];
+  if (LINK){
+    function view(mode){ return function(){ paramRevit("params_view", paramViewRequest(mode)); }; }
+    items.push(["Load filled Excel\u2026", paramImportFill], null,
+               ["Revit 3D view: by status", view("status")],
+               ["Revit 3D view: not filled", view("notfilled")],
+               ["Revit 3D view: filled", view("filled")],
+               ["Select in Revit", paramSelectInRevit]);
+  }
+  openMenu(anchor, items);
+}
+function paramWrite(){
+  var r = PARAMS.result, changes = paramDraftChanges(r, PARAMS.draft);
+  paramRevit("params_fill", { changes:changes }, function(result){
+    paramApply(r, changes, result.done);
+    PARAMS.draft = {};
+    PARAMS.failed = (result.failed || []).map(function(x){ return x[1] + ": " + x[2]; });
+    PARAMS.index = null;
+    paramRepaint();
+    if (sel.length) showInfo();
+    if (PARAMS.failed.length) $("tool_body").scrollTop = 0;
+  });
+}
+
+/* ---- step 2: the parameters the model does not have ----------------- */
 function paramAdd(items){
   var r = PARAMS.result;
   paramRevit("params_add", { items:items }, function(result){
     paramAdded(r, result.done);
-    PARAMS.fill.failed = result.failed || [];
+    PARAMS.failed = (result.failed || []).map(function(x){ return x[0] + ": " + x[1]; });
     PARAMS.index = null;
-    if (PARAMS.paint) paramPaint(PARAMS.show);
+    if (!paramProposals(r, {}, false).missing.length) PARAMS.page = "fill";
+    paramRepaint();
   });
 }
 /* a button that asks again before it touches the model */
@@ -8806,107 +9158,135 @@ function paramSure(text, sure, act, cls){
   b.disabled = !LINK || !!PARAMS.busy;
   return b;
 }
-function paramMissingList(box, missing){
-  var r = PARAMS.result, f = paramFilter();
-  var items = paramMissingItems(r, missing, !f.cat && !f.level);
-  add(box, node("div", "psection", "Not added to the model yet: " + items.length),
-      node("div", "note", "Each definition is taken from Revit's shared parameter file when it has one, so load " +
-           "the Dubai Municipality file first (Manage > Shared Parameters). Otherwise a new one is made."));
-  add(box, add(node("div", "btns"), paramSure("Add all " + items.length + " to the model",
-      "Sure? Adds " + items.length + " parameter(s)", function(){ paramAdd(items); })));
-  items.slice(0, 40).forEach(function(item){
+function paramTickRow(text, count, checked, change){
+  var label = node("label", "ptick"), tick = node("input");
+  tick.type = "checkbox"; tick.checked = checked;
+  on(tick, "change", function(){ change(tick.checked); });
+  return add(label, tick, node("span", "", text), node("span", "", count));
+}
+function paramAddPage(body){
+  var r = PARAMS.result, f = Object.assign(paramFilter(), { state:"" });
+  var plan = paramAddPlan(r, paramProposals(r, f, false).missing, !f.cat && !f.level, PARAMS.addOff);
+  if (!plan.total){
+    var narrowed = ["cat", "level", "muni", "kind", "q"].some(function(k){ return f[k]; });
+    add(body, node("div", "pbig", "Nothing to add here"),
+        node("div", "note", narrowed ? "Nothing is missing under these filters."
+                                     : "The model has every parameter the list asks for."),
+        paramBtns(button("Go to filling", function(){ paramGo("fill"); }, "on")));
+    paramFailed(body);
+    return;
+  }
+  add(body, node("div", "pbig", paramNum(plan.total) + (plan.total === 1 ? " parameter is" : " parameters are") +
+                 " not in the model yet"),
+      node("div", "note", "Add them first, then fill them. Adding changes no existing value."));
+  Object.keys(plan.cats).sort(function(a, b){ return plan.cats[b] - plan.cats[a]; }).forEach(function(name){
+    body.appendChild(paramTickRow(name, paramNum(plan.cats[name]), !PARAMS.addOff[name], function(v){
+      PARAMS.addOff[name] = !v;
+      refreshTool();
+    }));
+  });
+  if (plan.unplaced) body.appendChild(paramTickRow("Also their categories with nothing placed yet", "",
+    !PARAMS.addOff["*"], function(v){ PARAMS.addOff["*"] = !v; refreshTool(); }));
+  var n = plan.items.length;
+  var all = paramSure("Add " + paramNum(n) + " to the model", "Sure? Adds " + paramNum(n) + " parameter(s)",
+                      function(){ paramAdd(plan.items); }, "on");
+  if (!n) all.disabled = true;
+  add(body, paramBtns(all), node("div", "note", "Definitions come from Revit's shared parameter file when it has " +
+      "them: load the Dubai Municipality file first (Manage > Shared Parameters). Otherwise new ones are made."));
+  paramFailed(body);
+  var one = node("details", "pfold");
+  one.open = !!PARAMS.oneByOne;
+  on(one, "toggle", function(){
+    if (PARAMS.oneByOne === one.open) return;
+    PARAMS.oneByOne = one.open;
+    refreshTool();
+  });
+  one.appendChild(node("summary", "", "Add one by one"));
+  if (PARAMS.oneByOne) plan.items.slice(0, 80).forEach(function(item){
     var where = item.categories.slice(0, 3).join(", ") + (item.categories.length > 3 ? "\u2026" : "");
-    add(box, add(node("div", "row"), node("span", "grow", item.name + " \u00b7 " + where),
+    add(one, add(node("div", "row"), node("span", "grow", item.name + " \u00b7 " + where),
                  paramSure("Add", "Sure?", function(){ paramAdd([item]); }, "small")));
   });
-  if (items.length > 40) add(box, node("div", "note", (items.length - 40) + " more are included in Add all."));
+  if (PARAMS.oneByOne && plan.items.length > 80) add(one, node("div", "note", (plan.items.length - 80) + " more are in the button above."));
+  add(body, one, paramBtns(button("Skip to filling \u2192", function(){ paramGo("fill"); })));
 }
-function paramFillList(box){
-  var r = PARAMS.result, found = paramProposals(r, paramFilter(), PARAMS.fill.defaults);
-  var count = node("button", "on"), rows = found.proposals.slice(0, 80).concat(found.open.slice(0, 40));
-  function label(){
-    var n = paramChanges(r, paramPicked(found)).length;
-    count.textContent = PARAMS.busy ? "Working\u2026"
-      : PARAMS.fill.sure ? "Sure? Writes " + paramNum(n) + " into the model" : "Fill " + paramNum(n) + " in Revit";
-    count.disabled = !n || !!PARAMS.busy;
-  }
-  add(box, node("div", "note", "Ticked values are written into the model (Ctrl+Z in Revit undoes it). " +
-      "Sure and likely ones are ticked; check assumptions before ticking them."),
-    checkRow("Offer No / 0 where there is nothing to go on", PARAMS.fill.defaults, function(v){
-      PARAMS.fill.defaults = v; PARAMS.fill.sure = false; paramResults($("pres"));
-    }));
-  if (LINK){
-    on(count, "click", function(){
-      count.blur();
-      if (!PARAMS.fill.sure){ PARAMS.fill.sure = true; label(); return; }
-      PARAMS.fill.sure = false;
-      var changes = paramChanges(r, paramPicked(found));
-      paramRevit("params_fill", { changes:changes }, function(result){
-        paramApply(r, changes, result.done);
-        PARAMS.fill.failed = result.failed || [];
-        PARAMS.index = null;
-        if (PARAMS.paint) paramPaint(PARAMS.show);
-        if (sel.length) showInfo();
-      });
-    });
-    add(box, add(node("div", "btns pfill"), count));
-  }
-  var failed = PARAMS.fill.failed || [];
-  if (failed.length){
-    var reasons = {};
-    failed.forEach(function(x){ var k = x[1] + ": " + x[2]; reasons[k] = (reasons[k] || 0) + 1; });
-    add(box, node("div", "psection", "Revit did not take " + failed.length));
-    Object.keys(reasons).slice(0, 8).forEach(function(k){
-      add(box, node("div", "note", k + (reasons[k] > 1 ? " (" + reasons[k] + ")" : "")));
-    });
-  }
-  rows.forEach(function(row){
-    var pair = r.pairs[row.pi], p = r.params[pair.p], cat = r.cats[pair.c];
-    var card = node("div", "card"), tick = node("input"), input = node("input");
-    tick.type = "checkbox"; tick.checked = paramTicked(row);
-    tick.setAttribute("aria-label", "Fill " + p[0]);
-    input.type = "text"; input.value = paramValue(row);
-    input.placeholder = "Type a value (" + (p[3] || "Text") + ")";
-    input.setAttribute("aria-label", "Value of " + p[0]);
-    on(tick, "change", function(){ PARAMS.fill.ticked[row.key] = tick.checked; PARAMS.fill.sure = false; label(); });
-    on(input, "input", function(){
-      PARAMS.fill.values[row.key] = input.value;
-      PARAMS.fill.ticked[row.key] = tick.checked = input.value.trim() !== "";
-      PARAMS.fill.sure = false;
-      label();
-    });
-    var show = node("button", "plink", p[0] + " \u00b7 " + cat.n);
-    on(show, "click", function(){
-      show.blur();
-      var ids = [];
-      row.at.forEach(function(at){
-        paramPositions(r, pair, at).forEach(function(e){
-          var i = paramHostIndex(cat.els[e][0]);
-          if (i !== undefined) ids.push(i);
-        });
-      });
-      if (!ids.length) return toast("It has no shape in this view");
-      setSelection(ids);
-      zoomSelection();
-    });
-    add(card, add(node("div", "pline"), tick, show), input,
-        node("small", "note", paramNum(row.at.length) + (p[1] === "T" ? " type(s)" : " element(s)") +
-             (row.sure ? " \u00b7 " + PSURE[row.sure] + " \u00b7 " + row.how : " \u00b7 No guess")));
-    box.appendChild(card);
+
+/* ---- next missing: one value at a time ------------------------------ */
+function paramWalkStart(){
+  var list = paramWalk(PARAMS.result, paramFilter()).filter(function(w){
+    return PARAMS.draft[w.pi + "|" + w.at] === undefined;
   });
-  if (!rows.length) add(box, node("div", "note", "Nothing is empty under these filters."));
-  var hidden = found.proposals.length + found.open.length - rows.length;
-  if (hidden > 0) add(box, node("div", "note", hidden + " more: narrow the filters to reach them."));
-  if (found.missing.length) paramMissingList(box, found.missing);
-  label();
+  if (!list.length) return toast("Nothing empty left to go through here");
+  /* begin at the parameter that is open, when one is */
+  var from = 0;
+  list.some(function(w, i){ if (w.pi === PARAMS.open){ from = i; return true; } return false; });
+  PARAMS.walk = { list:list, i:from, alike:false };
+  PARAMS.page = "walk";
+  paramWalkShow();
 }
+function paramWalkShow(){
+  var w = PARAMS.walk, item = w.list[w.i], pair = PARAMS.result.pairs[item.pi];
+  paramRepaint();
+  if (!paramShow(pair, [item.at])) setSelection([]);
+  refreshTool();
+  $("tool_body").scrollTop = 0;
+}
+/* the next one still without a value, in the direction asked */
+function paramWalkMove(step){
+  var w = PARAMS.walk;
+  for (var i = w.i + step; i >= 0 && i < w.list.length; i += step){
+    if (step > 0 && PARAMS.draft[w.list[i].pi + "|" + w.list[i].at] !== undefined) continue;
+    w.i = i;
+    return paramWalkShow();
+  }
+  if (step < 0) return toast("This is the first one");
+  setSelection([]);
+  paramGo("fill");
+  toast("That was the last one. Check the list, then Write to Revit.");
+}
+function paramWalkPage(body){
+  var r = PARAMS.result, w = PARAMS.walk, item = w.list[w.i], pair = r.pairs[item.pi];
+  var p = r.params[pair.p], cat = r.cats[pair.c], type = p[1] === "T",
+      row = type ? cat.types[item.at] : cat.els[item.at], guess = pair.g && pair.g[item.at];
+  var waiting = PARAMS.draft[item.pi + "|" + item.at];
+  var among = w.list.filter(function(x){ return x.pi === item.pi && PARAMS.draft[x.pi + "|" + x.at] === undefined; })
+                    .map(function(x){ return x.at; });
+  var alike = paramAlike(r, item.pi, item.at, among);
+  add(body, paramBtns(button("\u2039 Back to the list", function(){ setSelection([]); paramGo("fill"); })),
+      node("div", "note", (w.i + 1) + " of " + w.list.length + " empty"),
+      node("div", "pbig", p[0]),
+      node("div", "note", [cat.n, p[2], type ? "Type" : "Instance", p[3]].filter(Boolean).join(" \u00b7 ")),
+      node("div", "pwhat", row[1] + (type ? "" : " \u00b7 id " + row[0] + (row[2] ? " \u00b7 " + row[2] : ""))));
+  var box = paramInput(pair, waiting !== undefined ? waiting : guess ? r.values[guess[0]] : "");
+  add(body, add(node("div", "puse"), box[0], box[1]),
+      guess ? node("div", "note", "Suggested: " + PSURE[guess[2]] + " \u00b7 " + r.how[guess[1]]) : null);
+  if (alike.length) body.appendChild(paramTickRow(
+    "Also the " + paramNum(alike.length) + " other empty one(s) like it", "", w.alike,
+    function(v){ w.alike = v; }));
+  function save(){
+    var value = box[0].value.trim();
+    if (!value) return toast("Type a value, or press Skip");
+    paramSet(PARAMS.draft, item.pi, [item.at].concat(w.alike ? alike : []), value);
+    paramWalkMove(1);
+  }
+  on(box[0], "keydown", function(e){ if (e.key === "Enter"){ e.preventDefault(); save(); } });
+  add(body, paramBtns(button("Keep and next", save, "on", "Enter does the same"),
+                      button("Skip", function(){ paramWalkMove(1); }),
+                      button("Previous", function(){ paramWalkMove(-1); })));
+  var n = paramDraftChanges(r, PARAMS.draft).length;
+  if (n && LINK) add(body, add(node("div", "pact"), paramBtns(paramSure("Write " + paramNum(n) + " to Revit",
+    "Sure? Writes " + paramNum(n) + " into the model", function(){ paramGo("fill"); paramWrite(); }))));
+  if (!PHONE.matches) box[0].focus({ preventScroll:true });
+}
+
 TOOLS.param = {
   title:"Parameters",
   open:function(body){
     paramLoadPresets();
-    paramHead(body);
-    if (PARAMS.busy) add(body, node("div", "note", PARAMS.busy));
     var r = PARAMS.result;
+    if (PARAMS.busy) add(body, node("div", "note warn", PARAMS.busy));
+    if (r && PARAMS.page === "walk" && PARAMS.walk) return paramWalkPage(body);
+    paramHead(body);
     if (!r){
       add(body, node("div", "note", LINK
         ? "Choose a preset and check: Revit reads which parameters are added and which are filled. Nothing is changed."
@@ -8914,17 +9294,29 @@ TOOLS.param = {
       return;
     }
     add(body, node("div", "note", r.name + " \u00b7 checked " + r.at));
-    var tabs = node("div", "seg");
-    [["dash", "Dashboard"], ["fill", "Fill missing"]].forEach(function(t){
-      tabs.appendChild(button(t[1], function(){ PARAMS.page = t[0]; PARAMS.fill.sure = false; refreshTool(); },
-                              PARAMS.page === t[0] ? "on" : ""));
+    paramSteps(body);
+    paramChips(body);
+    if (PARAMS.page === "add") return paramAddPage(body);
+    var summary = node("div"), list = node("div"), search = node("input");
+    summary.id = "psum"; list.id = "pres";
+    search.type = "text"; search.value = PARAMS.f.q; search.placeholder = "Search parameter or category";
+    search.setAttribute("aria-label", "Search parameter or category");
+    on(search, "input", function(){
+      PARAMS.f.q = search.value;
+      PARAMS.focus = null; PARAMS.more = 60; PARAMS.open = -1;
+      paramSummaryBox($("psum"));
+      paramResults($("pres"));
     });
-    add(body, tabs);
+    add(body, summary);
+    paramSummaryBox(summary);
+    paramSee(body);
+    add(body, search);
     paramFilters(body);
-    var box = node("div");
-    box.id = "pres";
-    add(body, box);
-    paramResults(box);
+    add(body, list);
+    paramResults(list);
+  },
+  opened:function(){
+    if (PARAMS.result && !PARAMS.show){ paramRepaint(); refreshTool(); }
   },
   close:function(){ paramPaint(""); }
 };
@@ -8953,11 +9345,12 @@ function paramCard(body, i){
   list.forEach(function(x){
     var pair = r.pairs[x[0]], at = x[1], state = PSTATE[pair.s[at]], p = r.params[pair.p];
     var tr = node("tr"), name = node("td", "", p[0]), value = node("td"), mark = node("b", "", PMARK[state] + " ");
-    var guess = pair.g && pair.g[at];
+    var guess = pair.g && pair.g[at], waiting = PARAMS.draft[x[0] + "|" + at];
     mark.style.color = PCOLOUR[state];
     if (state === "filled") filled++;
     add(value, mark, node("span", "", state === "filled" && pair.v ? r.values[pair.v[at]] : PNAME[state]),
-        guess ? node("small", "note", "Probably " + r.values[guess[0]]) : null);
+        waiting !== undefined ? node("small", "note", "To write: " + waiting)
+        : guess ? node("small", "note", "Probably " + r.values[guess[0]]) : null);
     add(tr, name, value);
     table.appendChild(tr);
   });
@@ -9054,7 +9447,16 @@ function paramWorkbook(result, f){
                  "Project / Shared Parameter Binding", "Status"]),
     data.summary, [34,28,16,22,14,18,14,13,13,48,40], strings,
     function(c, v){ return c === 10 ? (v === "OK" ? 2 : String(v).indexOf("Skipped") === 0 ? 0 : 4) : 0; }) });
-
+  return paramBook(sheets, strings);
+}
+/* the sheet to fill in: whatever is typed under New Value comes back */
+function paramFillWorkbook(rows){
+  var strings = { list:[], index:new Map() };
+  return paramBook([{ name:"Fill", xml:paramSheetXml(PSHEET, rows, [30,22,14,12,12,40,14,22,44,30], strings,
+    function(c){ return c === 7 ? 4 : 0; }) }], strings);
+}
+/* sheets and their shared texts, packed as one .xlsx */
+function paramBook(sheets, strings){
   var ns = 'xmlns="http://schemas.openxmlformats.org/', top = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   var office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
   var content = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
@@ -9097,6 +9499,38 @@ function paramExportExcel(){
     saveBlob(paramFileName(PARAMS.result, "xlsx"), blob);
     toast("Saved to Downloads (" + (blob.size/1048576).toFixed(1) + " MB)");
   }).catch(function(e){ toast("The Excel file could not be built: " + e.message); });
+}
+
+function paramExportFill(){
+  var rows = paramFillRows(PARAMS.result, paramFilter());
+  if (!rows.length) return toast("Nothing is empty here to fill in");
+  var left = paramSummary(PARAMS.result, paramFilter()).total.missing;
+  var scope = PARAMS.focus ? PARAMS.focus.label : PARAMS.f.cat || PARAMS.f.level;
+  toast("Building the Excel file\u2026");
+  paramFillWorkbook(rows).then(function(blob){
+    var stamp = PARAMS.result.at.replace(/[-:]/g, "").replace(" ", "_");
+    saveBlob(("DeeViz Fill - " + PARAMS.result.model).replace(/[\\\/:*?"<>|]/g, "_") + " - " + stamp + ".xlsx", blob);
+    toast(paramNum(rows.length) + " rows" + (scope ? " for " + scope : "") + " are in Downloads. Type under New Value, " +
+          "save, then Share > Load filled Excel." + (left ? " " + paramNum(left) + " not added yet are left out." : ""), 8000);
+  }).catch(function(e){ toast("The Excel file could not be built: " + e.message); });
+}
+/* the filled sheet back: its values wait in the list until Write is pressed */
+function paramImportFill(){
+  var input = node("input");
+  input.type = "file"; input.accept = ".xlsx";
+  on(input, "change", function(){
+    var file = input.files && input.files[0];
+    if (!file) return;
+    linkFetch("/params/values", { method:"POST", body:file }).then(function(read){
+      var found = paramMatch(PARAMS.result, read.rows);
+      Object.assign(PARAMS.draft, found.draft);
+      PARAMS.failed = found.skipped;
+      paramGo("fill");
+      toast(found.taken ? paramNum(found.taken) + " values ready. Check, then Write to Revit."
+            : read.rows.length ? "None of those values could be used" : "Nothing is typed under New Value");
+    }).catch(function(e){ toast(e.message); });
+  });
+  input.click();
 }
 
 /* ---- the report page ------------------------------------------------ */

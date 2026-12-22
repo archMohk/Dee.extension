@@ -327,10 +327,34 @@ def adding():
         shutil.rmtree(home, True)
 
 
+# ---- the sheet filled in with Excel ----------------------------------------
+FILL_HEAD = ["Parameter Name", "Revit Category", "Instance or Type ?", "Data Type", "Element ID",
+             "Element / Type Name", "Level", "Suggested Value", "Why Suggested", "New Value"]
+
+
+def fill_sheet():
+    def row(name, dtype, element_id, value):
+        return [name, "Walls", "Instance", dtype, element_id, "Wall A", "Level 01", "", "", value]
+
+    got = params.rows_to_values([FILL_HEAD, row("IsExternal", "Yes/No", "101", "1"),
+                                 row("Span", "Length", "102.0", "4.0500000000000003"),
+                                 row("Status", "Text", "103", ""), row("Status", "Text", "abc", "New"),
+                                 row("Mark", "Text", "104", "1")])
+    check("only rows with a value and an id come back",
+          [(r[0], r[1], r[2]) for r in got] == [(101, u"IsExternal", u"Yes"), (102, u"Span", u"4.05"),
+                                                 (104, u"Mark", u"1")])
+    check("with the name and category to check against", got[0][3:] == [u"Wall A", u"Walls"])
+    try:
+        params.rows_to_values([["Parameter Name", "Element ID"]])
+        check("a sheet without New Value is refused", False)
+    except ValueError:
+        check("a sheet without New Value is refused", True)
+
+
 # ---- the local server -----------------------------------------------------
 def workbook(path, rows):
     def cell(value, r, c):
-        return u'<c r="%s%d" t="inlineStr"><is><t>%s</t></is></c>' % ("ABCDE"[c], r + 1, value)
+        return u'<c r="%s%d" t="inlineStr"><is><t>%s</t></is></c>' % ("ABCDEFGHIJ"[c], r + 1, value)
 
     sheet = u'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>%s</sheetData></worksheet>' % u"".join(
         u'<row r="%d">%s</row>' % (r + 1, u"".join(cell(v, r, c) for c, v in enumerate(row)))
@@ -365,6 +389,14 @@ def server():
               and reply["params"][0]["cats"] == [u"Walls"])
         status, reply = server_link.handle("POST", "/params/list", {"t": "tok"}, headers, b"not a workbook")
         check("a file that is not a workbook is refused", status == 400)
+        workbook(path, [FILL_HEAD, ["Status", "Walls", "Instance", "Text", "101", "W", "L1", "", "", "New"]])
+        with io.open(path, "rb") as source:
+            body = source.read()
+        status, reply = server_link.handle("POST", "/params/values", {"t": "tok"}, headers, body)
+        check("a filled sheet is read from the window",
+              status == 200 and reply["rows"] == [[101, u"Status", u"New", u"W", u"Walls"]])
+        check("not without the token",
+              server_link.handle("POST", "/params/values", {"t": "no"}, headers, body)[0] == 403)
     finally:
         shutil.rmtree(folder, True)
     check("the jobs the window can ask for",
@@ -404,10 +436,12 @@ def window(result):
              "paramDefault", "paramProposals", "paramChanges", "paramMissingItems", "paramAdded",
              "paramApply", "paramPct", "paramNum",
              "crc32", "zipStore", "squeezed", "zipBlob", "xmlText", "paramColumn", "paramSheetXml",
-             "paramRows", "paramWorkbook", "paramReport", "paramFileName",
+             "paramRows", "paramWorkbook", "paramBook", "paramReport", "paramFileName",
+             "paramTasks", "paramReady", "paramSet", "paramDrafted", "paramDraftChanges", "paramSuggest",
+             "paramWalk", "paramAlike", "paramAddPlan", "paramFillRows", "paramFillWorkbook", "paramMatch",
              "escapeHtml"]
     start = page.index("\nvar PSTATE")
-    script = page[start:page.index("\nvar PSURE", start)] + "\nvar PSURE = {};\n"
+    script = page[start:page.index("];", page.index("\nvar PSHEET")) + 2] + "\n"
     table = page.index("\nvar CRC_TABLE")
     script += page[table:page.index("})();", table) + 5] + "\n"
     script += "".join(function_source(n, page) for n in names)
@@ -431,7 +465,45 @@ out.report = paramReport(R, F).indexOf("Still open") > 0;
 out.file = paramFileName({ key:"dubai_bim", name:"Dubai BIM Parameters", model:"24-038 AR/01", at:"2026-12-18 11:33" }, "xlsx");
 var changes = paramChanges(R, found.proposals.filter(function(p){ return p.sure === 3; }));
 out.changes = changes.length;
-paramWorkbook(R, F).then(function(blob){ return blob.arrayBuffer(); }).then(function(buffer){
+function called(t){ return R.params[R.pairs[t.pi].p][0] + "/" + R.cats[R.pairs[t.pi].c].n; }
+var tasks = paramTasks(R, F, false), byName = {};
+tasks.forEach(function(t){ byName[called(t)] = t; });
+var ext = byName["IsExternal/Walls"], status = byName["Status/Walls"];
+var ranks = tasks.map(function(t){ return t.empty ? 0 : t.missing ? 1 : 2; });
+out.onePaint = paramStates(R, one({ pi:status.pi })).size;
+out.ordered = ranks.join("") === ranks.slice().sort().join("") && ranks[0] === 0;
+out.tasks = tasks.length;
+out.external = [ext.filled, ext.empty, ext.missing, paramReady(ext.rows).reduce(function(n, r){ return n + r.at.length; }, 0)];
+var draft = {};
+paramReady(ext.rows).forEach(function(r){ paramSet(draft, ext.pi, r.at, r.value); });
+out.drafted = paramDrafted(draft, ext.pi, [0,1,2,3,4,5,6,7]);
+out.written = paramDraftChanges(R, draft);
+paramSet(draft, ext.pi, [1], "  ");
+out.takenBack = Object.keys(draft).length;
+out.suggest = paramSuggest(R, "IsExternal", "Yes/No");
+out.walk = paramWalk(R, one({ cat:"Walls" })).length;
+var among = paramWalk(R, F).filter(function(w){ return w.pi === status.pi; }).map(function(w){ return w.at; });
+var alike = paramAlike(R, status.pi, among[0], among), walls = R.cats[R.pairs[status.pi].c].els;
+out.alike = [alike.length, alike.every(function(a){ return walls[a][3] === walls[among[0]][3] && a !== among[0]; })];
+var missing = paramProposals(R, F, false).missing;
+var plan = paramAddPlan(R, missing, true, {});
+out.plan = [plan.total, plan.cats, plan.items[0].categories];
+out.planOff = paramAddPlan(R, missing, true, { Walls:true }).items.length;
+var rows = paramFillRows(R, F);
+out.fillRows = rows.length;
+rows[0][9] = "typed here";
+rows[1][9] = "and here";
+var back = rows.slice(0, 2).map(function(r){ return [r[4], r[0], r[9], r[5], r[1]]; });
+var external = paramFillRows(R, one({ cat:"Walls", q:"IsExternal" }))[0];
+var match = paramMatch(R, back.concat([[999999, "IsExternal", "x", "", ""],
+  [external[4], "IsExternal", "No", "Somebody else's wall", "Walls"],
+  [101, "IsExternal", "No", "", ""], [101, "Recyclable", "No", "", ""]]));
+out.match = [match.taken, Object.keys(match.draft).length, match.skipped];
+out.back = back;
+paramFillWorkbook(rows).then(function(blob){ return blob.arrayBuffer(); }).then(function(buffer){
+  out.fill = Buffer.from(buffer).toString("base64");
+  return paramWorkbook(R, F);
+}).then(function(blob){ return blob.arrayBuffer(); }).then(function(buffer){
   out.xlsx = Buffer.from(buffer).toString("base64");
   paramApply(R, changes, changes.map(function(c){ return [c[0], c[1]]; }));
   out.after = paramSummary(R, F).total;
@@ -477,6 +549,32 @@ paramWorkbook(R, F).then(function(blob){ return blob.arrayBuffer(); }).then(func
         check("an added parameter is empty, no longer missing",
               out["added"]["missing"] == 0 and out["added"]["empty"] == out["after"]["empty"] + 8)
 
+        check("one task per parameter and category", out["tasks"] == len(result["pairs"]))
+        check("what can be filled comes first", out["ordered"])
+        check("one parameter open shows its own elements only", out["onePaint"] == 8)
+        check("a task knows what is filled, empty and ready", out["external"] == [1, 7, 0, 7])
+        check("accepted values wait, nothing is written yet",
+              out["drafted"] == 7 and len(out["written"]) == 7 and out["written"][0][1] == u"IsExternal"
+              and out["takenBack"] == 6)
+        check("the values offered are those in the model, and Yes and No",
+              out["suggest"][0] == u"Yes" and sorted(out["suggest"]) == [u"No", u"Yes"])
+        check("next missing walks the empty values", out["walk"] == sum(
+            pair["s"].count("0") for pair in result["pairs"] if result["cats"][pair["c"]]["n"] == "Walls"))
+        check("the others like one share its type", out["alike"][0] > 0 and out["alike"][1])
+        check("adding can be narrowed by category",
+              out["plan"] == [1, {u"Walls": 1}, [u"Walls"]] and out["planOff"] == 0)
+        check("one row to fill for every empty value", out["fillRows"] == total["empty"])
+        check("a filled sheet matches back, and what does not fit is said",
+              out["match"][:2] == [2, 2] and out["match"][2] == [
+                  u"Not part of this check", u"Name or category differs: a sheet from another model?",
+                  u"Already filled", u"The parameter is not added yet"])
+
+        filled = os.path.join(folder, "fill.xlsx")
+        with io.open(filled, "wb") as fh:
+            fh.write(base64.b64decode(out["fill"]))
+        check("the sheet to fill in comes back through the reader",
+              [r[:3] for r in params.parse_values(filled)] == [r[:3] for r in out["back"]])
+
         xlsx = os.path.join(folder, "report.xlsx")
         with io.open(xlsx, "wb") as fh:
             fh.write(base64.b64decode(out["xlsx"]))
@@ -500,6 +598,7 @@ lists()
 found = the_check()
 writing()
 adding()
+fill_sheet()
 server()
 if not IRONPYTHON and shutil.which("node"):
     window(found)

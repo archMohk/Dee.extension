@@ -22,14 +22,15 @@ orbit, walk, fly, perspective or ortho, fit, and Show all.
 
 Parameter checks a list of parameters against the model: preset 1 is Dubai BIM
 Parameters, then every parameter the model has, then any Excel list you load.
-A dashboard says how many are added and how many values are filled; filter and
-group by category, level, status, municipality, instance or type; colour the
-3D view or keep only what is filled or not filled; make the same in Revit as a
-"3Dee Parameter View" (rooms as a plan per level) or select it there; export
-the Excel report (the Dynamo check's two sheets) or a HTML report. For what is
-empty it offers likely values, each marked Sure, Likely or Assumption, and
-writes the ones you tick; what the model does not have yet it can add as shared
-parameters. It checks this model's own elements, not those of links.
+It works in three steps: check, add the parameters the model does not have (as
+shared parameters, by category), then fill. Filling goes category by category;
+for what is empty it offers likely values marked Sure, Likely or Assumption,
+takes typed ones, or steps through them one by one (Next missing) with the
+element zoomed in. Values wait until you press Write to Revit. "Excel to fill
+in" sends the empty ones out and loads them back. The 3D view colours itself,
+by the one parameter you have open; Share has the Revit "3Dee Parameter View"
+(rooms as a plan per level), the Excel report (the Dynamo check's two sheets)
+and a HTML report. It checks this model's own elements, not those of links.
 
 Issues and Comments each have their own "Push to Revit": every issue becomes a
 3D view of the type "3Dee Issue View", every comment one of the type "3Dee

@@ -129,6 +129,59 @@ def parse_xlsx(path):
     raise ValueError(problem)
 
 
+def rows_to_values(rows):
+    """The filled-in sheet -> [[element id, parameter, value, element name,
+    category]], only the rows with something under New Value."""
+    for header, row in enumerate(rows[:20]):
+        heads = [norm(cell) for cell in row]
+        if "element id" in heads and "parameter name" in heads and "new value" in heads:
+            break
+    else:
+        raise ValueError("Not a sheet to fill in: it needs the columns Element ID, "
+                         "Parameter Name and New Value.")
+    column = dict((head, j) for j, head in enumerate(heads))
+    out = []
+    for row in rows[header + 1:]:
+        def cell(head):
+            j = column.get(head)
+            return to_text(row[j]) if j is not None and j < len(row) else u""
+
+        value, number = cell("new value"), whole_number(cell("element id"))
+        if value and number is not None:
+            out.append([number, cell("parameter name"), typed_value(value, cell("data type")),
+                        cell("element / type name"), cell("revit category")])
+    return out
+
+
+def whole_number(text):
+    """An element id from its cell ('101' or '101.0'), or None."""
+    try:
+        return int(float(text))
+    except (ValueError, OverflowError):
+        return None
+
+
+def typed_value(text, dtype):
+    """What was typed, from how Excel saved it: TRUE becomes 1, and a decimal
+    can come back with seventeen digits."""
+    if text in (u"1", u"0") and re.match(r"(?i)^yes\s*/\s*no$", dtype):
+        return u"Yes" if text == u"1" else u"No"
+    if re.match(r"^-?\d+\.\d{10,}([Ee]-?\d+)?$", text):
+        return u"%.12g" % float(text)
+    return text
+
+
+def parse_values(path):
+    from xlsx_reader import read_xlsx_sheets
+    problem = "The file has no sheets."
+    for rows in read_xlsx_sheets(path).values():
+        try:
+            return rows_to_values(rows)
+        except ValueError as err:
+            problem = str(err)
+    raise ValueError(problem)
+
+
 def presets(folder=PRESET_DIR):
     """[{key, name, count}]: the built-in lists in their order, then the
     model's own parameters."""

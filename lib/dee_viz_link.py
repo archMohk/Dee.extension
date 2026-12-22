@@ -299,16 +299,19 @@ class Link(object):
         import dee_viz_params
         if what == "presets" and method == "GET":
             return {"presets": dee_viz_params.presets()}
-        if what == "list" and method == "POST":
+        if what in ("list", "values") and method == "POST":
+            read = dee_viz_params.parse_xlsx if what == "list" else dee_viz_params.parse_values
             # not mkstemp: IronPython keeps the file it returns locked
             folder = tempfile.mkdtemp()
             try:
-                path = os.path.join(folder, "list.xlsx")
+                path = os.path.join(folder, "upload.xlsx")
                 with io.open(path, "wb") as target:
                     target.write(body)
-                found = dee_viz_params.parse_xlsx(path)
+                found = read(path)
             finally:
                 shutil.rmtree(folder, True)
+            if what == "values":
+                return {"rows": found}
             name = os.path.splitext(params.get("name") or u"My list")[0]
             return {"name": name, "params": found}
         raise ValueError("Unknown request.")
