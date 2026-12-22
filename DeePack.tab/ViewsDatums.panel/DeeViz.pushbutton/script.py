@@ -14,11 +14,22 @@ are, and V V opens Visibility/Graphics, laid out like Revit's own dialog.
 A rail on the right holds every tool, one under the other: View, Sun,
 Measure (length, angle and an X Y Z laser), Section (several section boxes and
 X, Y, Z cuts, or a cut into any face you click), Clashes (within this file and against linked models),
-Materials (a new colour, or a real picture from this PC), Comments, Presets, Export (screenshots, short video, or one HTML
+Materials (a new colour, or a real picture from this PC), Parameter, Comments, Presets, Export (screenshots, short video, or one HTML
 file holding the model and the work done on it, which opens in a browser
 without Revit), Issues (status, priority, owner and due date, with HTML, CSV
 and BCF reports), ACC and More. The bar at the bottom is for moving about:
 orbit, walk, fly, perspective or ortho, fit, and Show all.
+
+Parameter checks a list of parameters against the model: preset 1 is Dubai BIM
+Parameters, then every parameter the model has, then any Excel list you load.
+A dashboard says how many are added and how many values are filled; filter and
+group by category, level, status, municipality, instance or type; colour the
+3D view or keep only what is filled or not filled; make the same in Revit as a
+"3Dee Parameter View" (rooms as a plan per level) or select it there; export
+the Excel report (the Dynamo check's two sheets) or a HTML report. For what is
+empty it offers likely values, each marked Sure, Likely or Assumption, and
+writes the ones you tick; what the model does not have yet it can add as shared
+parameters. It checks this model's own elements, not those of links.
 
 Issues and Comments each have their own "Push to Revit": every issue becomes a
 3D view of the type "3Dee Issue View", every comment one of the type "3Dee
@@ -40,10 +51,11 @@ config.py).
 
 The work lives in lib/dee_viz_service.py, the window itself is
 lib/deeviz_viewer.html, the line between the window and Revit is
-lib/dee_viz_link.py, the writing is lib/dee_viz_revit.py and Autodesk's cloud
-is lib/dee_viz_cloud.py. Opening DeeViz only reads the model; it is changed
-when you push to Revit or delete there, or a saved issues file is imported from
-Shift+Click.
+lib/dee_viz_link.py, the writing is lib/dee_viz_revit.py, the Parameter panel's
+work is lib/dee_viz_params.py and Autodesk's cloud is lib/dee_viz_cloud.py.
+Opening DeeViz and checking parameters only read the model; it is changed when
+you push to Revit or delete there, fill or add parameters or make their views,
+or a saved issues file is imported from Shift+Click.
 """
 from pyrevit import forms
 

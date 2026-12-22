@@ -498,8 +498,8 @@ check("template has no external references",
 
 check("viewer has its tool buttons",
       all('id="{0}"'.format(i) in template for i in
-          ("b_proj", "t_measure", "t_section", "t_clash", "t_issue", "t_mat", "t_note", "t_preset",
-           "t_acc", "b_capture", "r_export", "b_all", "f_all")))
+          ("b_proj", "t_measure", "t_section", "t_clash", "t_issue", "t_mat", "t_param", "t_note",
+           "t_preset", "t_acc", "b_capture", "r_export", "b_all", "f_all")))
 
 rail = re.findall(r'<button[^>]*\sdata-tab="(\w+)"', template)
 check("layout: five rail sections, and every panel section belongs to one",
@@ -508,7 +508,7 @@ check("layout: five rail sections, and every panel section belongs to one",
       and set(re.findall(r'<section[^>]*\sdata-tab="(\w+)"', template)) <= set(rail))
 check("layout: every tool stands on the rail itself, one under the other",
       re.findall(r'<button[^>]*\sdata-tool="(\w+)"', template)
-      == ["measure", "section", "clash", "mat", "note", "preset", "acc"]
+      == ["measure", "section", "clash", "mat", "param", "note", "preset", "acc"]
       and "#rail .pc,#rail hr{display:none}" in template and "#rail .tabtools{display:none}" in template)
 check("layout: made for phones too",
       "viewport-fit=cover" in template and "@media (max-width:700px)" in template)

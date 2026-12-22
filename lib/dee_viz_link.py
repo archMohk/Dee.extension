@@ -15,10 +15,13 @@ Revit's API may only be called from Revit's own thread, so model work is
 queued and an ExternalEvent asks Revit to run it when it is free; the
 window asks for the outcome afterwards. Nothing here runs on Idling.
 """
+import io
 import json
 import os
 import select
+import shutil
 import socket
+import tempfile
 import threading
 import time
 import uuid
@@ -275,6 +278,8 @@ class Link(object):
             return self.job(params.get("id"))
         if path.startswith("/cloud/"):
             return self._cloud(method, path[len("/cloud/"):], params, body)
+        if path.startswith("/params/"):
+            return self._params(method, path[len("/params/"):], params, body)
         if path == "/revit" and method == "POST":
             data = json.loads(body.decode("utf-8"))
             return {"job": self.submit(data.get("kind"), data)}
@@ -287,6 +292,25 @@ class Link(object):
                 return list_folder(root, params.get("path"))
             if method == "POST":
                 return {"saved": save_file(root, params.get("path"), params.get("name"), body)}
+        raise ValueError("Unknown request.")
+
+    # ---- parameter lists: files only, no Revit needed ----------------------
+    def _params(self, method, what, params, body):
+        import dee_viz_params
+        if what == "presets" and method == "GET":
+            return {"presets": dee_viz_params.presets()}
+        if what == "list" and method == "POST":
+            # not mkstemp: IronPython keeps the file it returns locked
+            folder = tempfile.mkdtemp()
+            try:
+                path = os.path.join(folder, "list.xlsx")
+                with io.open(path, "wb") as target:
+                    target.write(body)
+                found = dee_viz_params.parse_xlsx(path)
+            finally:
+                shutil.rmtree(folder, True)
+            name = os.path.splitext(params.get("name") or u"My list")[0]
+            return {"name": name, "params": found}
         raise ValueError("Unknown request.")
 
     # ---- Autodesk's cloud ------------------------------------------------
@@ -413,6 +437,50 @@ def _open(uiapp, data):
     return {"view": dee_viz_revit.open_view(uidoc, data.get("id"))}
 
 
+def _params_job(work):
+    """A handler for one piece of the Parameter panel's work."""
+    def run(uiapp, data):
+        import dee_viz_params
+        doc = _find_doc(uiapp, data.get("doc"))
+        uidoc = uiapp.ActiveUIDocument
+        if uidoc is not None and doc_key(uidoc.Document) != data.get("doc"):
+            uidoc = None
+        return work(dee_viz_params, doc, uidoc, data)
+
+    return run
+
+
+def _check(params, doc, _uidoc, data):
+    wanted = data.get("list")
+    if wanted:
+        preset = params.clean_list(wanted)
+    elif data.get("preset") == params.MODEL_KEY:
+        preset = {"key": params.MODEL_KEY, "name": u"All added parameters", "params": []}
+    else:
+        preset = params.load_preset(data.get("preset"))
+    return params.check(doc, preset)
+
+
+def _fill(params, doc, _uidoc, data):
+    return params.fill(doc, data.get("changes"))
+
+
+def _add_parameter(params, doc, _uidoc, data):
+    return params.add_parameters(doc, data.get("items"))
+
+
+def _param_views(params, doc, uidoc, data):
+    return params.make_views(doc, uidoc, data)
+
+
+def _param_select(params, _doc, uidoc, data):
+    return params.select(uidoc, data.get("ids"))
+
+
+PARAM_JOBS = {"params_check": _check, "params_fill": _fill, "params_add": _add_parameter,
+              "params_view": _param_views, "params_select": _param_select}
+
+
 def cloud_of(doc):
     """The model's ACC project, {hub, project, region}, or None."""
     try:
@@ -454,6 +522,8 @@ def _start_in_revit(port, token):
 
     link = Link(port, token)
     link.handlers = {"apply": _apply, "open": _open}
+    for kind, work in PARAM_JOBS.items():
+        link.handlers[kind] = _params_job(work)
     event = ExternalEvent.Create(Handler(link))       # needs Revit's API context
     link.wake = event.Raise
     try:

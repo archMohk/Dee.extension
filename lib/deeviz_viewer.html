@@ -436,6 +436,36 @@ body.touch.moving #lift{display:flex}
 body.clean #title,body.clean #panel,body.clean #bar,body.clean #compass,body.clean #legend,body.clean #rail,
 body.clean #fabs,body.clean #stick,body.clean #lift,body.clean #tool,body.clean #menu,body.clean #ask{display:none !important}
 body.clean.touch #b_show{display:block;position:fixed;right:10px;top:calc(10px + var(--top));opacity:.75;z-index:5}
+/* ---- the Parameter panel ---- */
+body.tool-param #tool{width:360px}
+.ptiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.ptile{border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:6px 9px;min-width:0}
+.ptile span,.ptile small{display:block;opacity:.65;font-size:11px}
+.ptile b{display:block;font-size:19px;font-weight:600;line-height:1.25}
+.pbar{display:flex;gap:2px;height:8px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.06)}
+.pbar i{display:block;flex-basis:0;min-width:2px}
+.plegend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 2px;font-size:11px}
+.pfilters{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0 6px}
+.pfilters select{min-width:0;width:100%}
+.pfold>summary{cursor:pointer;opacity:.7;font-size:11px;padding:6px 0 2px}
+button.prow{display:block;width:100%;text-align:left;margin-top:4px;padding:6px 8px}
+button.prow.on{background:rgba(217,130,43,.22);border-color:#ffb347}
+.prow .phead{display:flex;gap:8px;margin-bottom:4px}
+.prow .phead b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.prow .phead span{opacity:.75;font-variant-numeric:tabular-nums}
+.prow .pbar{height:6px}
+.prow small{display:block;opacity:.55;margin-top:2px}
+.pels{margin:2px 0 4px 8px;border-left:2px solid rgba(255,179,71,.5);padding-left:6px}
+button.pel{display:flex;gap:6px;width:100%;text-align:left;margin-top:3px;padding:3px 6px;overflow-wrap:anywhere}
+.pel small{display:block;opacity:.55}
+.pline{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.pline input{width:16px;height:16px;accent-color:#ffa23a;flex:0 0 auto}
+button.plink{flex:1;min-width:0;text-align:left;background:none;border:0;padding:2px 0;font-weight:600;overflow-wrap:anywhere}
+.card input[type=text]+small{display:block}
+.psection{margin:12px 0 4px;color:#ffb347;font-size:11px;letter-spacing:.9px;text-transform:uppercase}
+.pfill{position:sticky;bottom:-12px;background:#141920;padding:6px 0;z-index:1}
+#pres .btns button{white-space:normal}
+@media (max-width:700px){body.tool-param #tool{width:auto}.pfold>summary{min-height:36px;font-size:13px}.pline input{width:22px;height:22px}button.prow,button.pel{min-height:44px}}
 </style>
 </head>
 <body>
@@ -455,6 +485,7 @@ body.clean.touch #b_show{display:block;position:fixed;right:10px;top:calc(10px +
   <button class="pc" data-tool="section" title="Section boxes and X Y Z cuts"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 12l8 4.5 8-4.5" stroke-dasharray="3 2"/></svg><span>Section</span></button>
   <button class="pc" data-tool="clash" title="Coordination: clash check, linked models included"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="12" height="12" rx="1"/><rect x="9" y="9" width="12" height="12" rx="1"/></svg><span>Clashes</span></button>
   <button class="pc" data-tool="mat" title="Change materials in this view"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span>Material</span></button>
+  <button class="pc" data-tool="param" title="Parameters: added, filled, Dubai BIM list"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h11M10 12h11M10 18h11"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg><span>Parameter</span></button>
   <button class="pc" data-tool="note" title="Pinned comments (C)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Comment</span></button>
   <button class="pc" data-tool="preset" title="Save and load set-ups"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg><span>Presets</span></button>
   <button class="pc" id="r_export" title="HTML file, screenshot, 4K, video"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M12 3v12M7 8l5-5 5 5"/></svg><span>Export</span></button>
@@ -582,6 +613,7 @@ body.clean.touch #b_show{display:block;position:fixed;right:10px;top:calc(10px +
       <button id="t_section" title="Section boxes and X Y Z cuts"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 12l8 4.5 8-4.5" stroke-dasharray="3 2"/></svg><span>Section</span></button>
       <button id="t_clash" title="Coordination: clash check, linked models included"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="12" height="12" rx="1"/><rect x="9" y="9" width="12" height="12" rx="1"/></svg><span>Coordination</span></button>
       <button id="t_mat" title="Change materials in this view"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span>Material</span></button>
+      <button id="t_param" title="Parameters: added, filled, Dubai BIM list"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h11M10 12h11M10 18h11"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg><span>Parameter</span></button>
       <button id="t_note" title="Pinned comments (C)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Comment</span></button>
       <button id="t_preset" title="Save and load set-ups"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg><span>Presets</span></button>
       <button id="b_capture" title="HTML file, screenshot, 4K, video"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M12 3v12M7 8l5-5 5 5"/></svg><span>Export</span></button>
@@ -2908,6 +2940,12 @@ function applyState(){
     var keys = [typeKey(i), "c:" + cat, "l:" + src];
     var off = tempHidden[i] || hid[keys[0]] || hid[keys[1]] || hid[keys[2]] || (f && f.h) ||
               hid["*" + (CAD_NAME.test(cat) ? 1 : 0)] || (src !== "Host model" && hid["*2"]);
+    var shade = PARAMS.paint && PARAMS.paint.get(i);
+    if (PARAMS.paint){
+      /* "only filled / not filled" keeps those; rooms have no solid, so nothing is hidden for them */
+      if (PARAMS.show !== "status" && PARAMS.paint.size && !shade) off = true;
+      if (PARAMS.levelCut && (eboxF[i*6+2] > PARAMS.levelCut.hi || eboxF[i*6+5] < PARAMS.levelCut.lo)) off = true;
+    }
     vis[i] = off ? 0 : 1;
     /* the closest override wins: the element's own fix, type, category, link */
     var colour = f && f.c, fade = 0, half = false;
@@ -2917,6 +2955,10 @@ function applyState(){
       colour = colour || o.c;
       fade = fade || o.t || 0;
       half = half || !!o.h;
+    }
+    if (PARAMS.paint){
+      if (shade) colour = PCOLOUR[shade];
+      else if (!chosen.has(i)) fade = Math.max(fade, 80);
     }
     var flags = vis[i] ? 0 : 1, packed = 0;
     if (colour){ flags |= 2; packed = parseInt(colour.slice(1), 16); }
@@ -3000,6 +3042,8 @@ function isolateSelection(){
 function showAll(){
   tempHidden.fill(0);
   hid = {};
+  PARAMS.paint = PARAMS.rooms = PARAMS.levelCut = null;
+  PARAMS.show = ""; PARAMS.focus = null;
   saveFixes();
   applyState();
   buildVV();
@@ -3113,6 +3157,7 @@ function showInfo(){
         if (all[i][0] === name && !taken[name]){ taken[name] = 1; main.push([name, all[i][1]]); }
     });
     rows(table, main);
+    paramCard(body, last);
     group(body, "All element parameters", all.filter(function(p){ return !p[2]; }));
     group(body, "Type parameters", all.filter(function(p){ return p[2]; }));
   } else {
@@ -4187,7 +4232,7 @@ function captureMenu(anchor){
   ]);
 }
 function wireTools(){
-  ["measure","section","clash","mat","note","preset","acc"].forEach(function(k){
+  ["measure","section","clash","mat","param","note","preset","acc"].forEach(function(k){
     on($("t_" + k), "click", function(){ closeMenu(); openTool(k); });
   });
   on($("tool_close"), "click", closeTool);
@@ -4425,6 +4470,7 @@ function openTool(name){
   var t = TOOLS[name];
   TOOL.name = name;
   document.body.classList.add("tool");
+  document.body.classList.toggle("tool-param", name === "param");
   $("tool_name").textContent = t.title;
   $("tool_body").textContent = "";
   t.open($("tool_body"));
@@ -4440,7 +4486,7 @@ function closeTool(){
   if (!TOOL.name) return;
   var t = TOOLS[TOOL.name];
   TOOL.name = null;
-  document.body.classList.remove("tool");
+  document.body.classList.remove("tool", "tool-param");
   $("gl").style.cursor = "";
   if (t.close) t.close();
   if (!PHONE.matches){ UI.open = false; UI.tab = "view"; }   /* a tool from the rail leaves nothing behind */
@@ -4633,6 +4679,7 @@ function drawBox(g, b, colour, width){
 }
 /* everything drawn over the picture */
 function paintOverlay(g){
+  paintRooms(g);
   selectionBoxes(g);
   paintSections(g);
   paintMeasures(g);
@@ -6343,7 +6390,7 @@ function buildIssuesHtml(){
   return [fileName("issues", "html"), new Blob([page], { type:"text/html" })];
 }
 
-/* a zip file with nothing squeezed: all that a .bcfzip needs */
+/* a zip file. An entry is [name, bytes], or [name, deflated bytes, {crc, raw}] */
 var CRC_TABLE = (function(){
   var t = new Uint32Array(256);
   for (var n = 0; n < 256; n++){
@@ -6358,20 +6405,21 @@ function crc32(b){
   for (var i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 255] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
-function zipStore(files){
+function zipStore(files, type){
   var enc = new TextEncoder(), body = [], central = [], offset = 0, size = 0, d = new Date();
   var time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
   var date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
   files.forEach(function(f){
-    var name = enc.encode(f[0]), data = f[1], crc = crc32(data);
+    var name = enc.encode(f[0]), data = f[1], crc = f[2] ? f[2].crc : crc32(data),
+        raw = f[2] ? f[2].raw : data.length, method = f[2] ? 8 : 0;
     var h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
     h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
-    h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true);
-    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    h.setUint16(8, method, true); h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, raw, true); h.setUint16(26, name.length, true);
     body.push(h.buffer, name, data);
     c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
-    c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true);
-    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true);
+    c.setUint16(10, method, true); c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, raw, true); c.setUint16(28, name.length, true);
     c.setUint32(42, offset, true);
     central.push(c.buffer, name);
     offset += 30 + name.length + data.length;
@@ -6380,7 +6428,7 @@ function zipStore(files){
   var end = new DataView(new ArrayBuffer(22));
   end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
   end.setUint32(12, size, true); end.setUint32(16, offset, true);
-  return new Blob(body.concat(central, [end.buffer]), { type:"application/zip" });
+  return new Blob(body.concat(central, [end.buffer]), { type:type || "application/zip" });
 }
 function xmlText(t){ return escapeHtml(String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")); }
 function xmlDate(t){ var d = new Date(t); return (isNaN(d) ? new Date() : d).toISOString(); }
@@ -6878,7 +6926,7 @@ function sharedData(){
   var state = capturePreset("Shared view"),
       mine = presets().filter(function(p){ return p.model === (DATA.model || ""); });
   return { id:uid(), at:new Date().toISOString(), by:authorName(), state:state, presets:mine,
-           images:picturesOf([state].concat(mine)) };
+           images:picturesOf([state].concat(mine)), params:PARAMS.result };
 }
 function buildShared(){
   return [fileName("shared", "html"), new Blob([sharedPage()], { type:"text/html" })];
@@ -6905,6 +6953,7 @@ function openShared(){
   var all = { look:true, vis:true, mats:true, notes:true, clash:true, meas:true, view:true };
   keepPictures(SAVED.images);
   applyMaterials();
+  PARAMS.result = SAVED.params || null;
   if (!stored("deeviz-opened", false)){
     storePresets((SAVED.presets || []).filter(validPreset));
     applyPreset(SAVED.state, all);
@@ -7427,6 +7476,7 @@ TOOLS.section = {
 /* ---- show all: one button that brings the whole model back ---- */
 function somethingOut(){
   if (FOCUS || CLIPNOW.cutting || CLIPNOW.boxes.length || S.cut < 1000) return true;
+  if (PARAMS.paint) return true;
   if (Object.keys(hid).length) return true;
   for (var i = 0; i < tempHidden.length; i++) if (tempHidden[i]) return true;
   return false;
@@ -7445,7 +7495,7 @@ function showEverything(){
   showAll();
   syncUI();
   sectionsChanged();
-  if (TOOL.name === "section") refreshTool();
+  if (TOOL.name === "section" || TOOL.name === "param") refreshTool();
   toast("Everything is shown. Section cuts are switched off, not deleted.");
 }
 
@@ -8147,6 +8197,955 @@ function wireLayout(){
 }
 
 /* ==================================================================
+   parameters: what a list asks for, what is filled, what is probably
+   meant, and writing it into Revit
+   ================================================================== */
+var PARAMS = { lists:null, choice:"dubai_bim", result:null, busy:"", page:"dash",
+               f:{ q:"", cat:"", state:"", muni:"", kind:"", level:"", group:"param" },
+               paint:null, rooms:null, show:"", levelCut:null, roomLevel:"", focus:null,
+               more:60, fill:{ values:{}, ticked:{}, defaults:false, sure:false }, index:null };
+var PSTATE = { "1":"filled", "0":"empty", "m":"missing" };
+var PNAME = { filled:"Filled", empty:"Empty", missing:"Not added" };
+var PMARK = { filled:"\u2713", empty:"\u25cb", missing:"\u2715" };
+var PCOLOUR = { filled:"#0aac23", empty:"#fbb315", missing:"#dc3c3d" };
+var PRANK = { filled:1, empty:2, missing:3 };
+var PSURE = { 3:"Sure", 2:"Likely", 1:"Assumption" };
+
+/* ---- counting (no page needed: the tests run these as they are) ---- */
+/* for a category: the positions of the elements of each type */
+function paramMembers(result, ci){
+  var cat = result.cats[ci];
+  if (!cat.members){
+    var members = cat.types.map(function(){ return []; });
+    cat.els.forEach(function(row, at){ if (row[3] >= 0) members[row[3]].push(at); });
+    Object.defineProperty(cat, "members", { value:members, writable:true, configurable:true });
+  }
+  return cat.members;
+}
+function paramPositions(result, pair, at){
+  return result.params[pair.p][1] === "T" ? paramMembers(result, pair.c)[at] : [at];
+}
+/* [{key, label, sub}]: the rows of the list that one check counts in */
+function paramGroupKeys(result, pair, at, group){
+  var p = result.params[pair.p], cat = result.cats[pair.c], type = p[1] === "T";
+  if (group === "category") return [{ key:cat.n, label:cat.n, sub:"" }];
+  if (group === "level"){
+    var seen = {}, out = [];
+    paramPositions(result, pair, at).forEach(function(e){
+      var level = cat.els[e][2];
+      if (!seen["$" + level]){
+        seen["$" + level] = 1;
+        out.push({ key:level || "-", label:level || "(no level)", sub:"" });
+      }
+    });
+    return out;
+  }
+  if (group === "element"){
+    var row = type ? cat.types[at] : cat.els[at];
+    return [{ key:(type ? "t" : "e") + pair.c + ":" + at, label:row[1] || "(no name)",
+              sub:cat.n + (type ? " \u00b7 type" : (row[2] ? " \u00b7 " + row[2] : "") + " \u00b7 id " + row[0]) }];
+  }
+  return [{ key:p[0], label:p[0], sub:(p[2] ? p[2] + " \u00b7 " : "") + (type ? "Type" : "Instance") }];
+}
+/* every check the filters let through: each(pair index, pair, position, state) */
+function paramEach(result, f, each){
+  var q = (f.q || "").toLowerCase();
+  result.pairs.forEach(function(pair, pi){
+    var p = result.params[pair.p], cat = result.cats[pair.c], type = p[1] === "T";
+    if ((f.cat && cat.n !== f.cat) || (f.muni && p[2] !== f.muni) || (f.kind && p[1] !== f.kind)) return;
+    if (q && p[0].toLowerCase().indexOf(q) < 0 && cat.n.toLowerCase().indexOf(q) < 0) return;
+    var members = type && f.level ? paramMembers(result, pair.c) : null;
+    for (var at = 0; at < pair.s.length; at++){
+      var state = PSTATE[pair.s[at]];
+      if (f.state && (f.state === "open" ? state === "filled" : state !== f.state)) continue;
+      if (f.level && !(type ? members[at].some(function(e){ return cat.els[e][2] === f.level; })
+                            : cat.els[at][2] === f.level)) continue;
+      if (f.focus && !paramGroupKeys(result, pair, at, f.focus.group)
+                       .some(function(k){ return k.key === f.focus.key; })) continue;
+      each(pi, pair, at, state);
+    }
+  });
+}
+function paramSummary(result, f){
+  var total = { filled:0, empty:0, missing:0 }, names = {}, groups = {}, order = [];
+  paramEach(result, f, function(pi, pair, at, state){
+    total[state]++;
+    var name = "$" + result.params[pair.p][0];
+    (names[name] || (names[name] = { filled:0, empty:0, missing:0 }))[state]++;
+    paramGroupKeys(result, pair, at, f.group).forEach(function(k){
+      var g = groups["$" + k.key];
+      if (!g){
+        g = groups["$" + k.key] = { key:k.key, label:k.label, sub:k.sub, filled:0, empty:0, missing:0 };
+        order.push(g);
+      }
+      g[state]++;
+    });
+  });
+  var list = Object.keys(names);
+  order.sort(function(a, b){
+    return (b.empty + b.missing) - (a.empty + a.missing) || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
+  });
+  return { total:total, checks:total.filled + total.empty + total.missing, asked:list.length,
+           added:list.filter(function(n){ return names[n].filled + names[n].empty > 0; }).length,
+           used:list.filter(function(n){ return names[n].filled > 0; }).length,
+           complete:list.filter(function(n){ return !names[n].empty && !names[n].missing; }).length,
+           groups:order };
+}
+/* element id -> the worst state among its checks */
+function paramStates(result, f){
+  var out = new Map();
+  paramEach(result, f, function(pi, pair, at, state){
+    var cat = result.cats[pair.c];
+    paramPositions(result, pair, at).forEach(function(e){
+      var row = cat.els[e];
+      if (f.level && row[2] !== f.level) return;
+      var have = out.get(row[0]);
+      if (!have || PRANK[state] > PRANK[have]) out.set(row[0], state);
+    });
+  });
+  return out;
+}
+/* the value used for a data type when nothing better is known */
+function paramDefault(dtype){
+  var d = String(dtype || "").toLowerCase();
+  if (!d || /text|url|material|image|family|fill pattern/.test(d)) return "";
+  return /yes\s*\/\s*no|bool/.test(d) ? "No" : "0";
+}
+/* what could be written: proposals (with a value), open (nothing to go on)
+   and missing (the parameter has to be added first) */
+function paramProposals(result, f, defaults){
+  var made = {}, proposals = [], open = {}, openList = [], missing = {}, missingList = [];
+  paramEach(result, f, function(pi, pair, at, state){
+    if (state === "filled") return;
+    if (state === "missing"){
+      if (!missing[pi]) missingList.push(missing[pi] = { pi:pi, count:0 });
+      missing[pi].count++;
+      return;
+    }
+    var guess = pair.g && pair.g[at], value, how, sure;
+    if (guess){ value = result.values[guess[0]]; how = result.how[guess[1]]; sure = guess[2]; }
+    else if (defaults){
+      value = paramDefault(result.params[pair.p][3]);
+      how = "Default for the data type"; sure = 1;
+    }
+    if (!value){
+      if (!open[pi]) openList.push(open[pi] = { key:pi + "|", pi:pi, value:"", how:"", sure:0, at:[] });
+      open[pi].at.push(at);
+      return;
+    }
+    var key = pi + "|" + value + "|" + how;
+    if (!made[key]) proposals.push(made[key] = { key:key, pi:pi, value:value, how:how, sure:sure, at:[] });
+    made[key].sure = Math.min(made[key].sure, sure);
+    made[key].at.push(at);
+  });
+  proposals.sort(function(a, b){ return b.sure - a.sure || b.at.length - a.at.length; });
+  return { proposals:proposals, open:openList, missing:missingList };
+}
+/* [element or type id, parameter, value] for the ticked rows */
+function paramChanges(result, rows){
+  var seen = {}, out = [];
+  rows.forEach(function(row){
+    var pair = result.pairs[row.pi], p = result.params[pair.p], cat = result.cats[pair.c];
+    row.at.forEach(function(at){
+      var id = (p[1] === "T" ? cat.types[at] : cat.els[at])[0], key = id + "|" + p[0];
+      if (!seen[key]){ seen[key] = 1; out.push([id, p[0], row.value]); }
+    });
+  });
+  return out;
+}
+/* one entry per parameter to add, with the categories it needs. Without a
+   category filter it also gets the list's categories that have nothing placed yet */
+function paramMissingItems(result, missing, everywhere){
+  var made = {}, out = [];
+  function item(pi){
+    var p = result.params[pi];
+    if (!made[pi]) out.push(made[pi] = { name:p[0], dtype:p[3], binding:p[1] === "T" ? "Type" : "Instance",
+                                          categories:[], count:0 });
+    return made[pi];
+  }
+  missing.forEach(function(m){
+    var pair = result.pairs[m.pi], it = item(pair.p);
+    it.categories.push(result.cats[pair.c].n);
+    it.count += m.count;
+  });
+  if (everywhere) (result.skipped || []).forEach(function(s){
+    if (made[s[0]] && /^Nothing placed|no types$/.test(s[2])) made[s[0]].categories.push(s[1]);
+  });
+  return out;
+}
+/* what Revit reported as added: not there before, empty now */
+function paramAdded(result, done){
+  var have = {};
+  done.forEach(function(d){ d.categories.forEach(function(c){ have[d.name + "|" + c] = 1; }); });
+  result.pairs.forEach(function(pair){
+    if (have[result.params[pair.p][0] + "|" + result.cats[pair.c].n]) pair.s = pair.s.replace(/m/g, "0");
+  });
+}
+/* what Revit reported as written, marked filled here too */
+function paramApply(result, changes, done){
+  var value = {}, ok = {};
+  changes.forEach(function(c){ value[c[0] + "|" + c[1]] = c[2]; });
+  done.forEach(function(d){ ok[d[0] + "|" + d[1]] = 1; });
+  result.pairs.forEach(function(pair){
+    var p = result.params[pair.p], cat = result.cats[pair.c], targets = p[1] === "T" ? cat.types : cat.els;
+    var states = null;
+    for (var at = 0; at < pair.s.length; at++){
+      var key = targets[at][0] + "|" + p[0];
+      if (!ok[key] || pair.s[at] === "1") continue;
+      states = states || pair.s.split("");
+      states[at] = "1";
+      var v = result.values.indexOf(value[key]);
+      if (v < 0) v = result.values.push(value[key]) - 1;
+      if (!pair.v) pair.v = pair.s.split("").map(function(){ return -1; });
+      pair.v[at] = v;
+      if (pair.g) delete pair.g[at];
+    }
+    if (states) pair.s = states.join("");
+  });
+}
+function paramPct(n, of){ return of ? Math.round(n*100/of) : 0; }
+function paramNum(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+
+/* ---- what the window shows ----------------------------------------- */
+function paramFilter(){ return Object.assign({}, PARAMS.f, { focus:PARAMS.focus }); }
+function paramHostIndex(id){ return keyIndex().get("Host model/" + id); }
+function paramRoomIds(result){
+  var out = new Set();
+  result.cats.forEach(function(cat){
+    if (cat.n.toLowerCase() === "rooms") cat.els.forEach(function(row){ out.add(row[0]); });
+  });
+  return out;
+}
+/* show: "" off, "status" all coloured, "notfilled" or "filled" only those */
+function paramPaint(show){
+  var r = PARAMS.result;
+  if (!show || !r){
+    if (!PARAMS.paint) return;
+    PARAMS.paint = PARAMS.rooms = PARAMS.levelCut = null;
+    PARAMS.show = "";
+    applyState();
+    return;
+  }
+  var paint = new Map(), rooms = new Map(), roomIds = paramRoomIds(r);
+  paramStates(r, paramFilter()).forEach(function(state, id){
+    if ((show === "notfilled" && state === "filled") || (show === "filled" && state !== "filled")) return;
+    if (roomIds.has(id)){ rooms.set(id, state); return; }
+    var i = paramHostIndex(id);
+    if (i !== undefined) paint.set(i, state);
+  });
+  if (!paint.size && !rooms.size){
+    toast(show === "filled" && !PARAMS.focus
+          ? "No element has all of these filled yet. Pick one parameter in the list, then Filled."
+          : "Nothing in this view matches");
+    return;
+  }
+  /* one floor at a time for rooms: they are flat, and floors would hide them */
+  var level = PARAMS.f.level;
+  if (!level && rooms.size && !paint.size){
+    var first = r.rooms.filter(function(room){ return rooms.has(room[0]); })
+                       .sort(function(a, b){ return a[2] - b[2]; })[0];
+    level = first ? (r.cats.reduce(function(found, cat){
+      cat.els.forEach(function(row){ if (row[0] === first[0]) found = row[2]; });
+      return found;
+    }, "")) : "";
+    if (level) toast("Showing the rooms of " + level + ". Choose another level above the list.");
+  }
+  /* rooms are flat drawings over the picture: on every floor at once they would
+     cover the building, so without a level they are left out when there is more to see */
+  if (!level && rooms.size){ rooms = new Map(); toast("Choose a level to see its rooms too"); }
+  PARAMS.paint = paint; PARAMS.rooms = rooms; PARAMS.show = show; PARAMS.roomLevel = level;
+  PARAMS.levelCut = null;
+  if (level){
+    (VIZ.levels || []).forEach(function(l){
+      if (l.n === level) PARAMS.levelCut = { lo:l.z - 0.6, hi:l.z + 1.4 };
+    });
+  }
+  applyState();
+}
+function paintRooms(g){
+  var r = PARAMS.result, rooms = PARAMS.rooms;
+  if (!r || !rooms || !rooms.size) return;
+  var levels = {};
+  if (PARAMS.roomLevel) r.cats.forEach(function(cat){
+    cat.els.forEach(function(row){ if (row[2] === PARAMS.roomLevel) levels[row[0]] = 1; });
+  });
+  r.rooms.forEach(function(room){
+    var state = rooms.get(room[0]);
+    if (!state || (PARAMS.roomLevel && !levels[room[0]])) return;
+    var z = room[2] - ORIGIN[2] + 0.05, whole = true;
+    g.beginPath();
+    room[3].forEach(function(loop){
+      for (var k = 0; whole && k < loop.length; k += 2){
+        var s = project([loop[k] - ORIGIN[0], loop[k+1] - ORIGIN[1], z]);
+        if (!s){ whole = false; break; }
+        if (k === 0) g.moveTo(s[0], s[1]); else g.lineTo(s[0], s[1]);
+      }
+      g.closePath();
+    });
+    if (!whole) return;
+    g.fillStyle = PCOLOUR[state] + "88";
+    g.fill("evenodd");
+    g.strokeStyle = PCOLOUR[state]; g.lineWidth = 1.5; g.stroke();
+  });
+}
+function paramZoom(){
+  var list = [];
+  if (PARAMS.paint) PARAMS.paint.forEach(function(state, i){ list.push(i); });
+  var lo = [1e30,1e30,1e30], hi = [-1e30,-1e30,-1e30];
+  list.forEach(function(i){
+    for (var a = 0; a < 3; a++){ lo[a] = Math.min(lo[a], eboxF[i*6+a]); hi[a] = Math.max(hi[a], eboxF[i*6+3+a]); }
+  });
+  if (PARAMS.rooms && PARAMS.result) PARAMS.result.rooms.forEach(function(room){
+    if (!PARAMS.rooms.has(room[0]) || list.length) return;
+    room[3].forEach(function(loop){
+      for (var k = 0; k < loop.length; k += 2){
+        var p = [loop[k] - ORIGIN[0], loop[k+1] - ORIGIN[1], room[2] - ORIGIN[2]];
+        for (var a = 0; a < 3; a++){ lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
+      }
+    });
+  });
+  if (lo[0] > hi[0]) return;
+  var c = v3mul(v3add(lo, hi), 0.5), radius = Math.max(1.5, v3len(v3sub(hi, lo))/2);
+  setMode("orbit");
+  if (PARAMS.rooms && PARAMS.rooms.size && !list.length){ cam.yaw = Math.PI/2; cam.pitch = -1.25; }
+  cam.dist = radius/Math.sin(S.fov*RAD/2)*1.15;
+  cam.eye = v3sub(c, v3mul(forward(), cam.dist));
+  invalidate();
+}
+
+/* ---- running it in Revit ------------------------------------------- */
+function paramMine(){ return stored("deeviz-lists", {}); }
+function paramRefresh(){ if (TOOL.name === "param") refreshTool(); }
+function paramCheck(){
+  if (!LINK) return toast("Open DeeViz from Revit to check the model");
+  if (PARAMS.busy) return;
+  var data = PARAMS.choice.indexOf("custom:") === 0
+    ? { list:paramMine()[PARAMS.choice.slice(7)] } : { preset:PARAMS.choice };
+  PARAMS.busy = "Revit is checking the model. A large one takes a minute or two.";
+  paramRefresh();
+  revitJob("params_check", data).then(function(result){
+    paramPaint("");
+    PARAMS.result = result; PARAMS.index = null; PARAMS.focus = null; PARAMS.more = 60;
+    PARAMS.f.cat = PARAMS.f.level = "";
+    PARAMS.fill = { values:{}, ticked:{}, defaults:false, sure:false };
+    if (sel.length) showInfo();
+  }).catch(function(e){ toast(e.message); }).then(function(){ PARAMS.busy = ""; paramRefresh(); });
+}
+function paramLoadPresets(){
+  if (!LINK || PARAMS.lists || PARAMS.asking) return;
+  PARAMS.asking = true;
+  linkFetch("/params/presets").then(function(r){ PARAMS.lists = r.presets; paramRefresh(); })
+    .catch(function(){ PARAMS.lists = null; });
+}
+function paramLoadList(){
+  var input = node("input");
+  input.type = "file"; input.accept = ".xlsx";
+  on(input, "change", function(){
+    var file = input.files && input.files[0];
+    if (!file) return;
+    linkFetch("/params/list?name=" + encodeURIComponent(file.name), { method:"POST", body:file })
+      .then(function(list){
+        var mine = paramMine();
+        mine[list.name] = list;
+        if (!store("deeviz-lists", mine)) return;
+        PARAMS.choice = "custom:" + list.name;
+        store("deeviz-param-choice", PARAMS.choice);
+        toast(list.params.length + " parameters read from " + file.name);
+        paramRefresh();
+      }).catch(function(e){ toast(e.message); });
+  });
+  input.click();
+}
+function paramRevit(kind, data, after){
+  if (!LINK) return toast("Open DeeViz from Revit for this");
+  if (PARAMS.busy) return toast("Revit is still busy with the last step");
+  PARAMS.busy = "Working in Revit\u2026";
+  paramRefresh();
+  revitJob(kind, data).then(function(result){
+    if (after) after(result);
+    toast("Revit: " + result.text);
+  }).catch(function(e){ toast(e.message); }).then(function(){ PARAMS.busy = ""; paramRefresh(); });
+}
+/* ids by state, rooms apart: what a Revit view is made from */
+function paramViewRequest(mode){
+  var r = PARAMS.result, roomIds = paramRoomIds(r);
+  var groups = { filled:[], empty:[], missing:[] }, rooms = { filled:[], empty:[], missing:[] };
+  paramStates(r, paramFilter()).forEach(function(state, id){
+    (roomIds.has(id) ? rooms : groups)[state].push(id);
+  });
+  var f = paramFilter();
+  var title = [r.name, f.focus && f.focus.label, f.cat, f.level].filter(Boolean).join(" \u00b7 ");
+  return { title:title, mode:mode, groups:groups, rooms:rooms };
+}
+function paramViewMenu(anchor){
+  openMenu(anchor, [
+    ["Coloured by status", function(){ paramRevit("params_view", paramViewRequest("status")); }],
+    ["Only not filled", function(){ paramRevit("params_view", paramViewRequest("notfilled")); }],
+    ["Only filled", function(){ paramRevit("params_view", paramViewRequest("filled")); }]
+  ]);
+}
+function paramSelectInRevit(){
+  var f = paramFilter(), ids = [];
+  paramStates(PARAMS.result, f).forEach(function(state, id){
+    if (f.state || state !== "filled") ids.push(id);
+  });
+  if (!ids.length) return toast("Everything here is filled");
+  paramRevit("params_select", { ids:ids });
+}
+
+/* ---- the panel ------------------------------------------------------ */
+function paramBar(c){
+  var bar = node("div", "pbar"), all = c.filled + c.empty + c.missing;
+  ["filled","empty","missing"].forEach(function(s){
+    if (!c[s]) return;
+    var part = node("i");
+    part.style.flexGrow = c[s];
+    part.style.background = PCOLOUR[s];
+    part.title = PNAME[s] + ": " + paramNum(c[s]) + " (" + paramPct(c[s], all) + "%)";
+    bar.appendChild(part);
+  });
+  return bar;
+}
+function paramLegend(c){
+  var row = node("div", "plegend");
+  ["filled","empty","missing"].forEach(function(s){
+    var item = node("span"), mark = node("b", "", PMARK[s]);
+    mark.style.color = PCOLOUR[s];
+    add(item, mark, node("span", "", " " + PNAME[s] + " " + paramNum(c[s])));
+    row.appendChild(item);
+  });
+  return row;
+}
+function paramTile(label, value, sub){
+  return add(node("div", "ptile"), node("span", "", label), node("b", "", value), node("small", "", sub));
+}
+function paramHead(body){
+  var lists = PARAMS.lists || [{ key:"dubai_bim", name:"Dubai BIM Parameters" },
+                               { key:"model", name:"All added parameters" }];
+  var options = lists.map(function(l){ return [l.key, l.name]; })
+    .concat(Object.keys(paramMine()).map(function(n){ return ["custom:" + n, n]; }))
+    .map(function(o, n){ return [o[0], (n + 1) + " \u00b7 " + o[1]]; });
+  add(body, selectRow("Preset", options, PARAMS.choice, function(v){
+    PARAMS.choice = v;
+    store("deeviz-param-choice", v);
+  }));
+  if (!LINK) return;
+  var check = button(PARAMS.busy ? "Working\u2026" : PARAMS.result ? "Check again" : "Check the model",
+                     paramCheck, PARAMS.result ? "" : "on");
+  check.disabled = !!PARAMS.busy;
+  add(body, add(node("div", "btns"), check,
+      button("Load Excel list", paramLoadList, "", "A workbook with a Parameter Name column")));
+}
+function paramSelect(label, options, key){
+  var menu = node("select");
+  menu.setAttribute("aria-label", label);
+  options.forEach(function(o){
+    var item = node("option", "", o[1]);
+    item.value = o[0];
+    menu.appendChild(item);
+  });
+  menu.value = PARAMS.f[key];
+  on(menu, "change", function(){
+    PARAMS.f[key] = menu.value;
+    PARAMS.focus = null; PARAMS.more = 60; PARAMS.fill.sure = false;
+    if (PARAMS.paint) paramPaint(PARAMS.show);
+    refreshTool();
+  });
+  return menu;
+}
+function paramFilters(body){
+  var r = PARAMS.result, levels = {};
+  r.cats.forEach(function(cat){ cat.els.forEach(function(row){ if (row[2]) levels[row[2]] = 1; }); });
+  var order = (VIZ.levels || []).map(function(l){ return l.n; });
+  var names = Object.keys(levels).sort(function(a, b){ return order.indexOf(a) - order.indexOf(b); });
+  var cats = r.cats.map(function(c){ return c.n; }).sort();
+  var search = node("input");
+  search.type = "text"; search.value = PARAMS.f.q; search.placeholder = "Search parameter or category";
+  search.setAttribute("aria-label", "Search parameter or category");
+  on(search, "input", function(){
+    PARAMS.f.q = search.value;
+    PARAMS.focus = null; PARAMS.more = 60;
+    paramResults($("pres"));
+  });
+  /* folded away on a phone, where they would push the numbers off the screen */
+  var used = ["cat", "level", "state", "muni", "kind"].filter(function(k){ return PARAMS.f[k]; }).length;
+  var fold = node("details", "pfold");
+  fold.open = PARAMS.folded === undefined ? window.innerWidth > 700 : !PARAMS.folded;
+  on(fold, "toggle", function(){ PARAMS.folded = !fold.open; });
+  add(body, search, fold);
+  add(fold, node("summary", "", "Filters and grouping" + (used ? " (" + used + " on)" : "")), add(node("div", "pfilters"),
+    paramSelect("Category", [["", "All categories"]].concat(cats.map(function(c){ return [c, c]; })), "cat"),
+    paramSelect("Level", [["", "All levels"]].concat(names.map(function(n){ return [n, n]; })), "level"),
+    paramSelect("Status", [["", "Any status"], ["open", "Not filled"], ["filled", "Filled"],
+                           ["empty", "Empty"], ["missing", "Not added"]], "state"),
+    paramSelect("Municipality", [["", "All requirements"], ["Required", "Required"],
+                                 ["Conditional", "Conditional"]], "muni"),
+    paramSelect("Instance or type", [["", "Instance + type"], ["I", "Instance"], ["T", "Type"]], "kind"),
+    paramSelect("Group by", [["param", "By parameter"], ["category", "By category"],
+                             ["level", "By level"], ["element", "By element"]], "group")));
+}
+/* the part under the filters, redrawn on its own while typing */
+function paramResults(box){
+  if (!box) return;
+  box.textContent = "";
+  if (PARAMS.page === "fill") paramFillList(box); else paramDashList(box);
+}
+function paramDashList(box){
+  var r = PARAMS.result, f = PARAMS.f, s = paramSummary(r, f);
+  add(box, add(node("div", "ptiles"),
+    paramTile("Parameters added", s.added + " / " + s.asked, "of " + r.params.length + " in the list"),
+    paramTile("With a value", s.used + " / " + s.asked, s.complete + " filled everywhere"),
+    paramTile("Values filled", paramPct(s.total.filled, s.checks) + "%",
+              paramNum(s.total.filled) + " of " + paramNum(s.checks)),
+    paramTile("Still open", paramNum(s.total.empty + s.total.missing),
+              paramNum(s.total.missing) + " not added")),
+    paramBar(s.total), paramLegend(s.total));
+
+  if (PARAMS.focus) add(box, add(node("div", "btns"),
+    button("Only: " + PARAMS.focus.label + "  \u00d7", function(){
+      PARAMS.focus = null;
+      if (PARAMS.paint) paramPaint(PARAMS.show);
+      refreshTool();
+    }, "on")));
+  add(box, add(node("div", "btns"),
+    button("Colour", function(){ paramPaint("status"); refreshTool(); }, PARAMS.show === "status" ? "on" : "",
+           "Green filled, amber empty, red not added"),
+    button("Not filled", function(){ paramPaint("notfilled"); refreshTool(); },
+           PARAMS.show === "notfilled" ? "on" : "", "Show only what still needs a value"),
+    button("Filled", function(){ paramPaint("filled"); refreshTool(); },
+           PARAMS.show === "filled" ? "on" : "", "Show only elements where all of these are filled"),
+    button("Show all", function(){ paramPaint(""); refreshTool(); })));
+  if (LINK){
+    var view = button("3D view in Revit \u25b4", function(){ paramViewMenu(view); }, "",
+                      "A view of the type 3Dee Parameter View; rooms get a plan per level");
+    add(box, add(node("div", "btns"), view, button("Select in Revit", paramSelectInRevit)));
+  }
+  add(box, add(node("div", "btns"),
+    button("Excel", paramExportExcel, "", "The same two sheets your dashboard reads"),
+    button("HTML report", paramExportHtml, "", "A page to print or send")));
+
+  if (!s.groups.length) add(box, node("div", "note", "Nothing matches these filters."));
+  s.groups.slice(0, PARAMS.more).forEach(function(g){
+    var on_ = PARAMS.focus && PARAMS.focus.key === g.key && PARAMS.focus.group === f.group;
+    var card = node("button", "prow" + (on_ ? " on" : ""));
+    add(card, add(node("span", "phead"), node("b", "", g.label),
+                  node("span", "", paramNum(g.filled) + " / " + paramNum(g.filled + g.empty + g.missing))),
+        paramBar(g), g.sub ? node("small", "", g.sub) : null);
+    on(card, "click", function(){
+      PARAMS.focus = on_ ? null : { group:f.group, key:g.key, label:g.label };
+      if (PARAMS.focus){ paramPaint("status"); paramZoom(); }
+      else paramPaint("");
+      refreshTool();
+    });
+    box.appendChild(card);
+    if (on_) paramElements(box);
+  });
+  if (s.groups.length > PARAMS.more)
+    add(box, add(node("div", "btns"), button("Show more (" + (s.groups.length - PARAMS.more) + ")", function(){
+      PARAMS.more += 200;
+      paramResults($("pres"));
+    })));
+}
+/* the checks inside the chosen row */
+function paramElements(box){
+  var r = PARAMS.result, list = node("div", "pels"), shown = 0, total = 0;
+  paramEach(r, paramFilter(), function(pi, pair, at, state){
+    total++;
+    if (shown >= 80) return;
+    shown++;
+    var p = r.params[pair.p], cat = r.cats[pair.c], type = p[1] === "T",
+        row = type ? cat.types[at] : cat.els[at];
+    var value = state === "filled" && pair.v ? r.values[pair.v[at]] : PNAME[state];
+    var line = node("button", "pel"), mark = node("b", "", PMARK[state]);
+    mark.style.color = PCOLOUR[state];
+    add(line, mark, add(node("span"),
+        node("span", "", PARAMS.f.group === "element" ? p[0] + ": " + value : value),
+        node("small", "", row[1] + (type ? " \u00b7 type" : " \u00b7 id " + row[0]))));
+    on(line, "click", function(){
+      var ids = paramPositions(r, pair, at).map(function(e){ return paramHostIndex(cat.els[e][0]); })
+                 .filter(function(i){ return i !== undefined; });
+      if (!ids.length) return toast("It has no shape in this view");
+      setSelection(ids);
+      zoomSelection();
+    });
+    list.appendChild(line);
+  });
+  if (total > shown) list.appendChild(node("div", "note", paramNum(total - shown) + " more: see the Excel export."));
+  box.appendChild(list);
+}
+function paramTicked(row){
+  var t = PARAMS.fill.ticked[row.key];
+  return t === undefined ? row.sure >= 2 : t;
+}
+function paramValue(row){
+  var v = PARAMS.fill.values[row.key];
+  return v === undefined ? row.value : v;
+}
+/* the rows that would be written now */
+function paramPicked(found){
+  return found.proposals.concat(found.open)
+    .filter(function(row){ return paramTicked(row) && String(paramValue(row)).trim() !== ""; })
+    .map(function(row){ return { pi:row.pi, at:row.at, value:String(paramValue(row)).trim() }; });
+}
+function paramAdd(items){
+  var r = PARAMS.result;
+  paramRevit("params_add", { items:items }, function(result){
+    paramAdded(r, result.done);
+    PARAMS.fill.failed = result.failed || [];
+    PARAMS.index = null;
+    if (PARAMS.paint) paramPaint(PARAMS.show);
+  });
+}
+/* a button that asks again before it touches the model */
+function paramSure(text, sure, act, cls){
+  var b = button(text, function(){
+    b.blur();
+    if (b.textContent === text){ b.textContent = sure; return; }
+    act();
+  }, cls);
+  b.disabled = !LINK || !!PARAMS.busy;
+  return b;
+}
+function paramMissingList(box, missing){
+  var r = PARAMS.result, f = paramFilter();
+  var items = paramMissingItems(r, missing, !f.cat && !f.level);
+  add(box, node("div", "psection", "Not added to the model yet: " + items.length),
+      node("div", "note", "Each definition is taken from Revit's shared parameter file when it has one, so load " +
+           "the Dubai Municipality file first (Manage > Shared Parameters). Otherwise a new one is made."));
+  add(box, add(node("div", "btns"), paramSure("Add all " + items.length + " to the model",
+      "Sure? Adds " + items.length + " parameter(s)", function(){ paramAdd(items); })));
+  items.slice(0, 40).forEach(function(item){
+    var where = item.categories.slice(0, 3).join(", ") + (item.categories.length > 3 ? "\u2026" : "");
+    add(box, add(node("div", "row"), node("span", "grow", item.name + " \u00b7 " + where),
+                 paramSure("Add", "Sure?", function(){ paramAdd([item]); }, "small")));
+  });
+  if (items.length > 40) add(box, node("div", "note", (items.length - 40) + " more are included in Add all."));
+}
+function paramFillList(box){
+  var r = PARAMS.result, found = paramProposals(r, paramFilter(), PARAMS.fill.defaults);
+  var count = node("button", "on"), rows = found.proposals.slice(0, 80).concat(found.open.slice(0, 40));
+  function label(){
+    var n = paramChanges(r, paramPicked(found)).length;
+    count.textContent = PARAMS.busy ? "Working\u2026"
+      : PARAMS.fill.sure ? "Sure? Writes " + paramNum(n) + " into the model" : "Fill " + paramNum(n) + " in Revit";
+    count.disabled = !n || !!PARAMS.busy;
+  }
+  add(box, node("div", "note", "Ticked values are written into the model (Ctrl+Z in Revit undoes it). " +
+      "Sure and likely ones are ticked; check assumptions before ticking them."),
+    checkRow("Offer No / 0 where there is nothing to go on", PARAMS.fill.defaults, function(v){
+      PARAMS.fill.defaults = v; PARAMS.fill.sure = false; paramResults($("pres"));
+    }));
+  if (LINK){
+    on(count, "click", function(){
+      count.blur();
+      if (!PARAMS.fill.sure){ PARAMS.fill.sure = true; label(); return; }
+      PARAMS.fill.sure = false;
+      var changes = paramChanges(r, paramPicked(found));
+      paramRevit("params_fill", { changes:changes }, function(result){
+        paramApply(r, changes, result.done);
+        PARAMS.fill.failed = result.failed || [];
+        PARAMS.index = null;
+        if (PARAMS.paint) paramPaint(PARAMS.show);
+        if (sel.length) showInfo();
+      });
+    });
+    add(box, add(node("div", "btns pfill"), count));
+  }
+  var failed = PARAMS.fill.failed || [];
+  if (failed.length){
+    var reasons = {};
+    failed.forEach(function(x){ var k = x[1] + ": " + x[2]; reasons[k] = (reasons[k] || 0) + 1; });
+    add(box, node("div", "psection", "Revit did not take " + failed.length));
+    Object.keys(reasons).slice(0, 8).forEach(function(k){
+      add(box, node("div", "note", k + (reasons[k] > 1 ? " (" + reasons[k] + ")" : "")));
+    });
+  }
+  rows.forEach(function(row){
+    var pair = r.pairs[row.pi], p = r.params[pair.p], cat = r.cats[pair.c];
+    var card = node("div", "card"), tick = node("input"), input = node("input");
+    tick.type = "checkbox"; tick.checked = paramTicked(row);
+    tick.setAttribute("aria-label", "Fill " + p[0]);
+    input.type = "text"; input.value = paramValue(row);
+    input.placeholder = "Type a value (" + (p[3] || "Text") + ")";
+    input.setAttribute("aria-label", "Value of " + p[0]);
+    on(tick, "change", function(){ PARAMS.fill.ticked[row.key] = tick.checked; PARAMS.fill.sure = false; label(); });
+    on(input, "input", function(){
+      PARAMS.fill.values[row.key] = input.value;
+      PARAMS.fill.ticked[row.key] = tick.checked = input.value.trim() !== "";
+      PARAMS.fill.sure = false;
+      label();
+    });
+    var show = node("button", "plink", p[0] + " \u00b7 " + cat.n);
+    on(show, "click", function(){
+      show.blur();
+      var ids = [];
+      row.at.forEach(function(at){
+        paramPositions(r, pair, at).forEach(function(e){
+          var i = paramHostIndex(cat.els[e][0]);
+          if (i !== undefined) ids.push(i);
+        });
+      });
+      if (!ids.length) return toast("It has no shape in this view");
+      setSelection(ids);
+      zoomSelection();
+    });
+    add(card, add(node("div", "pline"), tick, show), input,
+        node("small", "note", paramNum(row.at.length) + (p[1] === "T" ? " type(s)" : " element(s)") +
+             (row.sure ? " \u00b7 " + PSURE[row.sure] + " \u00b7 " + row.how : " \u00b7 No guess")));
+    box.appendChild(card);
+  });
+  if (!rows.length) add(box, node("div", "note", "Nothing is empty under these filters."));
+  var hidden = found.proposals.length + found.open.length - rows.length;
+  if (hidden > 0) add(box, node("div", "note", hidden + " more: narrow the filters to reach them."));
+  if (found.missing.length) paramMissingList(box, found.missing);
+  label();
+}
+TOOLS.param = {
+  title:"Parameters",
+  open:function(body){
+    paramLoadPresets();
+    paramHead(body);
+    if (PARAMS.busy) add(body, node("div", "note", PARAMS.busy));
+    var r = PARAMS.result;
+    if (!r){
+      add(body, node("div", "note", LINK
+        ? "Choose a preset and check: Revit reads which parameters are added and which are filled. Nothing is changed."
+        : "Open DeeViz from Revit to check the model's parameters."));
+      return;
+    }
+    add(body, node("div", "note", r.name + " \u00b7 checked " + r.at));
+    var tabs = node("div", "seg");
+    [["dash", "Dashboard"], ["fill", "Fill missing"]].forEach(function(t){
+      tabs.appendChild(button(t[1], function(){ PARAMS.page = t[0]; PARAMS.fill.sure = false; refreshTool(); },
+                              PARAMS.page === t[0] ? "on" : ""));
+    });
+    add(body, tabs);
+    paramFilters(body);
+    var box = node("div");
+    box.id = "pres";
+    add(body, box);
+    paramResults(box);
+  },
+  close:function(){ paramPaint(""); }
+};
+
+/* ---- the selected element's own list ------------------------------- */
+function paramIndex(){
+  if (PARAMS.index) return PARAMS.index;
+  var r = PARAMS.result, index = new Map();
+  r.pairs.forEach(function(pair, pi){
+    var cat = r.cats[pair.c];
+    for (var at = 0; at < pair.s.length; at++){
+      paramPositions(r, pair, at).forEach(function(e){
+        var id = cat.els[e][0], list = index.get(id);
+        if (!list) index.set(id, list = []);
+        list.push([pi, at]);
+      });
+    }
+  });
+  return PARAMS.index = index;
+}
+function paramCard(body, i){
+  if (!PARAMS.result || sourceOf(i) !== "Host model") return;
+  var r = PARAMS.result, list = paramIndex().get(els[i][4]);
+  if (!list) return;
+  var box = node("details"), table = node("table"), filled = 0;
+  list.forEach(function(x){
+    var pair = r.pairs[x[0]], at = x[1], state = PSTATE[pair.s[at]], p = r.params[pair.p];
+    var tr = node("tr"), name = node("td", "", p[0]), value = node("td"), mark = node("b", "", PMARK[state] + " ");
+    var guess = pair.g && pair.g[at];
+    mark.style.color = PCOLOUR[state];
+    if (state === "filled") filled++;
+    add(value, mark, node("span", "", state === "filled" && pair.v ? r.values[pair.v[at]] : PNAME[state]),
+        guess ? node("small", "note", "Probably " + r.values[guess[0]]) : null);
+    add(tr, name, value);
+    table.appendChild(tr);
+  });
+  box.open = true;
+  add(box, node("summary", "", r.name + " (" + filled + " of " + list.length + " filled)"), table);
+  body.appendChild(box);
+}
+
+/* ---- Excel: the Dynamo report's two sheets ------------------------- */
+function squeezed(bytes){
+  if (typeof CompressionStream === "undefined") return Promise.resolve(null);
+  return new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw")))
+    .arrayBuffer().then(function(b){ return new Uint8Array(b); });
+}
+/* files: [[name, [text, ...]]], squeezed where the browser can */
+function zipBlob(files, type){
+  var encoder = new TextEncoder();
+  return Promise.all(files.map(function(file){
+    var bytes = encoder.encode(file[1].join(""));
+    return squeezed(bytes).then(function(small){
+      return small ? [file[0], small, { crc:crc32(bytes), raw:bytes.length }] : [file[0], bytes];
+    });
+  })).then(function(entries){ return zipStore(entries, type); });
+}
+function paramColumn(i){
+  var s = "";
+  for (i++; i; i = Math.floor((i - 1)/26)) s = String.fromCharCode(65 + (i - 1)%26) + s;
+  return s;
+}
+/* one worksheet as text chunks; strings go to the shared table */
+function paramSheetXml(headers, rows, widths, strings, styleOf){
+  var out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+             '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' +
+             widths.map(function(w, i){ return '<col min="' + (i+1) + '" max="' + (i+1) + '" width="' + w + '" customWidth="1"/>'; }).join("") +
+             '</cols><sheetData>'];
+  var chunk = "";
+  [headers].concat(rows).forEach(function(row, r){
+    chunk += '<row r="' + (r+1) + '">';
+    row.forEach(function(value, c){
+      if (value === "" || value === null || value === undefined) return;
+      var style = r === 0 ? 1 : styleOf(c, value), ref = paramColumn(c) + (r+1);
+      var attrs = ' r="' + ref + '"' + (style ? ' s="' + style + '"' : "");
+      if (typeof value === "number") chunk += "<c" + attrs + "><v>" + value + "</v></c>";
+      else {
+        var n = strings.index.get(value);
+        if (n === undefined){ n = strings.list.length; strings.index.set(value, n); strings.list.push(xmlText(value)); }
+        chunk += "<c" + attrs + ' t="s"><v>' + n + "</v></c>";
+      }
+    });
+    chunk += "</row>";
+    if (chunk.length > 500000){ out.push(chunk); chunk = ""; }
+  });
+  out.push(chunk + '</sheetData><autoFilter ref="A1:' + paramColumn(headers.length - 1) + (rows.length + 1) + '"/></worksheet>');
+  return out;
+}
+function paramRows(result, f){
+  var detail = [], counts = {}, order = [];
+  paramEach(result, f, function(pi, pair, at, state){
+    var p = result.params[pair.p], cat = result.cats[pair.c], type = p[1] === "T",
+        row = type ? cat.types[at] : cat.els[at];
+    detail.push([p[0], cat.n, type ? "Type" : "Instance", p[2], p[3], row[0],
+                 state === "missing" ? "No" : "Yes", state === "filled" ? "Yes" : "No", row[1], "",
+                 state === "filled" && pair.v ? result.values[pair.v[at]] : ""]);
+    var c = counts[pi];
+    if (!c){ c = counts[pi] = { pair:pair, filled:0, empty:0, missing:0 }; order.push(c); }
+    c[state]++;
+  });
+  var summary = order.map(function(c){
+    var p = result.params[c.pair.p], n = c.filled + c.empty + c.missing;
+    return [p[0], result.cats[c.pair.c].n, p[1] === "T" ? "Type" : "Instance", p[2], p[3], n, c.missing, c.empty,
+            c.filled, c.pair.b, c.missing ? "Missing on " + c.missing + " of " + n
+            : c.empty ? "Empty on " + c.empty + " of " + n : "OK"];
+  });
+  if (!f.state && !f.level && !f.focus) result.skipped.forEach(function(s){
+    var p = result.params[s[0]];
+    if ((f.cat && s[1] !== f.cat) || (f.muni && p[2] !== f.muni) || (f.kind && p[1] !== f.kind)) return;
+    if (f.q && (p[0] + " " + s[1]).toLowerCase().indexOf(f.q.toLowerCase()) < 0) return;
+    summary.push([p[0], s[1] || "(none listed)", p[1] === "T" ? "Type" : "Instance", p[2], p[3], 0, 0, 0, 0, "",
+                  "Skipped - " + s[2].charAt(0).toLowerCase() + s[2].slice(1)]);
+  });
+  return { detail:detail, summary:summary };
+}
+function paramWorkbook(result, f){
+  var data = paramRows(result, f), strings = { list:[], index:new Map() }, sheets = [], most = 1000000;
+  var head = ["Parameter Name", "Revit Category", "Instance or Type ?", "Municipality (Required / Conditional)", "Data Type"];
+  for (var from = 0; from === 0 || from < data.detail.length; from += most)
+    sheets.push({ name:"Parameter Check" + (from ? " " + (from/most + 1) : ""), xml:paramSheetXml(
+      head.concat(["Element ID", "Parameter Created ? (Yes/No)", "Parameter Value Filled ? (Yes/No)",
+                   "Element / Type Name", "Notes", "Value"]),
+      data.detail.slice(from, from + most), [34,28,16,22,14,13,26,30,45,20,30], strings,
+      function(c, v){ return c === 6 || c === 7 ? (v === "Yes" ? 2 : 3) : 0; }) });
+  sheets.push({ name:"Summary", xml:paramSheetXml(
+    head.concat(["Placed Elements / Types Checked", "Parameter Missing", "Value Empty", "Value Filled",
+                 "Project / Shared Parameter Binding", "Status"]),
+    data.summary, [34,28,16,22,14,18,14,13,13,48,40], strings,
+    function(c, v){ return c === 10 ? (v === "OK" ? 2 : String(v).indexOf("Skipped") === 0 ? 0 : 4) : 0; }) });
+
+  var ns = 'xmlns="http://schemas.openxmlformats.org/', top = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  var office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+  var content = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+  function fill(rgb){ return '<fill><patternFill patternType="solid"><fgColor rgb="' + rgb + '"/><bgColor indexed="64"/></patternFill></fill>'; }
+  var styles = top + "<styleSheet " + ns + 'spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill>' +
+    '<fill><patternFill patternType="gray125"/></fill>' + fill("FF1F4E78") + fill("FFC6EFCE") + fill("FFFFC7CE") + fill("FFFFEB9C") +
+    '</fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf/>' +
+    '<xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf fillId="3" applyFill="1"/><xf fillId="4" applyFill="1"/>' +
+    '<xf fillId="5" applyFill="1"/></cellXfs></styleSheet>';
+  var files = [["[Content_Types].xml", [top + "<Types " + ns + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + content + 'sheet.main+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="' + content + 'styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="' + content + 'sharedStrings+xml"/>' +
+      sheets.map(function(s, i){ return '<Override PartName="/xl/worksheets/sheet' + (i+1) + '.xml" ContentType="' + content + 'worksheet+xml"/>'; }).join("") + "</Types>"]],
+    ["_rels/.rels", [top + "<Relationships " + ns + 'package/2006/relationships"><Relationship Id="rId1" Type="' + office + 'officeDocument" Target="xl/workbook.xml"/></Relationships>']],
+    ["xl/workbook.xml", [top + "<workbook " + ns + 'spreadsheetml/2006/main" xmlns:r="' + office.slice(0, -1) + '"><sheets>' +
+      sheets.map(function(s, i){ return '<sheet name="' + s.name + '" sheetId="' + (i+1) + '" r:id="rId' + (i+1) + '"/>'; }).join("") + "</sheets></workbook>"]],
+    ["xl/_rels/workbook.xml.rels", [top + "<Relationships " + ns + 'package/2006/relationships">' +
+      sheets.map(function(s, i){ return '<Relationship Id="rId' + (i+1) + '" Type="' + office + 'worksheet" Target="worksheets/sheet' + (i+1) + '.xml"/>'; }).join("") +
+      '<Relationship Id="rId' + (sheets.length+1) + '" Type="' + office + 'styles" Target="styles.xml"/>' +
+      '<Relationship Id="rId' + (sheets.length+2) + '" Type="' + office + 'sharedStrings" Target="sharedStrings.xml"/></Relationships>']],
+    ["xl/styles.xml", [styles]]];
+  sheets.forEach(function(s, i){ files.push(["xl/worksheets/sheet" + (i+1) + ".xml", s.xml]); });
+  var table = [top + "<sst " + ns + 'spreadsheetml/2006/main" uniqueCount="' + strings.list.length + '">'];
+  for (var at = 0; at < strings.list.length; at += 5000)
+    table.push(strings.list.slice(at, at + 5000).map(function(s){ return '<si><t xml:space="preserve">' + s + "</t></si>"; }).join(""));
+  table.push("</sst>");
+  files.push(["xl/sharedStrings.xml", table]);
+  return zipBlob(files, content + "sheet");
+}
+function paramFileName(ext){
+  var name = (PARAMS.result.name + " - " + PARAMS.result.model).replace(/[\\\/:*?"<>|]/g, "_");
+  return name + " - " + PARAMS.result.at.replace(/[-: ]/g, "").slice(0, 12) + "." + ext;
+}
+function paramExportExcel(){
+  toast("Building the Excel file\u2026");
+  paramWorkbook(PARAMS.result, paramFilter()).then(function(blob){
+    saveBlob(paramFileName("xlsx"), blob);
+    toast("Saved to Downloads (" + (blob.size/1048576).toFixed(1) + " MB)");
+  }).catch(function(e){ toast("The Excel file could not be built: " + e.message); });
+}
+
+/* ---- the report page ------------------------------------------------ */
+function paramReport(result, f){
+  var s = paramSummary(result, Object.assign({}, f, { group:"category" })),
+      params = paramSummary(result, Object.assign({}, f, { group:"param" })).groups;
+  function bar(c){
+    var all = c.filled + c.empty + c.missing;
+    return '<div class="bar">' + ["filled","empty","missing"].map(function(k){
+      return c[k] ? '<i style="flex:' + c[k] + ";background:" + PCOLOUR[k] + '" title="' + PNAME[k] + " " + paramPct(c[k], all) + '%"></i>' : "";
+    }).join("") + "</div>";
+  }
+  function table(first, rows){
+    return "<table><thead><tr><th>" + first + "</th><th>Filled</th><th>Empty</th><th>Not added</th><th>% filled</th><th></th></tr></thead><tbody>" +
+      rows.map(function(g){
+        var all = g.filled + g.empty + g.missing;
+        return "<tr><td>" + escapeHtml(g.label) + (g.sub ? "<small>" + escapeHtml(g.sub) + "</small>" : "") + "</td><td>" + paramNum(g.filled) +
+          "</td><td>" + paramNum(g.empty) + "</td><td>" + paramNum(g.missing) + "</td><td>" + paramPct(g.filled, all) + "%</td><td>" + bar(g) + "</td></tr>";
+      }).join("") + "</tbody></table>";
+  }
+  var open = [], left = 0;
+  paramEach(result, f, function(pi, pair, at, state){
+    if (state === "filled") return;
+    if (open.length >= 3000){ left++; return; }
+    var p = result.params[pair.p], cat = result.cats[pair.c], type = p[1] === "T", row = type ? cat.types[at] : cat.els[at];
+    open.push("<tr><td>" + escapeHtml(p[0]) + "</td><td>" + escapeHtml(cat.n) + "</td><td>" + escapeHtml(row[1]) + "</td><td>" + row[0] +
+      "</td><td>" + PMARK[state] + " " + PNAME[state] + "</td><td>" + (pair.g && pair.g[at] ? escapeHtml(result.values[pair.g[at][0]]) : "") + "</td></tr>");
+  });
+  var tiles = [["Parameters added", s.added + " / " + s.asked], ["With a value", s.used + " / " + s.asked],
+               ["Values filled", paramPct(s.total.filled, s.checks) + "%"], ["Still open", paramNum(s.total.empty + s.total.missing)]];
+  var filters = [f.cat, f.level, f.muni, f.q, f.focus && f.focus.label].filter(Boolean).join(" \u00b7 ");
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
+    escapeHtml(result.name + " - " + result.model) + "</title><style>body{font:13px/1.45 Segoe UI,system-ui,sans-serif;color:#1b1f26;margin:24px;max-width:1100px}" +
+    "h1{font-size:20px;margin:0}h2{font-size:15px;margin:26px 0 8px}.sub{color:#666}.tiles{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}" +
+    ".tiles div{border:1px solid #d9dde3;border-radius:8px;padding:8px 16px}.tiles b{display:block;font-size:20px}table{border-collapse:collapse;width:100%}" +
+    "th,td{border-bottom:1px solid #e3e6ea;padding:4px 8px;text-align:left;vertical-align:top}th{background:#1f4e78;color:#fff}small{display:block;color:#777}" +
+    ".bar{display:flex;gap:2px;height:8px;width:160px;margin-top:5px}.bar i{display:block;border-radius:2px}" +
+    "@media print{body{margin:0}th{-webkit-print-color-adjust:exact;print-color-adjust:exact}.bar i{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>" +
+    "<h1>" + escapeHtml(result.name) + '</h1><div class="sub">' + escapeHtml(result.model) + " \u00b7 checked " + result.at +
+    (filters ? " \u00b7 filtered: " + escapeHtml(filters) : "") + '</div><div class="tiles">' +
+    tiles.map(function(t){ return "<div>" + t[0] + "<b>" + t[1] + "</b></div>"; }).join("") + "</div>" +
+    "<h2>By category</h2>" + table("Category", s.groups) + "<h2>By parameter</h2>" + table("Parameter", params) +
+    "<h2>Still open</h2><table><thead><tr><th>Parameter</th><th>Category</th><th>Element / type</th><th>Id</th><th>Status</th><th>Probably</th></tr></thead><tbody>" +
+    open.join("") + "</tbody></table>" + (left ? "<p>" + paramNum(left) + " more rows: see the Excel export.</p>" : "") + "</body></html>";
+}
+function paramExportHtml(){
+  saveBlob(paramFileName("html"), new Blob([paramReport(PARAMS.result, paramFilter())], { type:"text/html" }));
+  toast("Report saved to Downloads");
+}
+
+/* ==================================================================
    start
    ================================================================== */
 function step(text, pct){
@@ -8208,6 +9207,7 @@ function boot(){
     wireLayout();
     initMaterials();
     loadSections();
+    PARAMS.choice = stored("deeviz-param-choice", PARAMS.choice);
     loadNotes();
     loadIssues();
     readFromModel();
