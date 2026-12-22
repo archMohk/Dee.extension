@@ -9085,14 +9085,16 @@ function paramWorkbook(result, f){
   files.push(["xl/sharedStrings.xml", table]);
   return zipBlob(files, content + "sheet");
 }
-function paramFileName(ext){
-  var name = (PARAMS.result.name + " - " + PARAMS.result.model).replace(/[\\\/:*?"<>|]/g, "_");
-  return name + " - " + PARAMS.result.at.replace(/[-: ]/g, "").slice(0, 12) + "." + ext;
+/* the Dynamo check's naming: the dashboard reads the model and date from it */
+function paramFileName(result, ext){
+  var head = result.key === "dubai_bim" ? "DM BIM Parameter Check" : "Parameter Check - " + result.name;
+  var stamp = result.at.replace(/[-:]/g, "").replace(" ", "_");
+  return (head + " - " + result.model).replace(/[\\\/:*?"<>|]/g, "_") + " - " + stamp + "." + ext;
 }
 function paramExportExcel(){
   toast("Building the Excel file\u2026");
   paramWorkbook(PARAMS.result, paramFilter()).then(function(blob){
-    saveBlob(paramFileName("xlsx"), blob);
+    saveBlob(paramFileName(PARAMS.result, "xlsx"), blob);
     toast("Saved to Downloads (" + (blob.size/1048576).toFixed(1) + " MB)");
   }).catch(function(e){ toast("The Excel file could not be built: " + e.message); });
 }
@@ -9141,7 +9143,7 @@ function paramReport(result, f){
     open.join("") + "</tbody></table>" + (left ? "<p>" + paramNum(left) + " more rows: see the Excel export.</p>" : "") + "</body></html>";
 }
 function paramExportHtml(){
-  saveBlob(paramFileName("html"), new Blob([paramReport(PARAMS.result, paramFilter())], { type:"text/html" }));
+  saveBlob(paramFileName(PARAMS.result, "html"), new Blob([paramReport(PARAMS.result, paramFilter())], { type:"text/html" }));
   toast("Report saved to Downloads");
 }
 

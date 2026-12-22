@@ -404,7 +404,8 @@ def window(result):
              "paramDefault", "paramProposals", "paramChanges", "paramMissingItems", "paramAdded",
              "paramApply", "paramPct", "paramNum",
              "crc32", "zipStore", "squeezed", "zipBlob", "xmlText", "paramColumn", "paramSheetXml",
-             "paramRows", "paramWorkbook", "paramReport", "escapeHtml"]
+             "paramRows", "paramWorkbook", "paramReport", "paramFileName",
+             "escapeHtml"]
     start = page.index("\nvar PSTATE")
     script = page[start:page.index("\nvar PSURE", start)] + "\nvar PSURE = {};\n"
     table = page.index("\nvar CRC_TABLE")
@@ -427,6 +428,7 @@ out.items = paramMissingItems(R, found.missing, true);
 out.narrow = paramMissingItems(R, paramProposals(R, one({ cat:"Walls" }), false).missing, false);
 out.openRows = [found.open.length, withDefaults.open.length];
 out.report = paramReport(R, F).indexOf("Still open") > 0;
+out.file = paramFileName({ key:"dubai_bim", name:"Dubai BIM Parameters", model:"24-038 AR/01", at:"2026-12-18 11:33" }, "xlsx");
 var changes = paramChanges(R, found.proposals.filter(function(p){ return p.sure === 3; }));
 out.changes = changes.length;
 paramWorkbook(R, F).then(function(blob){ return blob.arrayBuffer(); }).then(function(buffer){
@@ -468,6 +470,8 @@ paramWorkbook(R, F).then(function(blob){ return blob.arrayBuffer(); }).then(func
         check("filled values are marked filled",
               out["changes"] > 0 and out["after"]["filled"] == total["filled"] + out["changes"])
         check("the report page", out["report"])
+        check("the Excel file is named as the dashboard reads it",
+              out["file"] == u"DM BIM Parameter Check - 24-038 AR_01 - 20261218_1133.xlsx")
         check("one entry per parameter to add", [(i["name"], i["binding"], i["categories"]) for i in out["items"]]
               == [(u"Recyclable", u"Instance", [u"Walls"])] and out["narrow"][0]["count"] == 8)
         check("an added parameter is empty, no longer missing",
