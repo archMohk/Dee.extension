@@ -6835,6 +6835,7 @@ TOOLS.note = {
         safeImage(n.img) ? button("Draw", function(){ openMarkup(n, saveNotes); }, "", "Draw and write on the picture") : null,
         button(n.done ? "Reopen" : "Resolve", function(){ n.done = !n.done; saveNotes(n); refreshTool(); }),
         inRevit(n.id) ? button("Show in Revit", function(){ showInRevit(n.id); }) : null,
+        pictureButton(n),
         button("Make issue", function(){ issueFromNote(n); }),
         del));
       list.appendChild(card);
@@ -7082,6 +7083,7 @@ function issueCard(issue, steps){
   var acts = add(node("div", "btns"),
     steps ? null : button("Go to view", function(){ goIssue(issue); }),
     inRevit(issue.id) ? button("Show in Revit", function(){ showInRevit(issue.id); }) : null,
+    pictureButton(issue),
     button("Edit", function(){ ISSUES.editing = issue.id; ISSUES.current = issue; refreshTool(); }),
     safeImage(issue.img) ? button("Draw", function(){ openMarkup(issue, saveIssues); }, "", "Draw and write on the picture") : null,
     button("Reply", function(e){
@@ -8544,7 +8546,7 @@ function revitNote(n){
 function signature(item){
   return JSON.stringify([item.kind, item.title || "", item.desc || "", item.status || "", item.priority || "",
                          item.who || "", item.due || "", !!item.done, item.replies, item.els, item.p, item.cam]
-                        .concat(item.acc ? [item.acc.no] : []).concat(item.ink ? [item.ink] : []),
+                        .concat(item.acc ? [item.acc.no] : []).concat(item.ink ? ["picture", item.ink] : []),
                         function(k, v){ return typeof v === "number" ? Math.round(v*100)/100 : v; });
 }
 /* the picture of an item Revit sent: keep ours when it is the same drawing,
@@ -8573,12 +8575,45 @@ function pendingItems(kind){
   });
   return kind ? out.filter(function(i){ return i.kind === kind; }) : out;
 }
+/* the drawing at full size, for the picture Revit keeps; "" when all of it
+   was removed */
+function bigPicture(item){
+  if (!item.marks.length) return Promise.resolve("");
+  return findBase(item.id).then(function(rec){
+    if (!baseFits(item, rec)) return item.img || "";
+    return new Promise(function(done){
+      var base = new Image();
+      base.onload = function(){
+        var c = node("canvas");
+        c.width = Math.max(960, base.width); c.height = Math.round(c.width*base.height/base.width);
+        var g = c.getContext("2d");
+        g.drawImage(base, 0, 0, c.width, c.height);
+        item.marks.forEach(function(x){ if (mkShape(x)) mkDraw(g, x, c.width, c.height); });
+        done(c.toDataURL("image/jpeg", 0.85));
+      };
+      base.onerror = function(){ done(item.img || ""); };
+      base.src = rec.pic;
+    });
+  });
+}
+/* adds the picture to the items drawn on here; a drawing only seen as part of
+   somebody else's picture is left as Revit has it */
+function withPictures(items){
+  var mine = {};
+  NOTES.list.concat(ISSUES.list).forEach(function(x){ mine[x.id] = x; });
+  return Promise.all(items.map(function(i){
+    var item = mine[i.id];
+    if (i.deleted || !item || !item.ink || !Array.isArray(item.marks)) return i;
+    return bigPicture(item).then(function(pic){ return Object.assign({}, i, { picture:pic }); });
+  }));
+}
 /* what Revit says it has done */
 function markSent(items, result){
-  var sent = sentMap();
+  var sent = sentMap(), unpictured = result.unpictured || [];
   items.forEach(function(i){
     if (i.deleted){ if ((result.gone || []).indexOf(i.id) >= 0) delete sent[i.id]; }
-    else if (result.views[i.id] !== undefined) sent[i.id] = signature(i);
+    /* a picture Revit would not take stays to be pushed again */
+    else if (result.views[i.id] !== undefined) sent[i.id] = signature(i) + (unpictured.indexOf(i.id) >= 0 ? "?" : "");
   });
   store(modelKey("deeviz-revit"), sent);
 }
@@ -8673,9 +8708,11 @@ function saveForRevit(){
     if (!here[id]) items.push(removal(id, deleted[id]));
   });
   if (!items.length) return toast("No issues or comments yet");
-  saveBlob(fileName("revit", "json"),
-           new Blob([JSON.stringify({ model:DATA.model, revit:items })], { type:"application/json" }));
-  toast("Saved. In Revit: Shift+Click DeeViz, then Import a DeeViz issues file.");
+  return withPictures(items).then(function(all){
+    saveBlob(fileName("revit", "json"),
+             new Blob([JSON.stringify({ model:DATA.model, revit:all })], { type:"application/json" }));
+    toast("Saved. In Revit: Shift+Click DeeViz, then Import a DeeViz issues file.");
+  });
 }
 function revitRefresh(){ if (TOOL.name === "issue" || TOOL.name === "note") refreshTool(); }
 function updateRevit(kind){
@@ -8684,7 +8721,7 @@ function updateRevit(kind){
   if (!items.length) return toast("Revit already has the " + many);
   REVIT.busy = true; refreshTool();
   toast("Writing " + items.length + " " + many + " into Revit\u2026");
-  revitJob("apply", { items:items }).then(function(result){
+  withPictures(items).then(function(all){ return revitJob("apply", { items:all }); }).then(function(result){
     markSent(items, result);
     toast("Revit: " + result.text);
   }).catch(function(e){ toast(e.message); }).then(function(){
@@ -8699,8 +8736,8 @@ function removeFromRevit(item){
     else if (result.removed) toast("Its view was removed from Revit");
   }).catch(function(e){ toast(e.message + " \u2014 push again to remove its view"); }).then(revitRefresh);
 }
-function showInRevit(id){
-  revitJob("open", { id:id }).then(function(r){ toast("Opened in Revit: " + r.view); })
+function showInRevit(id, picture){
+  revitJob("open", { id:id, picture:!!picture }).then(function(r){ toast("Opened in Revit: " + r.view); })
     .catch(function(e){ toast(e.message); });
 }
 /* ---- Match Revit: the 3D view's camera, zoom, section box and what it hides ---- */
@@ -8861,6 +8898,11 @@ function revitBar(kind){
   return add(box, add(node("div", "btns"), b));
 }
 function inRevit(id){ return !!LINK && sentMap()[id] !== undefined; }
+function pictureButton(item){
+  if (!inRevit(item.id) || !item.ink || (item.marks && !item.marks.length)) return null;
+  return button("Picture in Revit", function(){ showInRevit(item.id, true); }, "",
+                "Opens the drafting view that holds the drawn picture");
+}
 
 /* ==================================================================
    ACC: reports saved into ACC Docs, through Desktop Connector

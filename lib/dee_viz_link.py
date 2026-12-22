@@ -437,7 +437,7 @@ def _open(uiapp, data):
     uidoc = uiapp.ActiveUIDocument
     if uidoc is None or doc_key(uidoc.Document) != data.get("doc"):
         raise ValueError("Make this model the active one in Revit, then try again.")
-    return {"view": dee_viz_revit.open_view(uidoc, data.get("id"))}
+    return {"view": dee_viz_revit.open_view(uidoc, data.get("id"), bool(data.get("picture")))}
 
 
 def _still_open(uiapp, data):

@@ -10,6 +10,10 @@ the text written in the view. The item itself is kept on the view in
 extensible storage, so the next DeeViz reads it back - from this PC or any
 other that has the model.
 
+Revit cannot put a picture inside a 3D view, so an item that has been drawn
+on also gets a drafting view ("3Dee Issue Picture" / "3Dee Comment Picture")
+holding its picture and text.
+
 Views are written when somebody pushes (or imports a file). An item deleted
 in DeeViz has its view deleted, and a small record of that is kept in the
 model so that another window does not keep, or bring back, its own copy.
@@ -17,13 +21,17 @@ model so that another window does not keep, or bring back, its own copy.
 Items arrive in metres in the model's own coordinates:
     {id, kind: "issue"|"comment", n, title, desc, status, priority, who,
      due, by, at, mod, on, replies: [{by, at, text}], p, cam, box, els,
-     sec, img, done, deleted}
+     sec, img, ink, picture, done, deleted}
+picture: the drawn picture, full size - "" when everything drawn was removed,
+left out when the window that pushes does not know the drawing.
 """
 import json
 import math
 
 FOOT = 0.3048
 VIEW_TYPES = {"issue": u"3Dee Issue View", "comment": u"3Dee Comment View"}
+PICTURE_TYPES = {"issue": u"3Dee Issue Picture", "comment": u"3Dee Comment Picture"}
+PICTURE_WIDTH = 0.3             # metres in a 1:1 drafting view: an A3 sheet's worth
 OLD_VIEW_TYPE = u"3Dee View"    # one type for both, as first written
 SEND_VIEW = u"3Dee DeeViz View"  # for "Send to Revit" when yours is the other kind
 SCHEMA_GUID = "4b1f6a0e-93c2-4d7a-9a1e-5c3b7e0f2a61"
@@ -31,6 +39,8 @@ SCHEMA_NAME = "DeeVizItem"
 SCHEMA_FIELD = "json"
 HOST = u"Host model"
 NOTE_KEY = "_note"             # which text note in the view is DeeViz's own
+IMAGE_KEY = "_image"           # the picture type DeeViz loaded into a picture view
+PLACED_KEY = "_placed"         # and where it put it
 VIEW_KEY = "_view"             # which view was written: a duplicate is not it
 
 _BAD_IN_NAMES = u"\\:{}[]|;<>?`~\r\n\t"
@@ -173,9 +183,28 @@ def host_ids(item):
     return out
 
 
+def picture_name(item):
+    """The drafting view's name: the 3D view's, marked as the picture."""
+    tail = u" - Picture"
+    return view_name(item)[:100 - len(tail)].rstrip() + tail
+
+
+def picture_file(item):
+    """A file name for the picture, which Revit uses to name its type."""
+    ident = u"".join(c for c in u"" + item["id"] if c.isalnum() or c in u"-_")[:40]
+    return u"DeeViz_{0}_{1:03d}_{2}".format(item["kind"], int(item.get("n") or 0), ident)
+
+
+def picture_record(item):
+    """What a picture view remembers about its item."""
+    return {"id": item["id"], "kind": item["kind"], "picture": item.get("ink") or u""}
+
+
 def kept(item):
-    """What is stored on the view: the item, without an oversized picture."""
+    """What is stored on the view: the item, without the large picture or an
+    oversized thumbnail."""
     out = dict(item)
+    out.pop("picture", None)
     if len(out.get("img") or u"") > _MAX_IMAGE:
         out.pop("img")
     return out
@@ -293,19 +322,25 @@ def _element_id(number):
         return ElementId(number)
 
 
-def _view_type(doc, kind):
-    """The 3D view type of issues or of comments, made on first use."""
-    from Autodesk.Revit.DB import Element, FilteredElementCollector, ViewFamily, ViewFamilyType
-    name, first = VIEW_TYPES[kind], None
+def _type_of_family(doc, family, name, what):
+    """A view type of a family by name, copied from the first on first use."""
+    from Autodesk.Revit.DB import Element, FilteredElementCollector, ViewFamilyType
+    first = None
     for vft in FilteredElementCollector(doc).OfClass(ViewFamilyType):
-        if vft.ViewFamily != ViewFamily.ThreeDimensional:
+        if vft.ViewFamily != family:
             continue
         if Element.Name.GetValue(vft) == name:
             return vft
         first = first or vft
     if first is None:
-        raise ValueError("This model has no 3D view type to copy.")
+        raise ValueError("This model has no {0} view type to copy.".format(what))
     return first.Duplicate(name)
+
+
+def _view_type(doc, kind):
+    """The 3D view type of issues or of comments."""
+    from Autodesk.Revit.DB import ViewFamily
+    return _type_of_family(doc, ViewFamily.ThreeDimensional, VIEW_TYPES[kind], "3D")
 
 
 def _free_name(doc, wanted, own=None):
@@ -434,6 +469,113 @@ def _write_one(doc, item, view, view_type, old=None):
     return view, warnings
 
 
+def _stored_pictures(doc):
+    """[(drafting view, record)]; where one was duplicated, the original first."""
+    from Autodesk.Revit.DB import ViewDrafting
+    return sorted(_stored(doc, ViewDrafting), key=lambda pair: _is_copy(*pair))
+
+
+def _drop_image(doc, record):
+    """Takes DeeViz's own picture off its view: the instance, and the type
+    too unless somebody placed it elsewhere."""
+    from Autodesk.Revit.DB import FilteredElementCollector, ImageInstance
+    placed, kind = record.get(PLACED_KEY), record.get(IMAGE_KEY)
+    if placed and doc.GetElement(_element_id(placed)) is not None:
+        doc.Delete(_element_id(placed))
+    if not kind or doc.GetElement(_element_id(kind)) is None:
+        return
+    used = [i for i in FilteredElementCollector(doc).OfClass(ImageInstance)
+            if _number(i.GetTypeId()) == kind]
+    if not used:
+        doc.Delete(_element_id(kind))
+
+
+def _load_image(doc, view, item):
+    """The picture, imported into the model and put in the middle of the view.
+    Returns (image type id, instance id, height in feet)."""
+    import io
+    import os
+    import shutil
+    import tempfile
+    from Autodesk.Revit.DB import (
+        BoxPlacement, ImageInstance, ImagePlacementOptions, ImageType, ImageTypeOptions,
+        ImageTypeSource, XYZ,
+    )
+    from dee_viz_cloud import picture
+    found = picture(item.get("picture"))
+    if found is None:
+        raise ValueError("the picture could not be read")
+    ext, raw = found
+    folder = tempfile.mkdtemp(prefix="deeviz_")
+    try:
+        path = os.path.join(folder, picture_file(item) + ext)
+        with io.open(path, "wb") as target:
+            target.write(raw)
+        kind = ImageType.Create(doc, ImageTypeOptions(path, False, ImageTypeSource.Import))
+        placed = ImageInstance.Create(doc, view, kind.Id,
+                                      ImagePlacementOptions(XYZ(0.0, 0.0, 0.0), BoxPlacement.Center))
+    finally:
+        shutil.rmtree(folder, True)
+    width = PICTURE_WIDTH / FOOT
+    placed.LockProportions = True
+    placed.Width = width
+    return _number(kind.Id), _number(placed.Id), placed.Height
+
+
+def _caption(doc, view, item, below):
+    """The item's text under the picture, as wide as the picture."""
+    from Autodesk.Revit.DB import ElementTypeGroup, TextNote, XYZ
+    width = PICTURE_WIDTH / FOOT
+    at = XYZ(-width / 2.0, below, 0.0)
+    kind = doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType)
+    try:
+        note = TextNote.Create(doc, view.Id, at, width, note_text(item), kind)
+    except Exception:           # a text type that will not take that width
+        note = TextNote.Create(doc, view.Id, at, note_text(item), kind)
+    return _number(note.Id)
+
+
+def _write_picture(doc, item, found, types):
+    """The drafting view of one item: made, refreshed, or removed when the
+    drawing is gone. Returns True when the model changed."""
+    from Autodesk.Revit.DB import BuiltInParameter, ViewDrafting, ViewFamily
+    wanted = item.get("picture")
+    if wanted is None and not found:
+        return False
+    if wanted == u"":
+        _remove_views(doc, found)
+        return bool(found)
+    view, record = found[0] if found else (None, {})
+    fresh = wanted is not None and (view is None or record.get("picture") != picture_record(item)["picture"])
+    text = note_text(item)
+    if view is not None and not fresh and record.get("text") == text:
+        return False
+    if view is None:
+        kind = item["kind"]
+        if kind not in types:
+            types[kind] = _type_of_family(doc, ViewFamily.Drafting, PICTURE_TYPES[kind], "drafting")
+        view = ViewDrafting.Create(doc, types[kind].Id)
+        view.Scale = 1
+    view.Name = _free_name(doc, picture_name(item), view)
+    stored = dict(record)
+    stored.update({"id": item["id"], "kind": item["kind"], "text": text, VIEW_KEY: view.UniqueId})
+    if fresh:
+        _drop_image(doc, record)
+        image, placed, height = _load_image(doc, view, item)
+        stored.update({"picture": picture_record(item)["picture"], IMAGE_KEY: image,
+                       PLACED_KEY: placed, "height": height})
+    note = record.get(NOTE_KEY)
+    if note and doc.GetElement(_element_id(note)) is not None:
+        doc.Delete(_element_id(note))
+    below = -(stored.get("height") or 0.0) / 2.0 - 0.01 / FOOT
+    stored[NOTE_KEY] = _caption(doc, view, item, below)
+    _set_entity(view, stored)
+    title = view.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION)
+    if title is not None and not title.IsReadOnly:
+        title.Set(summary(item))
+    return True
+
+
 def _remove_views(doc, found):
     """Deletes an item's view. A duplicate somebody made of it is theirs:
     it stays, and only stops counting as the item."""
@@ -466,14 +608,30 @@ def _leave(uidoc, doomed):
             return
 
 
+def _picture_step(doc, item, found, types, result):
+    """One item's picture, on its own: if it fails, the 3D view still stands."""
+    from Autodesk.Revit.DB import SubTransaction
+    step = SubTransaction(doc)
+    step.Start()
+    try:
+        if _write_picture(doc, item, found, types):
+            result["pictures"] += 1
+        step.Commit()
+    except Exception as err:
+        step.RollBack()
+        result["unpictured"].append(item["id"])
+        result["warnings"].append(u"{0} - picture: {1}".format(view_name(item), err))
+
+
 def apply_items(doc, items, uidoc=None):
     """Writes the items into the model in one undoable step. Returns
-    {created, updated, removed, gone: [ids of deleted items dealt with],
-     failed: [text], warnings: [text], views: {item id: view id}}.
+    {created, updated, removed, pictures, gone: [ids of deleted items dealt
+     with], failed: [text], warnings: [text], views: {item id: view id},
+     unpictured: [ids whose picture could not be placed]}.
     uidoc: the model's, when it is the active one."""
     from Autodesk.Revit.DB import Transaction
-    result = {"created": 0, "updated": 0, "removed": 0, "gone": [], "failed": [], "warnings": [],
-              "views": {}}
+    result = {"created": 0, "updated": 0, "removed": 0, "pictures": 0, "gone": [], "failed": [],
+              "warnings": [], "views": {}, "unpictured": []}
     items = [i for i in items or [] if valid_item(i)]
     if not items:
         return result
@@ -482,8 +640,12 @@ def apply_items(doc, items, uidoc=None):
     have = {}
     for view, item in _stored_views(doc):
         have.setdefault(item["id"], []).append((view, item))
-    doomed = [_number(view.Id) for i in items if i.get("deleted")
-              for view, old in have.get(i["id"], []) if not _is_copy(view, old)]
+    shots = {}
+    for view, record in _stored_pictures(doc):
+        shots.setdefault(record["id"], []).append((view, record))
+    doomed = [_number(view.Id) for i in items if i.get("deleted") or i.get("picture") == u""
+              for view, old in (have.get(i["id"], []) if i.get("deleted") else []) + shots.get(i["id"], [])
+              if not _is_copy(view, old)]
     if doomed and uidoc is not None:
         try:
             _leave(uidoc, doomed)
@@ -492,21 +654,24 @@ def apply_items(doc, items, uidoc=None):
     transaction = Transaction(doc, "DeeViz: issues and comments")
     transaction.Start()
     try:
-        types = {}
+        types, picture_types = {}, {}
         for item in items:
             found = have.get(item["id"], [])
             view, old = found[0] if found else (None, None)
             label = view_name(old or item)
+            written = False     # its 3D view stands, so its picture may follow
             try:
                 if item.get("deleted"):
-                    if found:
-                        _remove_views(doc, found)
+                    both = found + shots.get(item["id"], [])
+                    if both:
+                        _remove_views(doc, both)
                         _remember_deleted(doc, item)
                         result["removed"] += 1
                     result["gone"].append(item["id"])
                 elif (view is not None and kept(item) == bare(old)
                       and _type_name(doc, view) != OLD_VIEW_TYPE):
                     result["views"][item["id"]] = _number(view.Id)
+                    written = True
                 else:
                     kind = item["kind"]
                     if kind not in types:
@@ -515,8 +680,11 @@ def apply_items(doc, items, uidoc=None):
                     result["warnings"] += [u"{0} - {1}".format(view_name(item), w) for w in warnings]
                     result["views"][item["id"]] = _number(new_view.Id)
                     result["created" if view is None else "updated"] += 1
+                    written = True
             except Exception as err:
                 result["failed"].append(u"{0}: {1}".format(label, err))
+            if written:
+                _picture_step(doc, item, shots.get(item["id"], []), picture_types, result)
         transaction.Commit()
     except Exception:
         transaction.RollBack()
@@ -531,9 +699,9 @@ def _number(element_id):
         return int(element_id.IntegerValue)
 
 
-def open_view(uidoc, item_id):
-    """Shows the item's view in Revit. Returns its name."""
-    for view, item in _stored_views(uidoc.Document):
+def open_view(uidoc, item_id, picture=False):
+    """Shows the item's view in Revit - or its picture's. Returns its name."""
+    for view, item in (_stored_pictures if picture else _stored_views)(uidoc.Document):
         if item["id"] == item_id:
             from Autodesk.Revit.DB import Element
             uidoc.RequestViewChange(view)
@@ -734,9 +902,14 @@ def send_view(uiapp, doc, data):
 def describe_result(result):
     """What happened, in a sentence."""
     parts = [u"{0} {1}".format(result[key], word) for key, word in
-             (("created", "view(s) created"), ("updated", "updated"), ("removed", "view(s) removed"))
-             if result[key]]
+             (("created", "view(s) created"), ("updated", "updated"), ("removed", "view(s) removed"),
+              ("pictures", "picture view(s) written"))
+             if result.get(key)]
     text = u", ".join(parts) or u"Revit already had everything"
     if result["failed"]:
         text += u". {0} could not be written: {1}".format(len(result["failed"]), result["failed"][0])
+    if result.get("unpictured"):
+        why = [w for w in result.get("warnings") or [] if u" - picture: " in w]
+        text += u". {0} picture(s) could not be placed{1}".format(
+            len(result["unpictured"]), u": " + why[0].split(u" - picture: ", 1)[1] if why else u"")
     return text

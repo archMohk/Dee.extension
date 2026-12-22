@@ -50,7 +50,10 @@ Issues and Comments each have their own "Push to Revit": every issue becomes a
 3D view of the type "3Dee Issue View", every comment one of the type "3Dee
 Comment View", boxed round what it is about, with its elements coloured, a text
 note and the whole record stored on the view, so the next window reads them
-back. Deleting one in DeeViz deletes its view.
+back. Deleting one in DeeViz deletes its view. Revit cannot show a picture in a
+3D view, so one that was drawn on also gets a drafting view ("3Dee Issue
+Picture" or "3Dee Comment Picture") with the picture and its text; "Picture in
+Revit" on the card opens it.
 
 ACC saves the reports into a folder of ACC Docs through Autodesk Desktop
 Connector, including a BCF file that ACC can import as issues - and

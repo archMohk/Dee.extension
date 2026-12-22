@@ -7,6 +7,7 @@ Revit: the Revit classes are stood in for, the server is real.
     python tools/checks/test_deeviz_link.py
     powershell -ExecutionPolicy Bypass -File tools/checks/run_ironpython.ps1 tools/checks/test_deeviz_link.py
 """
+import base64
 import io
 import json
 import math
@@ -46,26 +47,38 @@ class Doc(object):
         self.elements = {11: object(), 12: object()}
         self.views, self.notes, self.types, self.log = [], {}, [], []
         self.stores = []
+        self.drafts, self.images, self.placed, self.refuses = [], {}, [], False
         self.types.append(ViewFamilyType(self, u"3D View"))
+        self.draft_types = [ViewFamilyType(self, u"Detail", "draft")]
 
     def new_id(self):
         self.next += 1
         return Id(self.next)
 
     def GetElement(self, element_id):
-        for thing in self.views + self.types:
+        for thing in self.views + self.types + self.drafts + self.draft_types + self.placed:
             if thing.Id == element_id:
                 return thing
+        if element_id.Value in self.images:
+            return self.images[element_id.Value]
         return self.notes.get(element_id.Value) or self.elements.get(element_id.Value)
 
     def Delete(self, element_id):
         if element_id.Value in self.notes:
             del self.notes[element_id.Value]
             return
-        view = [v for v in self.views if v.Id == element_id][0]
+        if element_id.Value in self.images:        # a type takes its pictures along
+            del self.images[element_id.Value]
+            self.placed = [p for p in self.placed if p.type != element_id]
+            return
+        if any(p.Id == element_id for p in self.placed):
+            self.placed = [p for p in self.placed if p.Id != element_id]
+            return
+        view = [v for v in self.views + self.drafts if v.Id == element_id][0]
         if view is getattr(self, "on_screen", None):
             raise ValueError("the active view cannot be deleted")
-        self.views.remove(view)
+        (self.views if view in self.views else self.drafts).remove(view)
+        self.placed = [p for p in self.placed if p.view != view.Id]
         for note in [n for n in self.notes.values() if n.view == view.Id]:
             del self.notes[note.Id.Value]
 
@@ -76,12 +89,13 @@ class Doc(object):
 class ViewFamilyType(object):
     ViewFamily = "3d"
 
-    def __init__(self, doc, name):
+    def __init__(self, doc, name, family="3d"):
         self.doc, self.Name, self.Id = doc, name, doc.new_id() if doc.types else Id(1)
+        self.ViewFamily = family
 
     def Duplicate(self, name):
-        made = ViewFamilyType(self.doc, name)
-        self.doc.types.append(made)
+        made = ViewFamilyType(self.doc, name, self.ViewFamily)
+        (self.doc.types if self.ViewFamily == "3d" else self.doc.draft_types).append(made)
         return made
 
 
@@ -171,6 +185,9 @@ class UIDoc(object):
         self.Document, self.open_ = doc, [on_screen] + list(open_)
         self.ActiveView = on_screen
 
+    def RequestViewChange(self, view):
+        self.Document.on_screen = view
+
     @property
     def ActiveView(self):
         return self.Document.on_screen
@@ -188,12 +205,18 @@ class Collector(object):
         self.doc, self.view_id, self.found = doc, view_id, []
 
     def OfClass(self, cls):
-        if cls in (View3D, View):
+        if cls is View:
+            self.found = self.doc.views + self.doc.drafts
+        elif cls is View3D:
             self.found = list(self.doc.views)
+        elif cls is ViewDrafting:
+            self.found = list(self.doc.drafts)
+        elif cls is ImageInstance:
+            self.found = list(self.doc.placed)
         elif cls is DataStorage:
             self.found = list(self.doc.stores)
         elif cls is ViewFamilyType:
-            self.found = list(self.doc.types)
+            self.found = self.doc.types + self.doc.draft_types
         elif cls is FillPatternElement:
             self.found = [FillPatternElement()]
         elif cls is TextNote:
@@ -242,10 +265,72 @@ class TextNote(object):
         self.Id, self.view, self.at, self.Text = doc.new_id(), view, at, text
 
     @staticmethod
-    def Create(doc, view_id, at, text, _kind):
-        note = TextNote(doc, view_id, at, text)
+    def Create(doc, view_id, at, *rest):          # (text, type) or (width, text, type)
+        note = TextNote(doc, view_id, at, rest[-2])
         doc.notes[note.Id.Value] = note
         return note
+
+
+class ViewDrafting(View3D):
+    Scale = 100
+
+    @staticmethod
+    def Create(doc, type_id):
+        view = ViewDrafting(doc, type_id)
+        doc.drafts.append(view)
+        return view
+
+
+class ImageTypeOptions(object):
+    def __init__(self, path, relative, source):
+        self.path, self.relative, self.source = path, relative, source
+
+
+class ImageType(object):
+    @staticmethod
+    def Create(doc, options):
+        if doc.refuses:
+            raise ValueError("no pictures today")
+        made = ImageType()
+        made.Id, made.path = doc.new_id(), options.path
+        with io.open(options.path, "rb") as source:
+            made.raw = source.read()
+        doc.images[made.Id.Value] = made
+        return made
+
+
+class ImageInstance(object):
+    LockProportions, Width = False, 1.0
+
+    @property
+    def Height(self):
+        return self.Width * 9 / 16
+
+    def GetTypeId(self):
+        return self.type
+
+    @staticmethod
+    def Create(doc, view, type_id, _placement):
+        made = ImageInstance()
+        made.Id, made.view, made.type = doc.new_id(), view.Id, type_id
+        doc.placed.append(made)
+        return made
+
+
+class SubTransaction(object):
+    def __init__(self, doc):
+        self.doc = doc
+
+    def Start(self):
+        d = self.doc
+        self.was = (list(d.drafts), dict(d.images), list(d.placed), dict(d.notes), list(d.draft_types))
+
+    def Commit(self):
+        pass
+
+    def RollBack(self):
+        d = self.doc
+        d.drafts, d.images, d.placed, d.notes, d.draft_types = self.was
 
 
 class Transaction(object):
@@ -363,7 +448,12 @@ module("Autodesk.Revit.DB", BoundingBoxXYZ=Plain, BuiltInParameter=Plain(), Colo
        FilteredElementCollector=Collector, OverrideGraphicSettings=OverrideGraphicSettings,
        TextNote=TextNote, Transaction=Transaction, View=View, View3D=View3D,
        ViewFamily=types.ModuleType("vf"), ViewFamilyType=ViewFamilyType,
-       ViewOrientation3D=Plain, XYZ=XYZ)
+       ViewOrientation3D=Plain, XYZ=XYZ, ViewDrafting=ViewDrafting, ImageType=ImageType,
+       ImageTypeOptions=ImageTypeOptions, ImageTypeSource=types.ModuleType("its"), ImageInstance=ImageInstance,
+       ImagePlacementOptions=Plain, BoxPlacement=types.ModuleType("bp"), SubTransaction=SubTransaction)
+sys.modules["Autodesk.Revit.DB"].ViewFamily.Drafting = "draft"
+sys.modules["Autodesk.Revit.DB"].ImageTypeSource.Import = "import"
+sys.modules["Autodesk.Revit.DB"].BoxPlacement.Center = "center"
 sys.modules["Autodesk.Revit.DB"].ViewFamily.ThreeDimensional = "3d"
 sys.modules["Autodesk.Revit.DB"].BuiltInParameter.VIEW_DESCRIPTION = 1
 sys.modules["Autodesk.Revit.DB"].ElementTypeGroup.TextNoteType = 1
@@ -512,6 +602,62 @@ try:
 except ValueError:
     refused = True
 check("read-only model is left alone", refused)
+
+
+# ---- the drawn picture, in a drafting view ---------------------------------
+def shot(content):
+    return u"data:image/jpeg;base64," + base64.b64encode(content).decode("ascii")
+
+
+doc = Doc()
+drawn = dict(item, ink=u"t1", picture=shot(b"one"))
+result = sync.apply_items(doc, [drawn, comment])
+draft = doc.drafts[0] if doc.drafts else None
+check("picture: a drafting view of its own, only for the item drawn on",
+      result["pictures"] == 1 and len(doc.drafts) == 1 and len(doc.views) == 2 and not result["warnings"]
+      and draft.Name == sync.picture_name(drawn) and draft.Name.endswith(u" - Picture")
+      and doc.GetElement(draft.type_id).Name == u"3Dee Issue Picture" and draft.Scale == 1)
+placed = doc.placed[0]
+caption = [n for n in doc.notes.values() if n.view == draft.Id]
+check("picture: imported, set to its width, with the text under it",
+      placed.view == draft.Id and placed.LockProportions and abs(placed.Width - 0.3 / 0.3048) < 1e-9
+      and doc.images[placed.type.Value].raw == b"one" and len(caption) == 1
+      and u"Move the duct" in caption[0].Text and caption[0].at.Y < -placed.Height / 2)
+check("picture: the large file is not kept in the view, and no file is left behind",
+      "picture" not in sync.read_items(doc)[1] and not os.path.exists(doc.images[placed.type.Value].path))
+result = sync.apply_items(doc, [drawn])
+check("picture: pushed again unchanged, nothing is touched",
+      result["pictures"] == 0 and doc.placed == [placed] and len(doc.drafts) == 1)
+sync.apply_items(doc, [dict(drawn, status=u"Resolved", mod=u"2")])
+check("picture: a new state renames the view and its text, without loading the picture again",
+      draft.Name == sync.picture_name(dict(drawn, status=u"Resolved")) and doc.placed == [placed]
+      and len([n for n in doc.notes.values() if n.view == draft.Id]) == 1)
+sync.apply_items(doc, [dict(drawn, ink=u"t2", picture=shot(b"two"), mod=u"3")])
+check("picture: drawn again, the old picture goes and the new one is in the same view",
+      len(doc.drafts) == 1 and len(doc.images) == 1 and len(doc.placed) == 1 and doc.placed[0] is not placed
+      and doc.images[doc.placed[0].type.Value].raw == b"two")
+placed = doc.placed[0]
+sync.apply_items(doc, [dict(item, ink=u"t9", mod=u"4")])
+check("picture: a window that does not know the drawing leaves the picture alone", doc.placed == [placed])
+uidoc = UIDoc(doc, doc.views[0])
+check("picture: it can be opened from DeeViz",
+      sync.open_view(uidoc, "a1", True) == draft.Name and doc.on_screen is draft
+      and sync.open_view(uidoc, "a1") == doc.views[0].Name)
+doc.on_screen = None
+theirs = ImageInstance.Create(doc, doc.views[1], placed.type, None)
+result = sync.apply_items(doc, [dict(item, ink=u"t3", picture=u"", mod=u"5")])
+check("picture: everything drawn removed, the view goes; a picture type placed elsewhere stays",
+      not doc.drafts and doc.placed == [theirs] and len(doc.images) == 1 and len(doc.views) == 2)
+sync.apply_items(doc, [dict(drawn, ink=u"t4", mod=u"6")])
+result = sync.apply_items(doc, [{"id": "a1", "kind": "issue", "deleted": True, "mod": u"7"}])
+check("picture: deleting the item removes both its views",
+      result["removed"] == 1 and not doc.drafts and len(doc.views) == 1)
+doc.refuses = True
+result = sync.apply_items(doc, [dict(drawn, ink=u"t5", mod=u"8")])
+check("picture: refused by Revit, the 3D view still stands and the picture is pushed again later",
+      result["created"] == 1 and result["unpictured"] == ["a1"] and not result["failed"] and not doc.drafts
+      and len(doc.views) == 2
+      and u"1 picture(s) could not be placed: no pictures today" in sync.describe_result(result))
 
 
 # ---- the line to the window ------------------------------------------------

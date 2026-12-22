@@ -1335,6 +1335,45 @@ console.log(JSON.stringify(out));
     check("plan and drawing: their controls are on the page", not missing)
 
 
+def picture_views():
+    """the large drawn picture sent with a push, for Revit's drafting view"""
+    names = ("mkShape", "bigPicture", "withPictures", "markSent", "signature")
+    script = u"""
+var KEPT = {}, NOTES = { list:[] }, ISSUES = { list:[] };
+function sentMap(){ return KEPT; }
+function store(k, v){ KEPT = v; }
+function modelKey(p){ return p; }
+var BASE = { a:{ pic:"data:image/jpeg;base64,CLEAN" }, b:{ pic:"data:image/jpeg;base64,CLEAN" } };
+function findBase(id){ return Promise.resolve(BASE[id] || null); }
+function baseFits(item, rec){ return !!rec; }
+var drawn = [];
+function mkDraw(g, x){ drawn.push(x.t); }
+function node(){ return { getContext:function(){ return { drawImage:function(){} }; },
+  toDataURL:function(){ return "data:image/jpeg;base64,BIG" + this.width + "x" + this.height; } }; }
+function Image(){ var me = this; me.width = 480; me.height = 270;
+  Object.defineProperty(me, "src", { set:function(){ setTimeout(me.onload, 0); } }); }
+""" + u"\n".join(one_function(n) for n in names) + u"""
+var line = { t:"line", c:"#e5322d", w:0.006, a:[0,0], b:[1,1] };
+NOTES.list = [{ id:"a", ink:"t1", marks:[line], img:"small" }, { id:"plain", img:"small" },
+              { id:"other", ink:"t1", img:"theirs" }];
+ISSUES.list = [{ id:"b", ink:"t2", marks:[], img:"small" }, { id:"c", ink:"t3", marks:[line], img:"small" }];
+var items = ["a", "plain", "other", "b", "c"].map(function(id){ return { id:id, kind:"comment" }; })
+  .concat({ id:"d", deleted:true });
+withPictures(items).then(function(all){
+  markSent(items, { views:{ a:1, plain:2, other:3, b:4, c:5 }, unpictured:["c"] });
+  console.log(JSON.stringify({ pictures:all.map(function(i){ return i.picture === undefined ? null : i.picture; }),
+    untouched:items.every(function(i){ return !("picture" in i); }), drawn:drawn,
+    again:items.slice(0, 5).map(function(i){ return KEPT[i.id] !== signature(i); }) }));
+});
+"""
+    out = json.loads(run_node(script))
+    check("picture views: drawn items take the large picture, an emptied drawing takes nothing",
+          out["pictures"] == [u"data:image/jpeg;base64,BIG960x540", None, None, u"", u"small", None]
+          and out["drawn"] == [u"line"] and out["untouched"])
+    check("picture views: a refused picture is pushed again, the rest are done",
+          out["again"] == [False, False, False, False, True])
+
+
 def returned_page():
     """a shared page sent back: what is taken from it, and what is never run"""
     names = ("safeImage", "mkShape", "sharedFrom", "cleanPicture", "plain", "returnedItems", "joinReplies",
@@ -1507,6 +1546,7 @@ if not IRONPYTHON and shutil.which("node"):
     sections_and_revit()
     plan_view()
     drawing()
+    picture_views()
     returned_page()
 
 
