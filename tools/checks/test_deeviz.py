@@ -1335,6 +1335,79 @@ console.log(JSON.stringify(out));
     check("plan and drawing: their controls are on the page", not missing)
 
 
+def returned_page():
+    """a shared page sent back: what is taken from it, and what is never run"""
+    names = ("safeImage", "mkShape", "sharedFrom", "cleanPicture", "plain", "returnedItems", "joinReplies",
+             "mergeReturned", "validPreset", "returnedPresets", "validNote", "signNew")
+    picture = re.search(r"^var PICTURE = .*$", template, re.M).group(0)
+    script = u"""
+""" + picture + u"\n" + u"\n".join(one_function(n) for n in names) + u"""
+var out = {}, pic = "data:image/jpeg;base64,AA";
+function file(data){
+  var json = JSON.stringify(data).replace(/\\x3c/g, "\\\\u003c").replace(/\\//g, "\\\\/");
+  return "<html><script>var SAVED = /*SAVED*/" + json + "/*END-SAVED*/;</scr" + "ipt></html>";
+}
+var sent = { id:"s1", state:{ notes:[{ id:"n1", text:"x </script> /*END-SAVED*/", p:[0,0,0] }] } };
+var got = sharedFrom(file(sent));
+out.read = [got.state.notes[0].text, sharedFrom("<html></html>"), sharedFrom("var SAVED = /*SAVED*/{oops/*END-SAVED*/;"),
+            sharedFrom(file(null))];
+var clean = returnedItems([
+  { id:"ok", text:"a", p:[1,2,3], img:"javascript:alert(1)", thumb:"http://x/y.png", ink:5, over:{},
+    marks:[{ t:"line", c:"#000000", w:0.01, a:[0,0], b:[1,1] }, { t:"text", c:"url(x)", a:[0,0], s:"y", f:1 }] },
+  { id:"__proto__ x", text:"b", p:[1,2,3] }, { id:7, text:"c", p:[1,2,3] }, { id:"no", p:[1,2,3] }, null], validNote);
+out.clean = [clean.length, clean[0].img, clean[0].thumb === undefined, clean[0].marks.length, clean[0].ink === undefined,
+             clean[0].over === undefined];
+
+var mine = [{ id:"a", n:1, title:"mine", mod:"2", img:pic, replies:[{ at:"1", by:"Me", text:"one" }], acc:{ no:4 } },
+            { id:"b", n:2, title:"mine newer", mod:"9", img:pic, replies:[] },
+            { id:"c", n:3, title:"same", at:"1", img:pic, replies:[] }];
+var theirs = [{ id:"a", n:8, title:"theirs", mod:"3", img:pic + "B", ink:"3", marks:[], replies:[{ at:"2", by:"Sara", text:"two" }] },
+              { id:"b", n:2, title:"older", mod:"4", img:pic + "C", ink:"4", marks:[], replies:[] },
+              { id:"c", n:3, title:"same", at:"1", img:pic, replies:[] },
+              { id:"d", n:1, title:"new", at:"5", img:pic, replies:[] },
+              { id:"e", n:4, title:"deleted here", at:"5" }];
+var merged = mergeReturned(mine, theirs, { e:"issue" });
+var by = {}; merged.list.forEach(function(x){ by[x.id] = x; });
+out.counts = [merged.added.length, merged.updated.length, merged.left, merged.list.length];
+out.newer = [by.a.title, by.a.n, by.a.acc.no, by.a.img === pic + "B", by.a.replies.map(function(r){ return r.text; })];
+out.drawn = [by.b.title, by.b.img === pic + "C", by.b.ink];
+out.numbered = by.d.n === undefined;
+out.again = mergeReturned(merged.list, theirs, { e:"issue" });
+out.again = [out.again.added.length, out.again.updated.length];
+
+var mineP = [{ id:"p", name:"Set", at:"1", look:{} }, { id:"q", name:"Kept", at:"5", look:{} }];
+var theirP = { id:"z9", by:"Sara", at:"2026-12-22T10:00:00Z", state:{ id:"st", look:{}, notes:[1], issues:[1], name:"Shared view" },
+               presets:[{ id:"p", name:"Set", at:"2", look:{} }, { id:"q", name:"Older", at:"4", look:{} },
+                        { id:"r", name:"Theirs", at:"1", look:{} }, { name:"broken" }] };
+var added = returnedPresets(theirP, mineP);
+out.presets = added.map(function(p){ return [p.id, p.name.split(" \\u00b7 ")[0]]; });
+out.view = [added[2].notes.length, added[2].issues.length];
+out.twice = returnedPresets(theirP, mineP.concat(added)).length;
+
+var state = { notes:[{ id:"old", who:"" }, { id:"new", who:"" }], issues:[{ id:"i", by:"" }, { id:"j", by:"Ann" }] };
+signNew(state, "Sara", { notes:[{ id:"old" }] });
+out.signed = [state.notes.map(function(n){ return n.who; }), state.issues.map(function(i){ return i.by; })];
+console.log(JSON.stringify(out));
+"""
+    out = json.loads(run_node(script))
+    check("returned page: its data is read, a broken or unrelated file is refused",
+          out["read"] == [u"x </script> /*END-SAVED*/", None, None, None])
+    check("returned page: only whole items, real pictures and known shapes come in",
+          out["clean"] == [1, u"", True, 1, True, True])
+    check("returned page: newer words win, replies from both are kept, deleted stays deleted",
+          out["counts"] == [1, 2, 1, 4] and out["newer"] == [u"theirs", 1, 4, True, [u"one", u"two"]]
+          and out["numbered"])
+    check("returned page: their drawing comes in even where my words are newer",
+          out["drawn"] == [u"mine newer", True, u"4"])
+    check("returned page: loading the same file again changes nothing",
+          out["again"] == [0, 0] and out["twice"] == 0)
+    check("returned page: presets are added beside mine, never over them",
+          out["presets"] == [[u"p-2", u"Set (from Sara)"], [u"r", u"Theirs"], [u"view-z9", u"View from Sara"]]
+          and out["view"] == [0, 0])
+    check("returned page: what the sender added carries their name",
+          out["signed"] == [[u"", u"Sara"], [u"Sara", u"Ann"]])
+
+
 def match_camera():
     """Match Revit, the window's half: the camera and what to hide"""
     names = ("clamp", "v3add", "v3sub", "v3mul", "v3dot", "v3len", "v3norm", "v3cross",
@@ -1434,6 +1507,7 @@ if not IRONPYTHON and shutil.which("node"):
     sections_and_revit()
     plan_view()
     drawing()
+    returned_page()
 
 
 # ---- sun maths, run by node -----------------------------------------------

@@ -29,6 +29,11 @@ view adjustable and what is cut filled black. A comment or issue made in a plan
 opens in it again. Draw, on a comment or issue card, puts pen strokes, lines,
 arrows, boxes and text on its saved picture, with undo and an eraser.
 
+To get somebody's remarks: export the HTML file and send it. They open it in a
+browser, add comments, issues and drawings, and press "Save file to send back".
+"Load returned HTML" (Comments, Issues or Presets panel, the Export menu, or
+drop the file on the window) merges theirs into yours, ready to push to Revit.
+
 Parameter checks a list of parameters against the model: preset 1 is Dubai BIM
 Parameters, then every parameter the model has, then any Excel list you load.
 It works in three steps: check, add the parameters the model does not have (as

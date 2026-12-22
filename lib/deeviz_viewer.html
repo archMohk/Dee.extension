@@ -271,6 +271,7 @@ img.picture{display:block;width:100%;max-height:130px;object-fit:cover;border-ra
 .note.warn{opacity:1;color:#ffb347}
 .results{white-space:pre-line;opacity:.9;overflow-wrap:anywhere}
 .badge.acc{background:#0670b8}
+.badge.fresh{background:#17803d}
 .row .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row button.small{flex:0 0 auto}
 a.note{display:block;color:#7cc4ff;opacity:1}
@@ -4016,6 +4017,7 @@ function wireKeyPlan(){
   on(top, "dblclick", function(e){ keyGo(e, true); });
   wirePlan();
   wireMarkup();
+  wireReturnDrop();
   fold();
 }
 
@@ -4411,7 +4413,8 @@ function render4k(){
 }
 function captureMenu(anchor){
   openMenu(anchor && anchor.nodeType ? anchor : $("b_capture"), [
-    ["HTML file (opens without Revit)", exportHtml],
+    [SAVED ? "Save file to send back (HTML)" : "HTML file (opens without Revit)", exportHtml],
+    ["Load a returned HTML file\u2026", function(){ chooseFile(".html,.htm", function(t){ loadReturned(t); }); }],
     null,
     ["Screenshot  (P)", shot],
     ["Render 4K", render4k],
@@ -6810,7 +6813,7 @@ TOOLS.note = {
     var list = node("div", "cards");
     NOTES.list.forEach(function(n, i){
       var card = node("div", "card" + (n === NOTES.current ? " on" : "") + (n.done ? " done" : ""));
-      add(card, add(node("div", "cardhead"), node("b", "", "#" + (i+1) + (n.done ? "  resolved" : ""))));
+      add(card, add(node("div", "cardhead"), node("b", "", "#" + (i+1) + (n.done ? "  resolved" : "")), freshBadge(n.id)));
       if (safeImage(n.img)){
         var img = node("img");
         img.src = n.img; img.title = "Go to this view";
@@ -6844,7 +6847,7 @@ TOOLS.note = {
                  new Blob([JSON.stringify({ model:DATA.model, comments:NOTES.list })], { type:"application/json" }));
       }));
     }
-    add(foot, button("Open file", function(){ chooseFile(".json", importNotes); }));
+    add(foot, button("Open file", function(){ chooseFile(".json", importNotes); }), returnButton());
     body.appendChild(foot);
     $("gl").style.cursor = "crosshair";
   },
@@ -7056,7 +7059,7 @@ function issueCard(issue, steps){
   var badge = node("span", "badge", issue.priority);
   badge.style.background = PRIORITY_COLOUR[issue.priority];
   var head = add(node("div", "cardhead"), node("b", "", "#" + issue.n + "  " + issue.title),
-                 issue.acc ? node("span", "badge acc", "ACC #" + issue.acc.no) : null, badge);
+                 issue.acc ? node("span", "badge acc", "ACC #" + issue.acc.no) : null, freshBadge(issue.id), badge);
   var img = null;
   if (safeImage(issue.img)){
     img = node("img");
@@ -7326,7 +7329,7 @@ TOOLS.issue = {
             saveBlob(fileName("issues", "json"),
                      new Blob([JSON.stringify({ model:DATA.model, issues:ISSUES.list })], { type:"application/json" }));
           }));
-    add(foot, button("Open file", function(){ chooseFile(".json", importIssues); }));
+    add(foot, button("Open file", function(){ chooseFile(".json", importIssues); }), returnButton());
     body.appendChild(foot);
     $("gl").style.cursor = ISSUES.placing ? "crosshair" : "";
   },
@@ -7660,6 +7663,7 @@ TOOLS.preset = {
                                                      { type:"application/json" }));
     }));
     foot.appendChild(button("Open file", function(){ chooseFile(".json", importPresets); }));
+    foot.appendChild(returnButton());
     body.appendChild(foot);
   }
 };
@@ -7667,18 +7671,42 @@ TOOLS.preset = {
 /* ==================================================================
    share: this page again, with the work done in it packed inside
    ================================================================== */
-function sharedData(){
+function sharedData(shots){
   var state = capturePreset("Shared view"),
       mine = presets().filter(function(p){ return p.model === (DATA.model || ""); });
+  if (SAVED) signNew(state, authorName(), SAVED.state || {});
   return { id:uid(), at:new Date().toISOString(), by:authorName(), state:state, presets:mine,
-           images:picturesOf([state].concat(mine)), params:PARAMS.result };
+           images:picturesOf([state].concat(mine)), shots:shots || {}, params:PARAMS.result };
+}
+/* on a page that was sent: what was added there carries the sender's name */
+function signNew(state, name, sent){
+  if (!name) return;
+  var had = {};
+  (sent.notes || []).concat(sent.issues || []).forEach(function(x){ had[x.id] = 1; });
+  state.notes.forEach(function(n){ if (!had[n.id] && !n.who) n.who = name; });
+  state.issues.forEach(function(i){ if (!had[i.id] && !i.by) i.by = name; });
+}
+/* the large clean pictures behind these comments and issues */
+function shotsFor(lists){
+  var seen = {};
+  lists.forEach(function(list){ (list || []).forEach(function(x){ seen[x.id] = 1; }); });
+  var ids = Object.keys(seen);
+  return Promise.all(ids.map(findBase)).then(function(found){
+    var out = {};
+    found.forEach(function(rec, i){ if (rec && safeImage(rec.pic)) out[ids[i]] = rec; });
+    return out;
+  });
 }
 function buildShared(){
-  return [fileName("shared", "html"), new Blob([sharedPage()], { type:"text/html" })];
+  var lists = [NOTES.list, ISSUES.list];
+  presets().forEach(function(p){ if (p.model === (DATA.model || "")) lists.push(p.notes, p.issues); });
+  return shotsFor(lists).then(function(shots){
+    return [fileName(SAVED ? "reply" : "shared", "html"), new Blob([sharedPage(shots)], { type:"text/html" })];
+  });
 }
-function sharedPage(){
+function sharedPage(shots){
   /* no "<" and no "/" may reach the script as they are */
-  var json = JSON.stringify(sharedData()).replace(/\x3c/g, "\\u003c").replace(/\//g, "\\/");
+  var json = JSON.stringify(sharedData(shots)).replace(/\x3c/g, "\\u003c").replace(/\//g, "\\/");
   var code = SHELL.code.textContent.replace(/var SAVED = \/\*SAVED\*\/[\s\S]*?\/\*END-SAVED\*\/;/,
     function(){ return "var SAVED = /*SAV" + "ED*/" + json + "/*END-SAV" + "ED*/;"; })
     .replace(/var LINK = \/\*LINK\*\/[\s\S]*?\/\*END-LINK\*\/;/,
@@ -7688,15 +7716,21 @@ function sharedPage(){
 }
 function exportHtml(){
   closeMenu();
-  var blob = new Blob([sharedPage()], { type:"text/html" });
-  saveBlob(fileName("shared", "html"), blob);
-  toast("Saved to Downloads (" + (blob.size/1048576).toFixed(1) + " MB): opens in Edge or Chrome on any PC");
+  return buildShared().then(function(file){
+    saveBlob(file[0], file[1]);
+    toast("Saved to Downloads (" + (file[1].size/1048576).toFixed(1) + " MB)" +
+          (SAVED ? ": send this file back" : ": opens in Edge or Chrome on any PC"));
+  }).catch(function(e){ toast("Could not save the file: " + e.message); });
 }
 /* on opening a shared page */
 function openShared(){
   if (!SAVED || !SAVED.state) return;
   var all = { look:true, vis:true, mats:true, notes:true, clash:true, meas:true, view:true };
   keepPictures(SAVED.images);
+  Object.keys(SAVED.shots || {}).forEach(function(id){          /* only what this browser lacks */
+    var rec = SAVED.shots[id];
+    findBase(id).then(function(have){ if (!have && rec && safeImage(rec.pic)) keepBase(id, rec); });
+  });
   applyMaterials();
   PARAMS.result = SAVED.params || null;
   if (!stored("deeviz-opened", false)){
@@ -7716,6 +7750,172 @@ function openShared(){
   }
   var when = new Date(SAVED.at);
   toast("Shared view" + (SAVED.by ? " from " + SAVED.by : "") + (isNaN(when) ? "" : ", " + when.toLocaleDateString()));
+}
+
+/* ==================================================================
+   a shared page sent back: its comments, issues and presets, merged in.
+   The file is only read as data; nothing in it is run.
+   ================================================================== */
+var FRESH = {};                              /* id: "new" or "updated", since loading */
+var PICTURE = ["img","thumb","marks","ink","over"];
+function sharedFrom(text){
+  var found = /var SAVED = \/\*SAVED\*\/([\s\S]*?)\/\*END-SAVED\*\/;/.exec(text);
+  if (!found) return null;
+  try {
+    var got = JSON.parse(found[1]);
+    return got && got.state && typeof got.state === "object" ? got : null;
+  } catch (e) { return null; }
+}
+/* keep only what a picture of ours may hold */
+function cleanPicture(x){
+  if (!safeImage(x.img)) x.img = "";
+  if (x.thumb !== undefined && !safeImage(x.thumb)) delete x.thumb;
+  if (x.marks !== undefined){
+    if (Array.isArray(x.marks)) x.marks = x.marks.filter(mkShape); else delete x.marks;
+  }
+  ["ink","over"].forEach(function(k){ if (x[k] !== undefined && typeof x[k] !== "string") delete x[k]; });
+  return x;
+}
+function returnedItems(list, valid){
+  return (Array.isArray(list) ? list : []).filter(function(x){
+    return x && typeof x.id === "string" && /^[\w-]{1,64}$/.test(x.id) && valid(x);
+  }).map(function(x){ return cleanPicture(plain(x)); });
+}
+function joinReplies(mine, theirs){
+  var seen = {}, out = [];
+  (mine || []).concat(theirs || []).forEach(function(r){
+    if (!r || typeof r.text !== "string") return;
+    var key = [r.at, r.by, r.text].join("|");
+    if (!seen[key]){ seen[key] = 1; out.push(r); }
+  });
+  return out.sort(function(a, b){ return String(a.at || "") < String(b.at || "") ? -1 : 1; });
+}
+/* the newer words win, the later drawing wins, replies from both are kept;
+   what was deleted here stays deleted */
+function mergeReturned(mine, theirs, deleted){
+  var out = mine.slice(), at = {}, done = { added:[], updated:[], left:0 };
+  function stamp(x){ return String(x.mod || x.at || ""); }
+  out.forEach(function(x, i){ at[x.id] = i; });
+  theirs.forEach(function(t){
+    if (deleted[t.id]){ done.left++; return; }
+    var i = at[t.id];
+    if (i === undefined){
+      if (out.some(function(x){ return x.n && x.n === t.n; })) delete t.n;         /* numbered again */
+      at[t.id] = out.length; out.push(t); done.added.push(t);
+      return;
+    }
+    var m = out[i], newer = stamp(t) > stamp(m);
+    var drawn = String(t.ink || "") > String(m.ink || "") && !!t.img;
+    var replies = m.replies || t.replies ? joinReplies(m.replies, t.replies) : null;
+    if (!newer && !drawn && !(replies && replies.length > (m.replies || []).length)) return;
+    var item = Object.assign({}, newer ? t : m), from = drawn ? t : m;
+    PICTURE.forEach(function(k){ if (from[k] !== undefined) item[k] = from[k]; else delete item[k]; });
+    ["n","acc","guid"].forEach(function(k){ if (m[k]) item[k] = m[k]; });
+    if (replies) item.replies = replies;
+    out[i] = item; done.updated.push(item);
+  });
+  done.list = out;
+  return done;
+}
+/* theirs are added beside mine, never over them */
+function returnedPresets(got, mine){
+  var have = {}, add_ = [], by = String(got.by || "").slice(0, 60);
+  mine.forEach(function(p){ have[p.id] = p; });
+  (Array.isArray(got.presets) ? got.presets : []).filter(validPreset).forEach(function(p){
+    var old = have[p.id];
+    if (!old) return add_.push(p);
+    if (String(p.at || "") <= String(old.at || "")) return;
+    var copy = Object.assign({}, p, { id:p.id + "-" + String(p.at).replace(/\W/g, ""),
+                                      name:p.name + " (from " + (by || "them") + ")" });
+    if (!have[copy.id]) add_.push(copy);
+  });
+  /* how they left the window, without the comments already merged */
+  var view = Object.assign({}, got.state, { id:"view-" + got.id, notes:[], issues:[],
+      name:"View from " + (by || "them") + " \u00b7 " + new Date(got.at).toLocaleDateString() });
+  if (!have[view.id] && validPreset(view)) add_.push(view);
+  return add_;
+}
+function loadReturned(text, anyway){
+  var got = sharedFrom(text);
+  if (!got) return toast("That is not a shared DeeViz page: load the HTML file itself");
+  var model = String(got.state.model || "");
+  if (!anyway && model !== (DATA.model || ""))
+    return tell(["That file is from another model: " + (model || "unnamed") + ".",
+                 "Its comments are placed for that model."],
+                [["Load anyway", function(){ loadReturned(text, true); }, "on"], ["Cancel"]]);
+  var deleted = gone();
+  var notes = mergeReturned(NOTES.list, returnedItems(got.state.notes, validNote).map(rebaseItem), deleted);
+  var issues = mergeReturned(ISSUES.list, returnedItems(got.state.issues, validIssue).map(cleanIssue).map(rebaseItem),
+                             deleted);
+  NOTES.list = notes.list; ISSUES.list = issues.list;
+  ISSUES.list.forEach(function(i){                     /* two issues may not share a number */
+    if (!i.n) i.n = nextIssueNumber();
+  });
+  numberNotes();
+  saveNotes(); saveIssues();
+  keepPictures(got.images);
+  var more = returnedPresets(got, presets());
+  if (more.length) storePresets(presets().concat(more));
+  var changed = notes.added.concat(notes.updated, issues.added, issues.updated);
+  notes.added.concat(issues.added).forEach(function(x){ FRESH[x.id] = "new"; });
+  notes.updated.concat(issues.updated).forEach(function(x){ FRESH[x.id] = "updated"; });
+  changed.forEach(function(item){
+    var rec = got.shots && got.shots[item.id];
+    if (!rec || !safeImage(rec.pic) || (rec.over || "") !== (item.over || "")) return;
+    findBase(item.id).then(function(have){                     /* ours is kept if it fits */
+      if (!have || (have.over || "") !== (item.over || "")) keepBase(item.id, rec);
+    });
+  });
+  NOTES.pins = ISSUES.pins = true; ISSUES.show = "";
+  closeMenu();
+  var open_ = issues.added.length + issues.updated.length ? "issue" : "note";
+  if (changed.length){ if (TOOL.name !== open_) openTool(open_); else refreshTool(); }
+  else if (TOOL.name) refreshTool();
+  redrawOverlay();
+  function count(n, word){ return n + " " + word + (n === 1 ? "" : "s"); }
+  var lines = ["From " + (String(got.by || "").slice(0, 60) || "a shared page") + ":",
+    "Comments: " + notes.added.length + " new, " + notes.updated.length + " updated",
+    "Issues: " + issues.added.length + " new, " + issues.updated.length + " updated",
+    count(more.length, "preset") + " added"];
+  if (!changed.length && !more.length) lines = ["Nothing new in that file."];
+  if (notes.left + issues.left) lines.push(count(notes.left + issues.left, "item") + " you had deleted stayed out");
+  var waiting = LINK ? pendingItems().length : 0;
+  tell(lines, waiting ? [["Push to Revit (" + waiting + ")", function(){ updateRevit(); }, "on"], ["Later"]]
+                      : [["OK", null, "on"]]);
+}
+/* a short report with what can be done next, in the comment box */
+function tell(lines, actions){
+  var box = $("ask"), row = node("div", "btns");
+  box.textContent = "";
+  lines.forEach(function(l){ add(box, node("div", "text", l)); });
+  actions.forEach(function(a){
+    add(row, button(a[0], function(){ box.style.display = "none"; if (a[1]) a[1](); }, a[2] || ""));
+  });
+  add(box, row);
+  box.style.display = "block";
+  box.style.left = clamp((window.innerWidth - 248)/2, 8, window.innerWidth - 256) + "px";
+  box.style.top = "96px";
+}
+/* a file button that also takes a returned page */
+function returnButton(){
+  return button("Load returned HTML", function(){ chooseFile(".html,.htm", function(t){ loadReturned(t); }); }, "",
+                "A shared page somebody added comments or issues to: merge them into yours");
+}
+function freshBadge(id){ return FRESH[id] ? node("span", "badge fresh", FRESH[id] === "new" ? "New" : "Updated") : null; }
+/* an HTML file dropped on the window is loaded, not opened in its place */
+function wireReturnDrop(){
+  function files(e){ return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0; }
+  on(window, "dragover", function(e){ if (files(e)) e.preventDefault(); });
+  on(window, "drop", function(e){
+    if (!files(e) || e.defaultPrevented) return;
+    e.preventDefault();
+    var f = e.dataTransfer.files[0];
+    if (!f) return;
+    if (!/\.html?$/i.test(f.name)) return toast("Drop a shared DeeViz HTML file here");
+    var reader = new FileReader();
+    reader.onload = function(){ loadReturned(String(reader.result)); };
+    reader.readAsText(f);
+  });
 }
 
 /* ==================================================================
@@ -8480,7 +8680,7 @@ function saveForRevit(){
 function revitRefresh(){ if (TOOL.name === "issue" || TOOL.name === "note") refreshTool(); }
 function updateRevit(kind){
   if (REVIT.busy) return;
-  var items = pendingItems(kind), many = kind + "s";
+  var items = pendingItems(kind), many = kind ? kind + "s" : "comments and issues";
   if (!items.length) return toast("Revit already has the " + many);
   REVIT.busy = true; refreshTool();
   toast("Writing " + items.length + " " + many + " into Revit\u2026");
@@ -8637,7 +8837,15 @@ function revitBar(kind){
   var box = node("div", "revitbar");
   if (!LINK){
     var deleted = gone();
-    if (!has && !Object.keys(deleted).some(function(id){ return deleted[id] === kind; })) return null;
+    if (SAVED){
+      var who = node("input");
+      who.type = "text"; who.placeholder = "Your name"; who.value = authorName();
+      who.setAttribute("aria-label", "Your name, shown on what you add");
+      on(who, "change", function(){ store("deeviz-author", who.value.trim()); });
+      add(box, who, add(node("div", "btns"), button("Save file to send back", exportHtml, "on",
+          "Saves this page with your comments and issues in it: send that file back")));
+    }
+    if (!has && !Object.keys(deleted).some(function(id){ return deleted[id] === kind; })) return SAVED ? box : null;
     add(box, add(node("div", "btns"), button("Save file for Revit", saveForRevit, "",
         "Then in Revit: Shift+Click DeeViz > Import a DeeViz issues file")));
     return box;
@@ -8672,7 +8880,7 @@ function accChoices(){
   if (CLASH.results && CLASH.results.length) out.push(
     ["clash", "Coordination report (HTML)", one(buildClashHtml)],
     ["clashcsv", "Coordination list (CSV)", one(buildClashCsv)]);
-  out.push(["view", "The 3D view itself (HTML)", one(buildShared)]);
+  out.push(["view", "The 3D view itself (HTML)", function(){ return buildShared().then(function(f){ return [f]; }); }]);
   return out;
 }
 function accFiles(){
