@@ -440,13 +440,24 @@ def _open(uiapp, data):
     return {"view": dee_viz_revit.open_view(uidoc, data.get("id"))}
 
 
-def _match(uiapp, data):
-    """What Revit's 3D view shows now, for the window to copy."""
-    import dee_viz_service
+def _still_open(uiapp, data):
     doc = _find_doc(uiapp, data.get("doc"))
     if doc is None:
         raise ValueError("That model is not open in Revit any more.")
-    return dee_viz_service.match_view(uiapp, doc, data.get("name"), data.get("origin"))
+    return doc
+
+
+def _match(uiapp, data):
+    """What Revit's 3D view shows now, for the window to copy."""
+    import dee_viz_service
+    return dee_viz_service.match_view(uiapp, _still_open(uiapp, data), data.get("name"),
+                                      data.get("origin"))
+
+
+def _send(uiapp, data):
+    """Turns Revit's 3D view to what the window shows."""
+    import dee_viz_revit
+    return dee_viz_revit.send_view(uiapp, _still_open(uiapp, data), data)
 
 
 def _params_job(work):
@@ -533,7 +544,7 @@ def _start_in_revit(port, token):
             return "DeeViz link"
 
     link = Link(port, token)
-    link.handlers = {"apply": _apply, "open": _open, "match": _match}
+    link.handlers = {"apply": _apply, "open": _open, "match": _match, "send": _send}
     for kind, work in PARAM_JOBS.items():
         link.handlers[kind] = _params_job(work)
     event = ExternalEvent.Create(Handler(link))       # needs Revit's API context

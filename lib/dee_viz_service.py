@@ -827,11 +827,23 @@ def shown_links(doc, view):
     return out
 
 
-def _made_by_deeviz(doc, view):
+def made_by_deeviz(doc, view):
     try:
+        if core.to_text(core.element_name(view)).startswith(sync.SEND_VIEW):
+            return True
         return core.to_text(core.element_name(doc.GetElement(view.GetTypeId()))).startswith(u"3Dee ")
     except Exception:
         return False
+
+
+def three_d_tabs(doc, uidoc):
+    """[(view, its tab)] for the model's 3D views open in Revit."""
+    out = []
+    for tab in uidoc.GetOpenUIViews():
+        view = doc.GetElement(tab.ViewId)
+        if isinstance(view, View3D) and not view.IsTemplate:
+            out.append((view, tab))
+    return out
 
 
 def match_view(uiapp, doc, name, scene_origin):
@@ -847,14 +859,10 @@ def match_view(uiapp, doc, name, scene_origin):
         active = uidoc.ActiveGraphicalView
     else:
         uidoc = UIDocument(doc)
-    tabs = []
-    for tab in uidoc.GetOpenUIViews():
-        view = doc.GetElement(tab.ViewId)
-        if isinstance(view, View3D) and not view.IsTemplate:
-            tabs.append((view, tab))
+    tabs = three_d_tabs(doc, uidoc)
     if not (isinstance(active, View3D) and not active.IsTemplate):
         active = None
-    view = pick_view(active, [v for v, _tab in tabs], name, lambda v: _made_by_deeviz(doc, v))
+    view = pick_view(active, [v for v, _tab in tabs], name, lambda v: made_by_deeviz(doc, v))
     if view is None:
         closed = [v for v in core.list_3d_views(doc)
                   if core.to_text(core.element_name(v)) == name]

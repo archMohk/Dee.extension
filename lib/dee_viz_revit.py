@@ -25,6 +25,7 @@ import math
 FOOT = 0.3048
 VIEW_TYPES = {"issue": u"3Dee Issue View", "comment": u"3Dee Comment View"}
 OLD_VIEW_TYPE = u"3Dee View"    # one type for both, as first written
+SEND_VIEW = u"3Dee DeeViz View"  # for "Send to Revit" when yours is the other kind
 SCHEMA_GUID = "4b1f6a0e-93c2-4d7a-9a1e-5c3b7e0f2a61"
 SCHEMA_NAME = "DeeVizItem"
 SCHEMA_FIELD = "json"
@@ -538,6 +539,196 @@ def open_view(uidoc, item_id):
             uidoc.RequestViewChange(view)
             return Element.Name.GetValue(view)
     raise ValueError("That item is not in the model yet - push it to Revit first.")
+
+
+# ---- "Send to Revit": turn a 3D view to what the window shows --------------
+
+def section_of(box, origin):
+    """The window's section box as Revit's: (axes, zero, low, high), in feet.
+    box is either Revit's own box as the window got it ({r, t, min, max}) or
+    the window's cuts as one box along the model's axes ({lo, hi})."""
+    if "r" in box:
+        r, t = box["r"], box["t"]
+        axes = [tuple(r[0:3]), tuple(r[3:6]), tuple(r[6:9])]
+        # a point of the box is q = R p + t, so its zero is at -(R turned) t
+        zero = [-sum(r[row * 3 + i] * t[row] for row in range(3)) for i in range(3)]
+        low, high = box["min"], box["max"]
+    else:
+        axes = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)]
+        zero = [0.0, 0.0, 0.0]
+        low, high = box["lo"], box["hi"]
+    zero = [(zero[i] + origin[i]) / FOOT for i in range(3)]
+    low = [v / FOOT for v in low]
+    high = [max(v / FOOT, low[i] + 0.1) for i, v in enumerate(high)]
+    return axes, zero, low, high
+
+
+def crop_of(lens, distance):
+    """The crop box's lower and upper (x, y) at the distance Revit measures
+    its lens at. dy moves the picture without tilting the camera."""
+    dy = lens.get("dy") or 0.0
+    return ((-lens["x"] * distance, (dy - lens["y"]) * distance),
+            (lens["x"] * distance, (dy + lens["y"]) * distance))
+
+
+def zoom_corners(frame, forward, up, origin):
+    """Two opposite corners, in feet, of what the window shows in parallel."""
+    right = (forward[1] * up[2] - forward[2] * up[1],
+             forward[2] * up[0] - forward[0] * up[2],
+             forward[0] * up[1] - forward[1] * up[0])
+    middle = [frame["c"][i] + origin[i] for i in range(3)]
+    step = [right[i] * frame["x"] + up[i] * frame["y"] for i in range(3)]
+    return ([(middle[i] - step[i]) / FOOT for i in range(3)],
+            [(middle[i] + step[i]) / FOOT for i in range(3)])
+
+
+def hidden_elements(doc, view, data):
+    """(the ids to hide in the view, True when something cannot be hidden).
+    The window's elements, the panels and mullions of the curtain walls among
+    them, and the links it hides whole - only what the view shows now."""
+    from Autodesk.Revit.DB import FilteredElementCollector, RevitLinkInstance
+    import dee_3d_export_service as core
+    found = []
+    for number in data.get("hide") or []:
+        element = doc.GetElement(_element_id(number))
+        if element is not None:
+            found.append(element)
+    for number in core._curtain_owner_map(found):
+        part = doc.GetElement(_element_id(number))
+        if part is not None:
+            found.append(part)
+    wanted, met = set(data.get("links") or []), set()
+    if wanted:
+        for instance in FilteredElementCollector(doc).OfClass(RevitLinkInstance):
+            name = core.to_text(core.element_name(instance))
+            if name in wanted:
+                found.append(instance)
+                met.add(name)
+    if not found:
+        return [], wanted != met
+    shown = set(_number(i) for i in
+                FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType().ToElementIds())
+    ids = [e.Id for e in found if _number(e.Id) in shown and e.CanBeHidden(view)]
+    return ids, wanted != met
+
+
+def _send_type(doc):
+    """A plain 3D view type: not one of DeeViz's own for issues and comments."""
+    from Autodesk.Revit.DB import Element, FilteredElementCollector, ViewFamily, ViewFamilyType
+    first = None
+    for vft in FilteredElementCollector(doc).OfClass(ViewFamilyType):
+        if vft.ViewFamily == ViewFamily.ThreeDimensional:
+            first = first or vft
+            if not Element.Name.GetValue(vft).startswith(u"3Dee "):
+                return vft
+    if first is None:
+        raise ValueError("This model has no 3D view type.")
+    return first
+
+
+def send_view(uiapp, doc, data):
+    """Turns a 3D view of the model to what the window shows: angle, zoom or
+    lens, section box and, for this Revit session only, what is hidden. One
+    undoable step. A view is never switched between parallel and perspective
+    unless it is DeeViz's own."""
+    from Autodesk.Revit.DB import (
+        BoundingBoxXYZ, ElementId, TemporaryViewMode, Transaction, Transform, View3D,
+        ViewOrientation3D, XYZ,
+    )
+    from System.Collections.Generic import List
+    import dee_3d_export_service as core
+    import dee_viz_link
+    import dee_viz_service as reader
+    uidoc = uiapp.ActiveUIDocument
+    if uidoc is None or dee_viz_link.doc_key(uidoc.Document) != dee_viz_link.doc_key(doc):
+        raise ValueError("Make this model the active one in Revit, then press Send to Revit again.")
+    if doc.IsReadOnly:
+        raise ValueError("The model is read-only at the moment.")
+    origin = [float(v) for v in data.get("origin") or (0.0, 0.0, 0.0)]
+    perspective = bool(data.get("persp"))
+    name = data.get("name")
+
+    def open_to_change(view):
+        return isinstance(view, View3D) and not view.IsTemplate and not view.IsLocked
+
+    def named(wanted):
+        return [v for v in core.list_3d_views(doc)
+                if core.to_text(core.element_name(v)) == wanted and not v.IsLocked]
+
+    active = uidoc.ActiveGraphicalView
+    view = reader.pick_view(active if open_to_change(active) else None,
+                            [v for v, _tab in reader.three_d_tabs(doc, uidoc) if open_to_change(v)],
+                            name, lambda v: reader.made_by_deeviz(doc, v))
+    view = view or (named(name) or [None])[0]
+    if view is None or view.IsPerspective != perspective:
+        view = (named(SEND_VIEW) or [None])[0]
+
+    # the distance the view's lens is measured at, read before anything changes
+    distance = 0.1
+    if perspective and view is not None and view.IsPerspective:
+        lens_now = reader.read_lens(doc, view)
+        if lens_now:
+            crop = view.CropBox
+            distance = (crop.Max.X - crop.Min.X) / 2.0 / lens_now["x"]
+
+    eye, forward, up = camera_vectors(data["cam"])
+    transaction = Transaction(doc, "DeeViz: send view")
+    transaction.Start()
+    try:
+        if view is None:
+            make = View3D.CreatePerspective if perspective else View3D.CreateIsometric
+            view = make(doc, _send_type(doc).Id)
+            view.Name = _free_name(doc, SEND_VIEW)
+        elif view.IsPerspective != perspective:
+            if perspective:
+                view.ToggleToPerspective()
+            else:
+                view.ToggleToIsometric()
+        view.SetOrientation(ViewOrientation3D(_xyz([eye[i] + origin[i] for i in range(3)]),
+                                              XYZ(*up), XYZ(*forward)))
+        if view.IsSectionBoxActive:
+            view.IsSectionBoxActive = False
+        if view.IsTemporaryHideIsolateActive():
+            view.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate)
+        doc.Regenerate()
+        hidden, partial = hidden_elements(doc, view, data)
+        if data.get("box"):
+            axes, zero, low, high = section_of(data["box"], origin)
+            turn = Transform.Identity
+            turn.Origin = XYZ(*zero)
+            turn.BasisX, turn.BasisY, turn.BasisZ = [XYZ(*a) for a in axes]
+            box = BoundingBoxXYZ()
+            box.Transform = turn
+            box.Min, box.Max = XYZ(*low), XYZ(*high)
+            view.SetSectionBox(box)
+        if perspective and data.get("lens"):
+            crop = view.CropBox
+            (x0, y0), (x1, y1) = crop_of(data["lens"], distance)
+            new = BoundingBoxXYZ()
+            new.Transform = crop.Transform
+            new.Min, new.Max = XYZ(x0, y0, crop.Min.Z), XYZ(x1, y1, crop.Max.Z)
+            view.CropBox = new
+        if hidden:
+            # temporary: nothing of it is saved with the model
+            view.HideElementsTemporary(List[ElementId](hidden))
+        if str(transaction.Commit()) != "Committed":
+            raise ValueError("Revit did not accept the change.")
+    except Exception:
+        if transaction.HasStarted() and not transaction.HasEnded():
+            transaction.RollBack()
+        raise
+
+    uidoc.ActiveView = view
+    uidoc.RefreshActiveView()
+    for tab in uidoc.GetOpenUIViews():
+        if tab.ViewId == view.Id:
+            if perspective:
+                tab.ZoomToFit()
+            elif data.get("frame"):
+                low, high = zoom_corners(data["frame"], forward, up, origin)
+                tab.ZoomAndCenterRectangle(XYZ(*low), XYZ(*high))
+    shown = core.to_text(core.element_name(view))
+    return {"view": shown, "own": shown.startswith(SEND_VIEW), "partial": partial}
 
 
 def describe_result(result):

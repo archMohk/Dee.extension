@@ -685,6 +685,228 @@ def _match_checks():
 
 _match_checks()
 
+# ---- Send to Revit: the other way round ------------------------------------
+import dee_viz_revit as sync
+
+sent = viz.box_params((10.0, 20.0, 5.0), (0, 1, 0), (-1, 0, 0), (0, 0, 1), (0, 0, 0), (10, 8, 6), origin)
+axes, zero, low, high = sync.section_of(sent, origin)
+check("send: Revit's own turned box comes back as it was",
+      close(sum((list(a) for a in axes), []), [0, 1, 0, -1, 0, 0, 0, 0, 1])
+      and close(zero, [10.0, 20.0, 5.0]) and close(low + high, [0, 0, 0, 10, 8, 6]))
+axes, zero, low, high = sync.section_of({"lo": [0.3048, 0, 0], "hi": [3.048, 0.6096, 0]}, [3.048, 0, 0])
+check("send: cuts go as one box, never a flat one",
+      close(zero, [10.0, 0, 0]) and close(low, [1.0, 0, 0]) and close(high, [10.0, 2.0, 0.1]))
+low, high = sync.zoom_corners({"c": [0.524, 0.0, 0.9144], "x": 1.524, "y": 0.9144},
+                              (0, 1, 0), (0, 0, 1), [1.0, 0.0, 0.0])
+back = viz.frame_of(low, high, (0, 1, 0), (0, 0, 1), [1.0, 0.0, 0.0])
+check("send: the zoom read back is the zoom sent",
+      close([back["w"], back["h"]] + back["c"], [3.048, 1.8288, 0.524, 0.0, 0.9144]))
+lower, upper = sync.crop_of({"x": 0.5, "y": 0.25, "dy": -0.1}, 0.1)
+check("send: the lens at Revit's distance, moved by two-point",
+      close(list(lower) + list(upper), [-0.05, -0.035, 0.05, 0.015]))
+
+
+def _send_checks():
+    class Eid(_Eid):
+        def __init__(self, value):
+            _Eid.__init__(self, int(value))
+
+    class Box(object):
+        pass
+
+    class Transaction(object):
+        done = []
+
+        def __init__(self, _doc, name):
+            self.name, self.state = name, None
+
+        def Start(self):
+            self.state = "started"
+
+        def Commit(self):
+            self.state = "Committed"
+            Transaction.done.append(self.name)
+            return self.state
+
+        def RollBack(self):
+            self.state = "RolledBack"
+
+        def HasStarted(self):
+            return self.state is not None
+
+        def HasEnded(self):
+            return self.state != "started"
+
+    class View(_Live):
+        IsLocked = False
+
+        def SetOrientation(self, way):
+            self.way = way
+
+        def SetSectionBox(self, box):
+            self.box, self.IsSectionBoxActive = box, True
+
+        def DisableTemporaryViewMode(self, _mode):
+            self.temporary = set()
+
+        def HideElementsTemporary(self, ids):
+            self.hidden = sorted(i.Value for i in ids)
+
+        def ToggleToPerspective(self):
+            self.IsPerspective = True
+
+        def ToggleToIsometric(self):
+            self.IsPerspective = False
+
+    def thing(number, **more):
+        return _Named("e", Id=Eid(number), CanBeHidden=lambda _view: True, **more)
+
+    elements = {10: thing(10), 11: thing(11), 12: thing(12), 13: thing(13),
+                14: thing(14, CurtainGrid=_Named("g", GetPanelIds=lambda: [Eid(13)],
+                                                 GetMullionIds=lambda: []))}
+    link = _Named("Structure.rvt : 1", Id=Eid(70), CanBeHidden=lambda _view: True)
+    user = View(1, "{3D}")
+    locked = View(5, "Locked")
+    locked.IsLocked = True
+    views, made, tabs, zoomed = [user, locked], [], [], []
+
+    def make(perspective):
+        view = View(80, "3D View 1")
+        view.IsPerspective = perspective
+        views.append(view)
+        made.append(view)
+        return view
+
+    class Collector(object):
+        def __init__(self, _doc, view_id=None):
+            self.view_id, self.kind = view_id, None
+
+        def OfClass(self, kind):
+            if kind is db.RevitLinkInstance:
+                return [link]
+            if kind is db.ViewFamilyType:
+                return [_Named("3D View", ViewFamily=1, Id=Eid(900))]
+            return list(views)
+
+        def WhereElementIsNotElementType(self):
+            return self
+
+        def ToElementIds(self):
+            return [Eid(n) for n in (10, 11, 13, 14, 70)]        # 12 is not on screen
+
+    def tab_of(view):
+        return _Named("t", ViewId=view.Id, ZoomToFit=lambda: zoomed.append("fit"),
+                      ZoomAndCenterRectangle=lambda a, b: zoomed.append((a, b)))
+
+    by_id = lambda element_id: ([v for v in views if v.Id == element_id]
+                                + [elements.get(element_id.Value)])[0]
+    doc = _Named("model", PathName=u"C:/tower.rvt", Title=u"tower", IsReadOnly=False,
+                 GetElement=by_id, Regenerate=lambda: None)
+
+    class UiDoc(object):
+        Document = doc
+
+        def __init__(self):
+            self.ActiveGraphicalView = _Named("Level 01", IsTemplate=False)
+            self.shown = None
+
+        def GetOpenUIViews(self):
+            return [tab_of(v) for v in tabs]
+
+        def RefreshActiveView(self):
+            pass
+
+        def _show(self, view):
+            self.shown = view
+            if view not in tabs:          # Revit opens a tab only once
+                tabs.append(view)
+
+        ActiveView = property(lambda self: self.shown, _show)
+
+    uidoc = UiDoc()
+    uiapp = _Named("", ActiveUIDocument=uidoc)
+    stubs = {"BoundingBoxXYZ": Box, "ElementId": Eid, "Transaction": Transaction, "XYZ": _Xyz,
+             "Transform": _Named("t", Identity=Box()), "ViewOrientation3D": lambda *a: a,
+             "TemporaryViewMode": _Named("", TemporaryHideIsolate=1), "ViewFamily": _Named("f", ThreeDimensional=1),
+             "ViewFamilyType": type("ViewFamilyType", (object,), {}), "FilteredElementCollector": Collector,
+             "Element": _Named("e", Name=_Named("n", GetValue=lambda x: x.Name))}
+    had = dict((name, getattr(db, name, None)) for name in stubs)
+    for name, value in stubs.items():
+        setattr(db, name, value)
+    db.View3D.CreateIsometric = staticmethod(lambda _doc, _type: make(False))
+    db.View3D.CreatePerspective = staticmethod(lambda _doc, _type: make(True))
+    if not IRONPYTHON:
+        system, generic = types.ModuleType("System"), types.ModuleType("System.Collections.Generic")
+        system.Int64 = int
+        generic.List = type("Lists", (object,), {"__getitem__": lambda self, kind: list})()
+        sys.modules.update({"System": system, "System.Collections": types.ModuleType("System.Collections"),
+                            "System.Collections.Generic": generic})
+    before = viz.core.list_3d_views
+    viz.core.list_3d_views = lambda _doc: list(views)
+    try:
+        tabs.append(user)
+        data = {"persp": False, "name": u"{3D}", "origin": [1.0, 0.0, 0.0],
+                "cam": {"eye": [2.048, -3.0, 4.0], "yaw": math.pi / 2, "pitch": 0.0},
+                "frame": {"c": [0, 0, 0], "x": 2.0, "y": 1.0},
+                "hide": [10, 12, 14, 999], "links": [u"Structure.rvt : 1", u"Nested"],
+                "box": {"lo": [0, 0, 0], "hi": [1, 1, 1]}}
+        got = sync.send_view(uiapp, doc, data)
+        eye, up, forward = user.way
+        check("send: the open 3D view is turned, in one step",
+              got["view"] == u"{3D}" and got["own"] is False and Transaction.done == ["DeeViz: send view"]
+              and not made and uidoc.shown is user)
+        check("send: the eye back in the model's coordinates",
+              close([eye.X, eye.Y, eye.Z], [10.0, -3.0 / 0.3048, 4.0 / 0.3048])
+              and close([forward.X, forward.Y, forward.Z, up.Z], [0, 1, 0, 1]))
+        check("send: what is on screen there is hidden, curtain panels and links with it",
+              user.hidden == [10, 13, 14, 70] and got["partial"] is True)
+        check("send: the box and the zoom", user.IsSectionBoxActive and close([user.box.Max.X, user.box.Transform.Origin.X], [1 / 0.3048, 1 / 0.3048])
+              and len(zoomed) == 1 and close([zoomed[0][1].X - zoomed[0][0].X], [4.0 / 0.3048]))
+
+        data.update({"persp": True, "lens": {"x": 0.5, "y": 0.25}, "box": None, "hide": [], "links": []})
+        user.hidden, user.way = None, None
+        user.CropBox = None
+        del tabs[:]
+        tabs.append(user)
+        crop = _Named("c", Transform="t", Min=_Xyz(-1, -1, -50), Max=_Xyz(1, 1, -1))
+        View.CropBox = crop
+        del user.CropBox
+        got = sync.send_view(uiapp, doc, data)
+        view = made[0]
+        check("send: a perspective never turns your flat view: DeeViz gets its own",
+              got["view"] == sync.SEND_VIEW and got["own"] is True and view.IsPerspective
+              and user.way is None and not user.IsPerspective and uidoc.shown is view)
+        check("send: its lens, and no box", close([view.CropBox.Max.X, view.CropBox.Max.Y], [0.05, 0.025])
+              and view.IsSectionBoxActive is False and zoomed[-1] == "fit")
+
+        data["persp"] = False
+        uidoc.ActiveGraphicalView = view
+        sync.send_view(uiapp, doc, data)
+        check("send: DeeViz's own view does change kind",
+              len(made) == 1 and view.IsPerspective is False and user.way is None)
+
+        uiapp.ActiveUIDocument = None
+        try:
+            sync.send_view(uiapp, doc, data)
+            said = u""
+        except ValueError as error:
+            said = u"{0}".format(error)
+        check("send: the model has to be the active one", u"active one" in said)
+    finally:
+        viz.core.list_3d_views = before
+        for name, value in had.items():
+            if value is None:
+                delattr(db, name)
+            else:
+                setattr(db, name, value)
+        del db.View3D.CreateIsometric, db.View3D.CreatePerspective
+        if not IRONPYTHON:
+            for name in ("System", "System.Collections", "System.Collections.Generic"):
+                del sys.modules[name]
+
+
+_send_checks()
+
 def script_errors():
     """what node says about the viewer's scripts; empty when they parse"""
     import subprocess
@@ -946,7 +1168,53 @@ console.log(JSON.stringify(out));
     check("match: hidden is what Revit does not show", out["hidden"] == [1, 3, 5])
 
 
+def send_window():
+    """Send to Revit, the window's half"""
+    names = ("clamp", "hiddenForRevit", "viewForRevit")
+    script = u"var RAD = Math.PI/180;\n" + u"\n".join(one_function(n) for n in names) + u"""
+var src = ["Host model","Host model","Str","Str","Gone","Host model"];
+var els = [10, 11, 501, 502, 7, 0].map(function(id){ return [0,0,0,0,id]; });
+var vis = [1,0,1,0,0,0];
+function sourceOf(i){ return src[i]; }
+var viewRef = { w:200, h:100 }, ORIGIN = [1,2,3], DATA = { view:"{3D}" };
+var cam = { eye:[5,6,7], yaw:1, pitch:-0.5 };
+var lens = { shift:0, f:[0, Math.cos(-0.5), Math.sin(-0.5)] };
+function basis(){ return lens; }
+function orthoHalf(){ return 4; }
+function target(){ return [9,9,9]; }
+function visibleBounds(){ return { lo:[0,0,0], hi:[1,2,3] }; }
+var S = { ortho:false, fov:90, cut:1000, sbox:false };
+var CLIPNOW = { cutting:false, boxes:[], planes:[] };
+var VIZ = { box:{ r:[1,0,0,0,1,0,0,0,1], t:[0,0,0], min:[0,0,0], max:[1,1,1], other:9 } };
+var out = {};
+var a = viewForRevit();
+out.hide = a.hide; out.links = a.links; out.partial = a.partial; out.pitch = a.cam.pitch;
+out.lens = [a.lens.x, a.lens.y, a.lens.dy]; out.box = a.box;
+S.sbox = true; S.ortho = true;
+var b = viewForRevit();
+out.frame = [b.frame.x, b.frame.y].concat(b.frame.c); out.own = [Object.keys(b.box).join(), b.rough, b.persp];
+CLIPNOW.boxes = [1, 2];
+var c = viewForRevit();
+out.cut = [c.box.lo, c.box.hi, c.rough];
+S.ortho = false; lens = { shift:-0.5, f:[0,1,0] };
+var d = viewForRevit();
+out.two = [d.cam.pitch, d.lens.dy];
+console.log(JSON.stringify(out));
+"""
+    out = json.loads(run_node(script))
+    check("send: what is hidden, and links shown in part",
+          out["hide"] == [11] and out["links"] == [u"Gone"] and out["partial"] is True)
+    check("send: a lens and no box when nothing is cut",
+          close([out["pitch"]] + out["lens"], [-0.5, 2.0, 1.0, 0.0]) and out["box"] is None)
+    check("send: in parallel, what fills the window; Revit's box as it came",
+          close(out["frame"], [8, 4, 9, 9, 9]) and out["own"] == [u"r,t,min,max", False, False])
+    check("send: cuts made here go as one box", out["cut"] == [[0, 0, 0], [1, 2, 3], True])
+    check("send: two-point perspective looks level with the picture moved",
+          close(out["two"], [0.0, -0.5]))
+
+
 if not IRONPYTHON and shutil.which("node"):
+    send_window()
     match_camera()
     shared_page()
     bcf_zip()

@@ -60,12 +60,12 @@ select option{background:#171b23}
 #sunread{opacity:.7;text-align:right}
 .note{opacity:.55;font-size:11px;margin-top:4px}
 #bar{position:fixed;left:12px;bottom:12px;margin:0 auto;width:fit-content;display:flex;justify-content:center;
-  gap:4px;padding:6px;white-space:nowrap;z-index:2}
+  flex-wrap:wrap;gap:4px;padding:6px;white-space:nowrap;z-index:2}
 #bar button{padding:6px 12px}
 #bar .gap{width:1px;background:rgba(255,255,255,.14);margin:2px 3px}
 /* only a window Revit opened can ask it anything */
-#b_revit,#fabs #f_revit{display:none}
-body.linked #b_revit{display:inline-block}
+#b_revit,#b_send,#fabs #f_revit,#fabs #f_send{display:none}
+body.linked #b_revit,body.linked #b_send{display:inline-block}
 body:has(#preview.show) #legend{display:none !important}
 #legend{position:fixed;left:324px;bottom:calc(22px + var(--barh,44px));padding:8px 10px;max-height:40vh;overflow-y:auto;display:none;min-width:150px}
 #legend div.li{display:flex;align-items:center;gap:7px;margin:2px 0}
@@ -344,8 +344,8 @@ body.touch.moving #lift{display:flex}
     border-width:1px 0 0;padding:4px max(4px,env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px))}
   #rail button{flex:1;min-height:0;font-size:11px}
   #rail .pc,#rail hr{display:none}
-  #b_all,body.linked #b_revit{display:none}
-  body.linked #fabs #f_revit{display:flex}
+  #b_all,body.linked #b_revit,body.linked #b_send{display:none}
+  body.linked #fabs #f_revit,body.linked #fabs #f_send{display:flex}
   #panel,#tool{left:0;right:0;top:auto;bottom:var(--tabs);width:auto;height:52vh;height:52dvh;
     border-radius:16px 16px 0 0;border-width:1px 0 0;background:rgba(18,22,29,.95)}
   body.tall #panel,body.tall #tool{height:80vh;height:80dvh}
@@ -517,6 +517,7 @@ button.pel{display:flex;gap:6px;width:100%;text-align:left;margin-top:3px;paddin
   <button data-tab="more" title="Full screen, hide panels, help"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span>More</span></button>
 </nav>
 <div id="fabs">
+  <button id="f_send" class="glass" title="Send to Revit" aria-label="Send this view to Revit"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></button>
   <button id="f_revit" class="glass" title="Match Revit" aria-label="Match the Revit 3D view"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.700 5.600M4 12a8 8 0 0 1 13.700-5.600M18 2v4.500h-4.500M6 22v-4.500h4.500"/></svg></button>
   <button id="f_all" class="glass" title="Show all" aria-label="Show the whole model"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M18 3h4v4M6 21H2v-4"/></svg></button>
   <button id="f_kp" class="glass" title="Key plan" aria-label="Key plan"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4zM8 2v16M16 6v16"/></svg></button>
@@ -730,6 +731,7 @@ button.pel{display:flex;gap:6px;width:100%;text-align:left;margin-top:3px;paddin
   <button id="b_fit" title="Key F">Fit</button>
   <button id="b_all" title="Show the whole model again (R)">Show all</button>
   <button id="b_revit" title="Turn this window to what your Revit 3D view shows">Match Revit</button>
+  <button id="b_send" title="Turn your Revit 3D view to what you see here">Send to Revit</button>
 </div>
 
 <div id="tool" class="glass">
@@ -771,6 +773,7 @@ button.pel{display:flex;gap:6px;width:100%;text-align:left;margin-top:3px;paddin
     <tr><td>Section</td><td>Boxes, X Y Z cuts, or a cut into a face you click; drag the round handles</td></tr>
     <tr><td>Show all</td><td>Unhides everything and switches the cuts off</td></tr>
     <tr><td>Match Revit</td><td>Turns this window to what your Revit 3D view shows: angle, zoom, section box and what is hidden</td></tr>
+    <tr><td>Send to Revit</td><td>The other way round. Ctrl+Z in Revit undoes it; what it hides there is a temporary hide, not saved with the model</td></tr>
   </table>
   <div class="note">Walking follows floors and stairs. Walls do not block you.</div>
 </div>
@@ -3654,6 +3657,7 @@ function wireElements(){
   });
   ["v_all","b_all","f_all"].forEach(function(id){ on($(id), "click", showEverything); });
   ["b_revit","f_revit"].forEach(function(id){ on($(id), "click", matchRevit); });
+  ["b_send","f_send"].forEach(function(id){ on($(id), "click", sendToRevit); });
   document.body.classList.toggle("linked", !!LINK);
   on($("v_undo"), "click", function(){ fixes = {}; saveFixes(); applyState(); if (sel.length) showInfo(); toast("Glitch fixes undone"); });
   if (!VIEWS.length) $("a_prev").style.display = "none";
@@ -7766,7 +7770,7 @@ function showInRevit(id){
     .catch(function(e){ toast(e.message); });
 }
 /* ---- Match Revit: the 3D view's camera, zoom, section box and what it hides ---- */
-var MATCHING = false;
+var SYNCING = false;           /* one of the two buttons is waiting for Revit */
 /* the camera that shows what Revit's view shows, in a window this wide for
    its height. mid, the middle of the model, sets what orbit turns around.
    eye is null when the zoom is not known and the model is to be framed. */
@@ -7824,15 +7828,73 @@ function applyRevitView(v){
         (!v.cam.p && !v.frame ? " It is not open in Revit, so its zoom was not copied." : "") +
         (v.cam.p && !v.lens ? " Its lens angle could not be read." : ""), 6000);
 }
-function matchRevit(){
-  if (!LINK || MATCHING) return;
-  MATCHING = true;
-  toast("Reading your Revit 3D view\u2026", 8000);
-  revitJob("match", { origin:ORIGIN, name:DATA.view || "" }).then(applyRevitView).catch(function(e){
-    /* a Revit that was running before this button came does not know the request */
-    toast(e.message === "Unknown request." ? "Restart Revit, then open DeeViz again, to use Match Revit."
+/* hands Revit the job of one of the two buttons */
+function syncView(button, waiting, kind, data, done){
+  if (!LINK || SYNCING) return;
+  SYNCING = true;
+  toast(waiting, 8000);
+  revitJob(kind, data).then(done).catch(function(e){
+    /* a Revit that was running before the button came does not know the request */
+    toast(e.message === "Unknown request." ? "Restart Revit, then open DeeViz again, to use " + button + "."
                                            : e.message, 6000);
-  }).then(function(){ MATCHING = false; });
+  }).then(function(){ SYNCING = false; });
+}
+function matchRevit(){
+  syncView("Match Revit", "Reading your Revit 3D view\u2026", "match",
+           { origin:ORIGIN, name:DATA.view || "" }, applyRevitView);
+}
+
+/* ---- Send to Revit: the other way round ---- */
+/* what to hide there: the model's own elements not shown here, and links of
+   which nothing is shown. partial: a link shown in part cannot be copied */
+function hiddenForRevit(count, sourceOfElement, idOf, shown){
+  var out = { hide:[], links:[], partial:false }, all = new Map(), seen = new Map();
+  for (var i = 0; i < count; i++){
+    var src = sourceOfElement(i);
+    if (src === "Host model"){ if (!shown[i] && idOf(i) > 0) out.hide.push(idOf(i)); continue; }
+    all.set(src, (all.get(src) || 0) + 1);
+    if (shown[i]) seen.set(src, (seen.get(src) || 0) + 1);
+  }
+  all.forEach(function(n, src){
+    if (!seen.has(src)) out.links.push(src);
+    else if (seen.get(src) < n) out.partial = true;
+  });
+  return out;
+}
+function viewForRevit(){
+  var B = basis(), aspect = viewRef.w/viewRef.h;
+  var out = hiddenForRevit(els.length, sourceOf, function(i){ return els[i][4]; }, vis);
+  out.origin = ORIGIN; out.name = DATA.view || ""; out.persp = !S.ortho;
+  /* B.f, not the camera's own pitch: two-point perspective looks level and slides the picture */
+  out.cam = { eye:cam.eye.slice(), yaw:cam.yaw, pitch:Math.asin(clamp(B.f[2], -1, 1)) };
+  if (S.ortho){
+    var half = orthoHalf();
+    out.frame = { c:target(), x:half*aspect, y:half };
+  } else {
+    var t = Math.tan(S.fov*RAD/2);
+    out.lens = { x:t*aspect, y:t, dy:B.shift*t };
+  }
+  /* Revit has one section box: its own goes back as it came, anything cut
+     here goes as one box around what is left */
+  out.box = null; out.rough = false;
+  if (CLIPNOW.cutting || CLIPNOW.boxes.length || S.cut < 1000){
+    var left = visibleBounds();
+    out.box = { lo:left.lo, hi:left.hi };
+    out.rough = CLIPNOW.boxes.length > 1 || (CLIPNOW.planes || []).length > 0;
+  } else if (S.sbox && VIZ.box){
+    out.box = { r:VIZ.box.r, t:VIZ.box.t, min:VIZ.box.min, max:VIZ.box.max };
+  }
+  return out;
+}
+function sendToRevit(){
+  if (!LINK || SYNCING) return;
+  var data = viewForRevit();
+  syncView("Send to Revit", "Turning your Revit view\u2026", "send", data, function(r){
+    toast("Revit view " + r.view + " now shows this. Ctrl+Z in Revit undoes it." +
+          (r.own ? " It is DeeViz's own view, so yours keep their kind." : "") +
+          (data.rough ? " The cuts went as one box around what is left." : "") +
+          (data.partial || r.partial ? " Some linked things cannot be hidden from here." : ""), 8000);
+  });
 }
 /* the button at the top of Issues and of Comments: each pushes only its own */
 function revitBar(kind){
