@@ -3,42 +3,18 @@
 DeePrinter
 Batch-export selected sheets to PDF and/or DWG, in one combined window.
 
-Layout: the sheet checklist lives in its own LEFT column that always
-keeps its full height, with a live "N of M checked" count above it;
-every setting (Sheet Set, File Naming, Folder Structure, format
-checkboxes, PDF Engine) lives in a scrollable column on the right, so
-adding a new setting can never again crowd the sheet list into a
-sliver (live report: "i cant see the Sheets" - a GroupBox added to the
-old single, non-scrolling column had done exactly that).
+Three steps:
+  1 Select           sheets or views in a table; the search box reads every
+                     parameter value, a suggestion turns into a filter.
+                     Saved Sheet Sets can tick rows.
+  2 Name and Folder  two panels: the file name (ordered parameters,
+                     separators, date/time, prefix, suffix, Advanced Rename)
+                     and the folder levels, each with a preview of everything
+                     ticked.
+  3 Export           formats, DWG setup, PDF engine, destination, schedule.
 
-  - Filterable checkbox list of sheets (Check/Uncheck/Toggle All)
-  - Sheet Set: a CHECKLIST (not a single-select dropdown) of the
-    document's own saved View/Sheet Sets (File > Print > Select Views/
-    Sheets to Print > Save As...) - tick one or several, then "Check
-    These" adds their sheets to whatever is already checked, "Only
-    These" replaces the whole selection with them, "Clear" unticks the
-    sets themselves without touching the sheet checklist. Reads
-    Revit's own ViewSheetSet elements; DeePrinter never creates or
-    edits one itself.
-  - File Naming: drag-and-drop (or Add/Remove/Move Up/Down buttons) to
-    build the file name out of an ordered token sequence - parameter
-    names, literal separators, and date/time keywords - same naming
-    scheme as the reference pyTiBa Export PDF/DWG tools under the hood
-  - Folder Structure: drag-and-drop (or Add/Remove/Move Up/Down buttons)
-    to build an ordered folder hierarchy out of any sheet parameter
-    (Discipline, Building, Level, custom shared/project parameters, etc).
-    Applies identically to PDF, DWG, and DXF - all three land in the same
-    computed hierarchy folder for a given sheet, unless "Split by file
-    type" is checked, which puts each format in its own top-level folder
-    (PDF/, DWG/, DXF/) with the hierarchy repeated inside each.
-  - File Naming's preview box is LIVE - it recomputes automatically
-    against the first checked sheet on every token add/remove/reorder
-    and every prefix/suffix edit, with no button press needed (the
-    "Refresh" button still exists, only for re-checking after a
-    different sheet gets checked).
-  - Save Settings persists everything to JSON (global dlgval.json +
-    per-project naming tokens + folder hierarchy), same persistence
-    approach as the reference tools
+Name, folder and export settings can be kept as presets, and presets can be
+exported to a file and imported (lib/dee_print_core.py).
 
 PDF export uses Revit's native PDFExportOptions API by default (driver-
 free - no PDFCreator/Adobe PDF virtual printer needed, unlike the
@@ -66,7 +42,6 @@ are ALWAYS merged into the sheet file (MergedViews=True), never exported
 as separate per-view DWGs xref'd into it.
 """
 import os
-import json
 import shutil
 import tempfile
 import datetime
@@ -75,12 +50,12 @@ import dee_branding
 import acc_upload
 import dee_export_package
 import dee_super_dwg
+import dee_print_core as print_core
 import acc_file_browser as afb
 import dee_rename_pipeline_dialog as rp_dialog
 from dee_rename_pipeline import apply_methods, DEFAULT_METHODS
-from pyrevit.framework import Controls
 from Autodesk.Revit.DB import (
-    FilteredElementCollector, ViewSheet, ExportDWGSettings, PDFExportOptions,
+    FilteredElementCollector, View, ViewSheet, ExportDWGSettings, PDFExportOptions,
     ElementId, StorageType, DXFExportOptions, ViewSheetSet, ViewSet, PrintRange
 )
 from System.Collections.Generic import List
@@ -91,10 +66,15 @@ clr.AddReference("System.Drawing")
 clr.AddReference("PresentationCore")
 clr.AddReference("PresentationFramework")
 clr.AddReference("WindowsBase")
-from System.Windows.Forms import FolderBrowserDialog, DialogResult, MessageBox
+clr.AddReference("System.Data")
+from System.Windows.Forms import FolderBrowserDialog, DialogResult, MessageBox, SaveFileDialog, OpenFileDialog
+from System.Data import DataTable
 from System.Drawing.Printing import PrinterSettings
-from System.Windows import DataObject, DragDropEffects, DragDrop, Point, Visibility
-from System.Windows.Input import MouseButtonState
+from System.Windows import (DataObject, DragDropEffects, DragDrop, FontWeights, Point,
+                            Visibility)
+from System.Windows.Controls import DataGridTextColumn
+from System.Windows.Data import Binding
+from System.Windows.Input import Key, MouseButtonState
 from System.Windows.Media import VisualTreeHelper
 from System.Windows.Controls import ListBoxItem
 import dee_telemetry
@@ -111,8 +91,13 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _XAML_FILE = os.path.join(_THIS_DIR, "ui.xaml")
 _DLGVAL_FILE = os.path.join(_THIS_DIR, "dlgval.json")
 _PRJ_DLG_DIR = os.path.join(_THIS_DIR, "Project_Dlg_Data")
+# outside the extension folder, so an update never touches the user's presets
+_PRESETS_FILE = os.path.join(
+    os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+    "DeePack", "DeePrinter", "presets.json")
 
 DEFAULT_PARANAMES = "Sheet Number,-,Sheet Name,_,date,_,time"
+DEFAULT_VIEW_PARANAMES = "View Name,_,date"
 _DRAG_THRESHOLD = 4.0
 
 # PDF Engine: which mechanism actually produces the PDF. Native (the
@@ -156,7 +141,14 @@ def _lookup_param_value(element, paraname):
     except Exception:
         p = None
     if not p:
+        # not every view carries these as parameters
+        if paraname == "View Name" and not isinstance(element, ViewSheet):
+            return element.Name
+        if paraname == "View Type" and not isinstance(element, ViewSheet):
+            return u"{0}".format(element.ViewType)
         return None
+    if p.StorageType == StorageType.ElementId:
+        return p.AsValueString()
     if p.StorageType == StorageType.String:
         return p.AsString()
     elif p.StorageType == StorageType.Integer:
@@ -186,8 +178,8 @@ def name_from_paralist(view, paralist):
                 pass
         else:
             val = _lookup_param_value(view, i)
-            parts.append(str(val) if val is not None else "Error")
-    return "".join(parts)
+            parts.append(u"{0}".format(val) if val is not None else "Error")
+    return u"".join(parts)
 
 
 def _sanitize_filename(name):
@@ -240,22 +232,84 @@ def folder_path_from_hierarchy(sheet, hierarchy_items):
         if not item.enabled:
             continue
         val = _lookup_param_value(sheet, item.name)
-        folder_name = str(val) if val not in (None, "") else "Unspecified"
+        folder_name = u"{0}".format(val) if val not in (None, "") else "Unspecified"
         parts.append(_sanitize_foldername(folder_name))
     return os.path.join(*parts) if parts else ""
 
+
+def _container_at(listbox, position):
+    """The ListBox item under `position`, or None."""
+    element = listbox.InputHitTest(position)
+    while element is not None and not isinstance(element, ListBoxItem):
+        try:
+            element = VisualTreeHelper.GetParent(element)
+        except Exception:
+            element = None
+    return element
+
+
+def _drop_target_index(listbox, position, sideways=False):
+    """Index to insert a dropped item at - end of list if it lands on empty
+    space. `sideways` for a list whose items run left to right."""
+    element = _container_at(listbox, position)
+    if element is None:
+        return listbox.Items.Count
+    index = listbox.ItemContainerGenerator.IndexFromContainer(element)
+    if index < 0:
+        return listbox.Items.Count
+    top_left = element.TranslatePoint(Point(0, 0), listbox)
+    past_half = (position.X > top_left.X + element.ActualWidth / 2.0 if sideways
+                 else position.Y > top_left.Y + element.ActualHeight / 2.0)
+    return index + 1 if past_half else index
+
+
+def _move(items, item, by):
+    """Moves `item` one place; False when it is already at that end."""
+    index = items.index(item)
+    target = index + by
+    if not 0 <= target < len(items):
+        return False
+    items[index], items[target] = items[target], items[index]
+    return True
+
+
+def _item_label(element):
+    if isinstance(element, ViewSheet):
+        return u"{0} - {1}".format(element.SheetNumber, element.Name)
+    return element.Name
+
+
+def _file_name(element, paranames, prefix, suffix, methods, idx=0):
+    """The exported file's name, without extension - the preview and the
+    export both use this."""
+    name = u"{0}{1}{2}".format(prefix, name_from_paralist(element, paranames), suffix)
+    return _sanitize_filename(apply_methods(name, idx, methods))
+
+
+def _eid(element_id):
+    """ElementId.Value (Revit 2024+, 64-bit) with pre-2024 IntegerValue
+    as the fallback."""
+    try:
+        return int(element_id.Value)
+    except Exception:
+        pass
+    try:
+        return int(element_id.IntegerValue)
+    except Exception:
+        return -1
+
+
+# ── sheet and view rows ─────────────────────────────────────────────────────
 
 class HierarchyLevelItem(object):
     """One level of the export folder hierarchy: a parameter name plus
     whether it's currently enabled. Order within the owning list is the
     folder nesting order (index 0 = outermost)."""
 
-    def __init__(self, name, enabled=True):
+    def __init__(self, name, enabled=True, label=None):
         self.name = name
         self.enabled = enabled
-
-    def __str__(self):
-        return self.name
+        self.label = label or name
 
 
 class NamingToken(object):
@@ -268,85 +322,61 @@ class NamingToken(object):
         self.label = label
         self.value = value
 
-    def __str__(self):
-        return self.label
 
+class SheetOption(object):
+    """A row of the list: a sheet (or, in ViewOption, a view) and whether
+    it is ticked."""
 
-def _drop_target_index(listbox, position):
-    """Hit-tests `position` (in `listbox`'s own coordinate space) against
-    the ListBox's realized item containers and returns the index to
-    insert a dropped item at - end-of-list if the drop lands below the
-    last item or on empty space."""
-    element = listbox.InputHitTest(position)
-    while element is not None and not isinstance(element, ListBoxItem):
-        try:
-            element = VisualTreeHelper.GetParent(element)
-        except Exception:
-            element = None
-    if element is None:
-        return listbox.Items.Count
-    index = listbox.ItemContainerGenerator.IndexFromContainer(element)
-    if index < 0:
-        return listbox.Items.Count
-    top_left = element.TranslatePoint(Point(0, 0), listbox)
-    if position.Y > top_left.Y + element.ActualHeight / 2.0:
-        index += 1
-    return index
-
-
-# ── sheet checkbox list items (ported from the reference tool) ─────────────
-
-class BaseCheckBoxItem(object):
-    """Base class for checkbox option wrapping another object."""
-
-    def __init__(self, orig_item):
-        self.item = orig_item
+    def __init__(self, element):
+        self.item = element
         self.state = False
-
-    def __nonzero__(self):
-        return self.state
-
-    __bool__ = __nonzero__
-
-    def __str__(self):
-        return self.name or str(self.item)
-
-    @property
-    def name(self):
-        return getattr(self.item, "name", "")
-
-    def unwrap(self):
-        return self.item
-
-
-class SheetOption(BaseCheckBoxItem):
-    def __init__(self, sheet_element):
-        super(SheetOption, self).__init__(sheet_element)
-
-    @property
-    def name(self):
-        return "{0} - {1}{2}".format(
-            self.item.SheetNumber, self.item.Name,
-            " (placeholder)" if self.item.IsPlaceholder else "")
+        self.values = None      # {parameter: shown text}, read on first use
 
     @property
     def number(self):
         return self.item.SheetNumber
 
 
-def _eid(element_id):
-    """ElementId.Value (Revit 2024+, 64-bit) with pre-2024 IntegerValue
-    as the fallback - same convention used across this extension's other
-    tools for comparing ElementIds as plain ints rather than relying on
-    IronPython hashing .NET ElementId objects consistently."""
-    try:
-        return int(element_id.Value)
-    except Exception:
-        pass
-    try:
-        return int(element_id.IntegerValue)
-    except Exception:
-        return -1
+class ViewOption(SheetOption):
+    pass
+
+
+def _exportable_views(doc):
+    """Every view Revit can print or export, apart from sheets and
+    schedules (a schedule cannot go to DWG)."""
+    views = []
+    for v in FilteredElementCollector(doc).OfClass(View):
+        try:
+            if (not isinstance(v, ViewSheet) and not v.IsTemplate and v.CanBePrinted
+                    and "Schedule" not in str(v.ViewType)
+                    and str(v.ViewType) not in ("ProjectBrowser", "SystemBrowser",
+                                                "Internal", "Undefined")):
+                views.append(v)
+        except Exception:
+            pass
+    return sorted(views, key=lambda v: v.Name.lower())
+
+
+def _element_values(element):
+    """{parameter name: value as Revit shows it} - what the search reads."""
+    values = {}
+    for p in element.Parameters:
+        try:
+            name = p.Definition.Name
+            text = p.AsString() if p.StorageType == StorageType.String else p.AsValueString()
+            if name and text:
+                values[name] = u"{0}".format(text)
+            elif name and name not in values:
+                values[name] = u""
+        except Exception:
+            pass
+    if isinstance(element, ViewSheet):
+        values[u"Sheet Number"] = element.SheetNumber
+        values[u"Sheet Name"] = element.Name
+    else:
+        values[u"View Name"] = element.Name
+        values[u"View Type"] = u"{0}".format(element.ViewType)
+    return values
 
 
 class SheetSetOption(object):
@@ -359,72 +389,86 @@ class SheetSetOption(object):
         except Exception:
             self.name = u"(unnamed set)"
 
-    def sheet_ids(self):
-        """Every member VIEWSHEET's id, as plain ints (_eid) - a saved
-        set can also contain plain Views (schedules, 3D views, ...),
-        which DeePrinter's sheet list has no row for anyway."""
+    def member_ids(self):
         ids = set()
         try:
             for v in self.vss.Views:
-                if isinstance(v, ViewSheet):
-                    ids.add(_eid(v.Id))
+                ids.add(_eid(v.Id))
         except Exception:
             pass
         return ids
 
 
-class SheetSetRow(object):
-    """One checkable row in the Sheet Set checklist - plain check/uncheck
-    per saved set (not a single-select dropdown), so several sets can be
-    combined in one Check These / Only These action. `name` is the
-    property the checklist's DataTemplate binds to directly (never rely
-    on __str__/ToString() for a WPF display - see the git history of
-    this exact control for why: it showed raw IronPython type names
-    before this fix)."""
-    def __init__(self, opt):
-        self.opt = opt
-        self.name = opt.name
-        self.state = False
+class _Row(object):
+    """A plain object a WPF list can bind to."""
+
+    def __init__(self, **values):
+        self.__dict__.update(values)
 
 
-# ── combined sheet-picker + settings window ─────────────────────────────────
+_DEFAULT_COLUMNS = {
+    "Sheets": [u"Sheet Number", u"Sheet Name", u"Current Revision", u"Sheet Issue Date", u"Drawn By"],
+    "Views": [u"View Name", u"View Type", u"View Scale", u"View Template", u"Sheet Number"],
+}
+# per mode: the dicprj key of the file name tokens and of the folder levels
+_NAME_KEY = {"Sheets": "paranames", "Views": "view_paranames"}
+_FOLDER_KEY = {"Sheets": "folder_hierarchy", "Views": "view_folder_hierarchy"}
+_DEFAULT_NAMES = {"Sheets": DEFAULT_PARANAMES, "Views": DEFAULT_VIEW_PARANAMES}
+
+_NAME_PRESET_KEYS = ("paranames", "view_paranames", "prefix", "suffix", "naming_methods")
+_FOLDER_PRESET_KEYS = ("folder_hierarchy", "view_folder_hierarchy")
+_EXPORT_PRESET_KEYS = ("pdfexport", "combinedpdf", "dwgexport", "superdwg", "dxfexport",
+                       "dwgsetup", "dwgpackage", "pdfengine", "printername", "output",
+                       "messageboxes", "output_acc", "printfilepath")
+_PRESET_TITLE = {"name": "Name", "folder": "Folder", "export": "Export"}
+
+
+# ── the three-step window ───────────────────────────────────────────────────
 
 class DeePrinterWindow(dee_branding.DeeBrandedWindow):
     def __init__(self, xaml_file, context, doc):
+        self._ready = False
         dee_branding.DeeBrandedWindow.__init__(self, xaml_file)
-        self._context = context
         self.doc = doc
         self.response = None
         self.want_schedule = False
-
-        self.list_lb.SelectionMode = Controls.SelectionMode.Extended
-        self.list_lb.ItemsSource = self._context
-        self._update_sheet_count()
-
-        self._avail_drag_start = None
-        self._hier_drag_start = None
-        self._avail_token_drag_start = None
-        self._naming_seq_drag_start = None
-
-        all_sheets = [c.item for c in self._context]
-        self._all_param_names = _discover_sheet_parameters(all_sheets)
-        self._available_params = list(self._all_param_names)
-        self._hierarchy_items = []
-
-        self._available_tokens = self._build_available_tokens()
+        self.mode = "Sheets"
+        self.step = 1
+        self._options = {"Sheets": context, "Views": None}
+        self._tables = {}
+        self._params = {}
+        self._columns = {}
+        self._chips = []
         self._naming_tokens = []
-        self.available_tokens_lb.ItemsSource = list(self._available_tokens)
+        self._hierarchy_items = []
+        self._drag_start = None
+        self._drag_item = None
 
         self.dicprj = {}
         self.dicdlg = {}
+        self._presets_writable = True
+        try:
+            self._presets = print_core.load_presets(_PRESETS_FILE)
+        except Exception as e:
+            self._presets = print_core.empty_presets()
+            self._presets_writable = False
+            forms.alert(u"The preset file could not be read, so presets cannot be saved "
+                        u"until it is fixed or removed:\n{0}\n\n{1}".format(_PRESETS_FILE, e))
+
+        self.separator_ic.ItemsSource = [
+            NamingToken(lbl, val) for lbl, val in _SEPARATOR_TOKENS + _KEYWORD_TOKENS]
         self._load_pdf_engine_ui()
         self._load_dwg_setup_ui()
         self._load_settings()
         self._load_sheet_sets()
+        self._refresh_preset_lists()
+        self.sheets_rb.IsChecked = True
+        self._ready = True
+        self._set_mode("Sheets" if context else "Views")
+        self._show_step(1)
 
+    # -- setup ---------------------------------------------------------------
     def _load_dwg_setup_ui(self):
-        """Fills the DWG Export Setup picker with every export setup saved
-        in this project, after the "project's active setup" default."""
         names = _list_dwg_setup_names(self.doc)
         self.dwgsetup_cb.Items.Clear()
         self.dwgsetup_cb.Items.Add(_DWG_SETUP_ACTIVE)
@@ -454,38 +498,323 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
 
     def pdfengine_changed(self, sender, args):
         self._sync_printer_row_visibility()
+        self._update_status()
+
+    def printer_changed(self, sender, args):
+        self._update_status()
 
     def refresh_printers_click(self, sender, args):
         current = self.printer_cb.SelectedItem
         self._refresh_printer_list()
-        printers = list(self.printer_cb.ItemsSource or [])
-        if current in printers:
+        if current in list(self.printer_cb.ItemsSource or []):
             self.printer_cb.SelectedItem = current
 
     def _load_sheet_sets(self):
-        """Populates the Sheet Set checklist from every ViewSheetSet
-        already saved in this document (File > Print > Select Views/
-        Sheets to Print > Save As...) - Revit's own named sheet sets,
-        not anything DeePrinter invents or stores itself. A checklist,
-        not a single-select dropdown, so several sets can be combined in
-        one action (e.g. tick both 'SCH 100%' and 'BIM Coordination
-        Views' and Check These once)."""
         try:
             sets = list(FilteredElementCollector(self.doc).OfClass(ViewSheetSet))
         except Exception:
             sets = []
-        options = sorted(
-            (SheetSetOption(vss) for vss in sets), key=lambda s: s.name.lower())
-        self._sheet_set_rows = [SheetSetRow(o) for o in options]
+        options = sorted((SheetSetOption(v) for v in sets), key=lambda s: s.name.lower())
+        self._sheet_set_rows = [_Row(opt=o, name=o.name, state=False) for o in options]
         self.sheetset_list_ic.ItemsSource = self._sheet_set_rows
-        has_sets = bool(self._sheet_set_rows)
-        self.checkset_b.IsEnabled = has_sets
-        self.onlyset_b.IsEnabled = has_sets
-        self.clearset_b.IsEnabled = has_sets
+        self.checkset_b.IsEnabled = bool(options)
+        self.onlyset_b.IsEnabled = bool(options)
         self.sheetset_status_tb.Text = (
-            u"" if has_sets else
-            u"This document has no saved sheet sets yet - create one via "
+            u"" if options else
+            u"This document has no saved sheet sets - create one via "
             u"File > Print > Select Views/Sheets to Print > Save As...")
+
+    def _load_settings(self):
+        try:
+            self.dicprj = print_core.read_json(_prj_dlg_file(self.doc))
+        except Exception:
+            self.dicprj = {}
+        try:
+            self.dicdlg = print_core.read_json(_DLGVAL_FILE)
+        except Exception:
+            self.dicdlg = {}
+        self._apply_settings()
+
+    def _apply_settings(self):
+        """Puts self.dicprj / self.dicdlg into the controls and lists."""
+        self._naming_methods = self.dicprj.get("naming_methods") or DEFAULT_METHODS()
+        self.tb_prefix.Text = self.dicprj.get("prefix", "")
+        self.tb_suffix.Text = self.dicprj.get("suffix", "")
+        self._load_mode_lists()
+
+        get = self.dicdlg.get
+        self.lb_printfilepath.Text = get("printfilepath", "") or ""
+        if get("output_acc"):
+            self.out_acc_rb.IsChecked = True
+        else:
+            self.out_local_rb.IsChecked = True
+        self._sync_output_ui()
+        self.chbox_pdfexport.IsChecked = get("pdfexport", True)
+        self.chbox_combinedpdf.IsChecked = get("combinedpdf", False)
+        self.chbox_dwgexport.IsChecked = get("dwgexport", False)
+        # Super DWG drives AutoCAD, so without it the box is greyed out
+        if dee_super_dwg.find_autocad():
+            self.chbox_superdwg.IsChecked = get("superdwg", False)
+        else:
+            self.chbox_superdwg.IsChecked = False
+            self.chbox_superdwg.IsEnabled = False
+            self.chbox_superdwg.ToolTip = (
+                u"Super DWG needs full AutoCAD (not AutoCAD LT) installed on "
+                u"this PC to embed the images into the drawing - none was found.")
+        self.chbox_dxfexport.IsChecked = get("dxfexport", False)
+        self.chbox_splitbyext.IsChecked = get("splitbyext", False)
+        self.chbox_dwgpackage.IsChecked = get("dwgpackage", False)
+        self.chbox_output.IsChecked = get("output", True)
+        self.chbox_messageboxes.IsChecked = get("messageboxes", False)
+
+        engine = get("pdfengine", _ENGINE_NATIVE)
+        self.pdfengine_cb.SelectedItem = (
+            engine if engine in (_ENGINE_NATIVE, _ENGINE_PRINTER) else _ENGINE_NATIVE)
+        printer = get("printername", "")
+        if printer and printer in list(self.printer_cb.ItemsSource or []):
+            self.printer_cb.SelectedItem = printer
+        self._sync_printer_row_visibility()
+        # dlgval.json is shared across projects, so a saved setup may not exist here
+        setup = get("dwgsetup", _DWG_SETUP_ACTIVE)
+        self.dwgsetup_cb.SelectedItem = (
+            setup if setup in list(self.dwgsetup_cb.Items) else _DWG_SETUP_ACTIVE)
+
+    def _load_mode_lists(self):
+        """File name tokens and folder levels of the current mode."""
+        raw = self.dicprj.get(_NAME_KEY[self.mode]) or _DEFAULT_NAMES[self.mode]
+        values = raw if isinstance(raw, list) else raw.split(",")
+        self._naming_tokens = [self._token_for_value(v) for v in values]
+        self._hierarchy_items = [
+            HierarchyLevelItem(h.get("name"), h.get("enabled", True))
+            for h in self.dicprj.get(_FOLDER_KEY[self.mode]) or [] if h.get("name")]
+
+    def _store_mode_lists(self):
+        self.dicprj[_NAME_KEY[self.mode]] = [t.value for t in self._naming_tokens]
+        self.dicprj[_FOLDER_KEY[self.mode]] = [
+            {"name": h.name, "enabled": bool(h.enabled)} for h in self._hierarchy_items]
+
+    def _collect_settings(self):
+        self._store_mode_lists()
+        self.dicprj["prefix"] = self.tb_prefix.Text or ""
+        self.dicprj["suffix"] = self.tb_suffix.Text or ""
+        self.dicprj["naming_methods"] = self._naming_methods
+        d = self.dicdlg
+        d["printfilepath"] = self.lb_printfilepath.Text or ""
+        d["output_acc"] = bool(self.out_acc_rb.IsChecked)
+        d["pdfexport"] = bool(self.chbox_pdfexport.IsChecked)
+        d["combinedpdf"] = bool(self.chbox_combinedpdf.IsChecked)
+        d["dwgexport"] = bool(self.chbox_dwgexport.IsChecked)
+        d["superdwg"] = bool(self.chbox_superdwg.IsChecked)
+        d["dxfexport"] = bool(self.chbox_dxfexport.IsChecked)
+        d["splitbyext"] = bool(self.chbox_splitbyext.IsChecked)
+        d["dwgpackage"] = bool(self.chbox_dwgpackage.IsChecked)
+        d["output"] = bool(self.chbox_output.IsChecked)
+        d["messageboxes"] = bool(self.chbox_messageboxes.IsChecked)
+        d["pdfengine"] = self.pdfengine_cb.SelectedItem or _ENGINE_NATIVE
+        d["printername"] = self.printer_cb.SelectedItem or ""
+        d["dwgsetup"] = self.dwgsetup_cb.SelectedItem or _DWG_SETUP_ACTIVE
+
+    def export_settings(self):
+        """dicprj as the export reads it: the current mode's file name and
+        folder levels under the plain keys."""
+        prj = dict(self.dicprj)
+        prj["paranames"] = self.dicprj.get(_NAME_KEY[self.mode])
+        prj["folder_hierarchy"] = self.dicprj.get(_FOLDER_KEY[self.mode]) or []
+        return prj
+
+    @property
+    def hierarchy_items(self):
+        return self._hierarchy_items
+
+    # -- rows of the current mode -----------------------------------------------
+    def _current(self):
+        return self._options[self.mode] or []
+
+    def _ticked(self):
+        return [o for o in self._current() if o.state]
+
+    def _read_values(self):
+        """Reads the parameters of the current mode's items, once."""
+        if self._options[self.mode] is None:
+            self._options[self.mode] = [ViewOption(v) for v in _exportable_views(self.doc)]
+        if self.mode not in self._params:
+            names = set()
+            for o in self._current():
+                o.values = _element_values(o.item)
+                names.update(o.values)
+            self._params[self.mode] = sorted(names, key=lambda n: n.lower())
+            saved = self.dicprj.get("columns_" + self.mode.lower()) or _DEFAULT_COLUMNS[self.mode]
+            self._columns[self.mode] = [c for c in saved if c in names]
+
+    def mode_changed(self, sender, args):
+        if self._ready:
+            self._set_mode("Views" if self.views_rb.IsChecked else "Sheets")
+
+    def _set_mode(self, mode):
+        if self._params:
+            self._store_mode_lists()
+        self.mode = mode
+        self._ready = False
+        (self.views_rb if mode == "Views" else self.sheets_rb).IsChecked = True
+        self._chips = []
+        self.search_tb.Text = u""
+        self.token_search_tb.Text = u""
+        self.level_search_tb.Text = u""
+        self._load_mode_lists()
+        self._ready = True
+        self._read_values()
+        self.columns_ic.ItemsSource = [
+            _Row(name=n, state=n in self._columns[mode]) for n in self._params[mode]]
+        self._build_grid()
+        self._refresh_chips()
+        self._refresh_names_panel()
+        self._refresh_folder_panel()
+        self._update_status()
+
+    # -- step 1: the grid ------------------------------------------------------
+    def _build_grid(self):
+        table = DataTable()
+        table.Columns.Add("i", clr.GetClrType(int))
+        table.Columns.Add("sel", clr.GetClrType(bool))
+        table.Columns.Add("vis", clr.GetClrType(bool))
+        columns = self._columns[self.mode]
+        for k in range(len(columns)):
+            table.Columns.Add("c{0}".format(k), clr.GetClrType(str))
+        for i, o in enumerate(self._current()):
+            row = table.NewRow()
+            row["i"], row["sel"], row["vis"] = i, o.state, True
+            for k, name in enumerate(columns):
+                row["c{0}".format(k)] = o.values.get(name, u"")
+            table.Rows.Add(row)
+        self._table = table
+
+        while self.list_lb.Columns.Count > 1:
+            self.list_lb.Columns.RemoveAt(1)
+        for k, name in enumerate(columns):
+            column = DataGridTextColumn()
+            column.Header = name
+            column.Binding = Binding("c{0}".format(k))
+            column.IsReadOnly = True
+            self.list_lb.Columns.Add(column)
+        self.list_lb.ItemsSource = table.DefaultView
+        self._apply_filter()
+
+    def _apply_filter(self):
+        query = self.search_tb.Text or u""
+        view = self._table.DefaultView
+        view.RowFilter = ""
+        options = self._current()
+        for row in self._table.Rows:
+            row["vis"] = print_core.matches(options[row["i"]].values, query, self._chips)
+        view.RowFilter = "vis = True"
+        self.empty_tb.Visibility = Visibility.Visible if view.Count == 0 else Visibility.Collapsed
+        self.checkall_b.Content = u"Tick all {0} shown".format(view.Count)
+
+    def _shown(self):
+        return [self._current()[drv["i"]] for drv in self._table.DefaultView]
+
+    def _sync_ticks(self):
+        """Ticked items -> the grid's check boxes."""
+        options = self._current()
+        view = self._table.DefaultView
+        view.RowFilter = ""
+        for row in self._table.Rows:
+            row["sel"] = options[row["i"]].state
+        view.RowFilter = "vis = True"
+        self._selection_changed()
+
+    def _selection_changed(self):
+        self._refresh_names_panel()
+        self._refresh_folder_panel()
+        self._update_status()
+
+    def row_check_click(self, sender, args):
+        drv = sender.DataContext
+        self._current()[drv["i"]].state = bool(sender.IsChecked)
+        self._selection_changed()
+
+    def grid_key_down(self, sender, args):
+        if args.Key != Key.Space:
+            return
+        picked = [self._current()[drv["i"]] for drv in self.list_lb.SelectedItems]
+        if not picked:
+            return
+        state = not all(o.state for o in picked)
+        for o in picked:
+            o.state = state
+        self._sync_ticks()
+        args.Handled = True
+
+    def check_all(self, sender, args):
+        for o in self._shown():
+            o.state = True
+        self._sync_ticks()
+
+    def uncheck_all(self, sender, args):
+        for o in self._current():
+            o.state = False
+        self._sync_ticks()
+
+    def search_txt_changed(self, sender, args):
+        self.search_hint_tb.Visibility = (
+            Visibility.Collapsed if self.search_tb.Text else Visibility.Visible)
+        if not self._ready:
+            return
+        self._apply_filter()
+        found = print_core.suggestions([o.values for o in self._current()], self.search_tb.Text)
+        self.suggest_ic.ItemsSource = [
+            _Row(label=u"{0} = {1}   ({2})".format(p, v, n), param=p, value=v) for p, v, n in found]
+        self.suggest_pop.IsOpen = bool(found) and self.search_tb.IsKeyboardFocusWithin
+
+    def suggestion_click(self, sender, args):
+        picked = sender.DataContext
+        chip = (picked.param, picked.value)
+        if chip not in self._chips:
+            self._chips.append(chip)
+        self.suggest_pop.IsOpen = False
+        self.search_tb.Text = u""
+        self._refresh_chips()
+        if picked.param not in self._columns[self.mode]:
+            # show the column that is being filtered on
+            self._columns[self.mode].append(picked.param)
+            for row in self.columns_ic.ItemsSource:
+                row.state = row.name in self._columns[self.mode]
+            self.columns_ic.Items.Refresh()
+            self._build_grid()
+        else:
+            self._apply_filter()
+
+    def chip_click(self, sender, args):
+        chip = sender.DataContext.chip
+        self._chips = [c for c in self._chips if c != chip]
+        self._refresh_chips()
+        self._apply_filter()
+
+    def clear_search(self, sender, args):
+        self._chips = []
+        self.search_tb.Text = u""
+        self._refresh_chips()
+        self._apply_filter()
+
+    def _refresh_chips(self):
+        self.chips_ic.ItemsSource = [
+            _Row(label=u"{0}: {1}   ×".format(p, v), chip=(p, v)) for p, v in self._chips]
+
+    def columns_click(self, sender, args):
+        self.columns_pop.IsOpen = True
+
+    def column_toggled(self, sender, args):
+        row = sender.DataContext
+        columns = self._columns[self.mode]
+        if sender.IsChecked and row.name not in columns:
+            columns.append(row.name)
+        elif not sender.IsChecked and row.name in columns:
+            columns.remove(row.name)
+        self.dicprj["columns_" + self.mode.lower()] = list(columns)
+        self._build_grid()
+
+    def sets_click(self, sender, args):
+        self.sets_pop.IsOpen = True
 
     def _apply_sheet_set(self, additive):
         ticked = [r.opt for r in self._sheet_set_rows if r.state]
@@ -494,33 +823,17 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
             return
         member_ids = set()
         for opt in ticked:
-            member_ids |= opt.sheet_ids()
-        if not member_ids:
-            self.sheetset_status_tb.Text = (
-                u"The ticked set(s) have no sheets in them (only "
-                u"views/schedules, or empty).")
+            member_ids |= opt.member_ids()
+        matched = [o for o in self._current() if _eid(o.item.Id) in member_ids]
+        if not matched:
+            self.sheetset_status_tb.Text = u"The ticked set(s) hold no {0}.".format(self.mode.lower())
             return
-        matched = 0
-        for c in self._context:
-            in_set = _eid(c.item.Id) in member_ids
-            if in_set:
-                matched += 1
-            if additive:
-                if in_set:
-                    c.state = True
-            else:
-                c.state = in_set
-        # Membership is checked against EVERY sheet regardless of the
-        # search box, but the visible rows must still respect whatever
-        # filter is currently typed - same refresh path search_txt_changed
-        # itself uses.
-        self._list_options(checkbox_filter=self.search_tb.Text)
-        self._update_sheet_count()
-        self._refresh_naming_preview()
-        verb = u"Added" if additive else u"Checked only"
-        names = u", ".join(o.name for o in ticked)
-        self.sheetset_status_tb.Text = u"{0} {1} sheet(s) from: {2}".format(
-            verb, matched, names)
+        for o in self._current():
+            in_set = _eid(o.item.Id) in member_ids
+            o.state = (o.state or in_set) if additive else in_set
+        self._sync_ticks()
+        self.sheetset_status_tb.Text = u"{0} {1} {2}".format(
+            u"Added" if additive else u"Ticked only", len(matched), self.mode.lower())
 
     def check_set_click(self, sender, args):
         self._apply_sheet_set(additive=True)
@@ -528,362 +841,191 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
     def only_set_click(self, sender, args):
         self._apply_sheet_set(additive=False)
 
-    def clear_set_click(self, sender, args):
-        """Unticks every set in the checklist - never touches which
-        sheets are checked in the main list, only resets the sets
-        themselves so a stale selection can't be mistaken for active."""
-        for r in self._sheet_set_rows:
-            r.state = False
-        self.sheetset_list_ic.ItemsSource = None
-        self.sheetset_list_ic.ItemsSource = self._sheet_set_rows
-        self.sheetset_status_tb.Text = u""
-
-    def _load_settings(self):
-        try:
-            with open(_prj_dlg_file(self.doc), "r") as f:
-                self.dicprj = json.load(f)
-        except Exception:
-            self.dicprj = {}
-        try:
-            with open(_DLGVAL_FILE, "r") as f:
-                self.dicdlg = json.load(f)
-        except Exception:
-            self.dicdlg = {}
-
-        # Before anything below touches the naming list: every change to it
-        # redraws the live name preview, which applies these.
-        self._naming_methods = self.dicprj.get("naming_methods") or DEFAULT_METHODS()
-        raw_paranames = self.dicprj.get("paranames", DEFAULT_PARANAMES)
-        value_list = raw_paranames if isinstance(raw_paranames, list) else raw_paranames.split(",")
-        self._naming_tokens = [self._token_for_value(v) for v in value_list]
-        self._refresh_naming_list()
-        self.tb_prefix.Text = self.dicprj.get("prefix", "")
-        self.tb_suffix.Text = self.dicprj.get("suffix", "")
-
-        self.lb_printfilepath.Content = self.dicdlg.get("printfilepath", "")
-        if self.dicdlg.get("output_acc"):
-            self.out_acc_rb.IsChecked = True
-        else:
-            self.out_local_rb.IsChecked = True
-        self._sync_output_ui()
-        self.chbox_pdfexport.IsChecked = self.dicdlg.get("pdfexport", True)
-        self.chbox_combinedpdf.IsChecked = self.dicdlg.get("combinedpdf", False)
-        self.chbox_dwgexport.IsChecked = self.dicdlg.get("dwgexport", False)
-        # Super DWG drives AutoCAD, so without it the box is greyed out
-        # (and says why) instead of silently doing nothing.
-        if dee_super_dwg.find_autocad():
-            self.chbox_superdwg.IsChecked = self.dicdlg.get("superdwg", False)
-        else:
-            self.chbox_superdwg.IsChecked = False
-            self.chbox_superdwg.IsEnabled = False
-            self.chbox_superdwg.ToolTip = (
-                u"Super DWG needs full AutoCAD (not AutoCAD LT) installed on "
-                u"this PC to embed the images into the drawing - none was found.")
-        self.chbox_dxfexport.IsChecked = self.dicdlg.get("dxfexport", False)
-        self.chbox_splitbyext.IsChecked = self.dicdlg.get("splitbyext", False)
-        self.chbox_dwgpackage.IsChecked = self.dicdlg.get("dwgpackage", False)
-        self.chbox_output.IsChecked = self.dicdlg.get("output", True)
-        self.chbox_messageboxes.IsChecked = self.dicdlg.get("messageboxes", False)
-
-        saved_engine = self.dicdlg.get("pdfengine", _ENGINE_NATIVE)
-        self.pdfengine_cb.SelectedItem = (
-            saved_engine if saved_engine in (_ENGINE_NATIVE, _ENGINE_PRINTER)
-            else _ENGINE_NATIVE)
-        saved_printer = self.dicdlg.get("printername", "")
-        printers = list(self.printer_cb.ItemsSource or [])
-        if saved_printer and saved_printer in printers:
-            self.printer_cb.SelectedItem = saved_printer
-        self._sync_printer_row_visibility()
-
-        # dlgval.json is shared across projects, so a saved setup name may
-        # not exist in this model - fall back to the active-setup default.
-        saved_setup = self.dicdlg.get("dwgsetup", _DWG_SETUP_ACTIVE)
-        if saved_setup in list(self.dwgsetup_cb.Items):
-            self.dwgsetup_cb.SelectedItem = saved_setup
-        else:
-            self.dwgsetup_cb.SelectedItem = _DWG_SETUP_ACTIVE
-
-        saved_hierarchy =self.dicprj.get("folder_hierarchy", [])
-        saved_names = set()
-        for h in saved_hierarchy:
-            nm = h.get("name")
-            if nm in self._all_param_names:
-                self._hierarchy_items.append(
-                    HierarchyLevelItem(nm, h.get("enabled", True)))
-                saved_names.add(nm)
-        self._available_params = [
-            n for n in self._all_param_names if n not in saved_names]
-        self._refresh_lists()
-
-    def _collect_settings(self):
-        self.dicprj["paranames"] = [t.value for t in self._naming_tokens]
-        self.dicprj["prefix"] = self.tb_prefix.Text or ""
-        self.dicprj["suffix"] = self.tb_suffix.Text or ""
-        self.dicprj["naming_methods"] = self._naming_methods
-        self.dicprj["folder_hierarchy"] = [
-            {"name": h.name, "enabled": bool(h.enabled)}
-            for h in self._hierarchy_items]
-        self.dicdlg["printfilepath"] = self.lb_printfilepath.Content
-        self.dicdlg["output_acc"] = bool(self.out_acc_rb.IsChecked)
-        self.dicdlg["pdfexport"] = bool(self.chbox_pdfexport.IsChecked)
-        self.dicdlg["combinedpdf"] = bool(self.chbox_combinedpdf.IsChecked)
-        self.dicdlg["dwgexport"] = bool(self.chbox_dwgexport.IsChecked)
-        self.dicdlg["superdwg"] = bool(self.chbox_superdwg.IsChecked)
-        self.dicdlg["dxfexport"] = bool(self.chbox_dxfexport.IsChecked)
-        self.dicdlg["splitbyext"] = bool(self.chbox_splitbyext.IsChecked)
-        self.dicdlg["dwgpackage"] = bool(self.chbox_dwgpackage.IsChecked)
-        self.dicdlg["output"] = bool(self.chbox_output.IsChecked)
-        self.dicdlg["messageboxes"] = bool(self.chbox_messageboxes.IsChecked)
-        self.dicdlg["pdfengine"] = self.pdfengine_cb.SelectedItem or _ENGINE_NATIVE
-        self.dicdlg["printername"] = self.printer_cb.SelectedItem or ""
-        self.dicdlg["dwgsetup"] = self.dwgsetup_cb.SelectedItem or _DWG_SETUP_ACTIVE
-
-    # -- list filter/check helpers (ported) ----------------------------------
-    def _update_sheet_count(self):
-        """Keeps a one-line 'N of M checked' summary visible above the
-        sheet list at all times - added because narrowing the list into
-        a side column (to make room for the settings panel) means a
-        long list scrolls out of view, and this is the at-a-glance
-        confirmation that the right sheets are actually checked without
-        having to scroll to find out."""
-        total = len(self._context)
-        checked = sum(1 for c in self._context if c.state)
-        shown = len(list(self.list_lb.ItemsSource or []))
-        if shown == total:
-            self.sheetcount_tb.Text = u"{0} of {1} sheets checked".format(checked, total)
-        else:
-            self.sheetcount_tb.Text = u"{0} of {1} sheets checked ({2} shown by filter)".format(
-                checked, total, shown)
-
-    def _list_options(self, checkbox_filter=None):
-        if checkbox_filter:
-            filt = checkbox_filter.lower()
-            self.list_lb.ItemsSource = [
-                c for c in self._context if filt in c.name.lower()]
-        else:
-            self.list_lb.ItemsSource = self._context
-        self._update_sheet_count()
-
-    def _set_states(self, state=True, flip=False, selected=False):
-        all_items = self.list_lb.ItemsSource
-        current_list = self.list_lb.SelectedItems if selected else self.list_lb.ItemsSource
-        for cb in current_list:
-            cb.state = (not cb.state) if flip else state
-        self.list_lb.ItemsSource = None
-        self.list_lb.ItemsSource = all_items
-        self._update_sheet_count()
-        self._refresh_naming_preview()
-
-    def toggle_all(self, sender, args):
-        self._set_states(flip=True)
-
-    def check_all(self, sender, args):
-        self._set_states(state=True)
-
-    def uncheck_all(self, sender, args):
-        self._set_states(state=False)
-
-    def check_selected(self, sender, args):
-        self._set_states(state=True, selected=True)
-
-    def uncheck_selected(self, sender, args):
-        self._set_states(state=False, selected=True)
-
-    def check_highlighted_click(self, sender, args):
-        if not list(self.list_lb.SelectedItems):
-            forms.alert("Click a row (Shift-click or Ctrl-click for more) to highlight rows first.")
-            return
-        self._set_states(state=True, selected=True)
-
-    def uncheck_highlighted_click(self, sender, args):
-        if not list(self.list_lb.SelectedItems):
-            forms.alert("Click a row (Shift-click or Ctrl-click for more) to highlight rows first.")
-            return
-        self._set_states(state=False, selected=True)
-
-    def search_txt_changed(self, sender, args):
-        if self.search_tb.Text == "":
-            self.clrsearch_b.Visibility = framework.Windows.Visibility.Collapsed
-        else:
-            self.clrsearch_b.Visibility = framework.Windows.Visibility.Visible
-        self._list_options(checkbox_filter=self.search_tb.Text)
-
-    def clear_search(self, sender, args):
-        self.search_tb.Text = ""
-        self.search_tb.Focus()
-
-    # -- naming: token palette + ordered sequence (mirrors Folder Structure) --
-    def _build_available_tokens(self):
-        tokens = []
-        for lbl, val in _SEPARATOR_TOKENS:
-            tokens.append(NamingToken(lbl, val))
-        for lbl, val in _KEYWORD_TOKENS:
-            tokens.append(NamingToken(lbl, val))
-        for nm in self._all_param_names:
-            tokens.append(NamingToken(nm, nm))
-        return tokens
-
+    # -- step 2: name system -----------------------------------------------------
     def _token_for_value(self, value):
         for lbl, val in _SEPARATOR_TOKENS + _KEYWORD_TOKENS:
             if val == value:
                 return NamingToken(lbl, val)
         return NamingToken(value, value)
 
-    def _refresh_naming_list(self):
+    def _file_names(self, options):
+        paranames = [t.value for t in self._naming_tokens]
+        prefix, suffix = self.tb_prefix.Text or u"", self.tb_suffix.Text or u""
+        return [_file_name(o.item, paranames, prefix, suffix, self._naming_methods, i)
+                for i, o in enumerate(options)]
+
+    def _folders(self, options):
+        return [folder_path_from_hierarchy(o.item, self._hierarchy_items) for o in options]
+
+    def _refresh_names_panel(self):
         self.naming_seq_lb.ItemsSource = None
         self.naming_seq_lb.ItemsSource = list(self._naming_tokens)
-        self._refresh_naming_preview()
+        text = (self.token_search_tb.Text or u"").lower()
+        self.available_tokens_lb.ItemsSource = [
+            NamingToken(n, n) for n in self._params.get(self.mode, []) if text in n.lower()]
+        # the names are only worked out while they are on screen
+        if self.step == 2:
+            ticked = self._ticked()
+            self.lb_txtbox_preview.Text = (
+                u"\n".join(self._file_names(ticked)) if ticked else u"Nothing ticked in step 1")
+
+    def token_search_changed(self, sender, args):
+        if self._ready:
+            self._refresh_names_panel()
+
+    def naming_text_changed(self, sender, args):
+        if self._ready:
+            self._refresh_names_panel()
+            self._update_status()
+
+    def _names_changed(self):
+        self._refresh_names_panel()
+        self._update_status()
 
     def add_token_click(self, sender, args):
-        token = self.available_tokens_lb.SelectedItem
-        if not token:
-            return
+        token = sender.DataContext
         self._naming_tokens.append(NamingToken(token.label, token.value))
-        self._refresh_naming_list()
+        self._names_changed()
 
-    def remove_token_click(self, sender, args):
-        item = self.naming_seq_lb.SelectedItem
-        if not item:
-            return
-        self._naming_tokens.remove(item)
-        self._refresh_naming_list()
+    def token_remove_click(self, sender, args):
+        self._naming_tokens.remove(sender.DataContext)
+        self._names_changed()
 
-    def move_token_up_click(self, sender, args):
-        item = self.naming_seq_lb.SelectedItem
-        if not item:
-            return
-        idx = self._naming_tokens.index(item)
-        if idx > 0:
-            self._naming_tokens[idx - 1], self._naming_tokens[idx] = \
-                self._naming_tokens[idx], self._naming_tokens[idx - 1]
-            self._refresh_naming_list()
-            self.naming_seq_lb.SelectedItem = item
-
-    def move_token_down_click(self, sender, args):
-        item = self.naming_seq_lb.SelectedItem
-        if not item:
-            return
-        idx = self._naming_tokens.index(item)
-        if idx < len(self._naming_tokens) - 1:
-            self._naming_tokens[idx + 1], self._naming_tokens[idx] = \
-                self._naming_tokens[idx], self._naming_tokens[idx + 1]
-            self._refresh_naming_list()
-            self.naming_seq_lb.SelectedItem = item
-
-    # -- naming: drag-and-drop ------------------------------------------------
-    def avail_token_mouse_down(self, sender, args):
-        self._avail_token_drag_start = args.GetPosition(None)
-
-    def avail_token_mouse_move(self, sender, args):
-        if self._avail_token_drag_start is None or args.LeftButton != MouseButtonState.Pressed:
-            return
-        pos = args.GetPosition(None)
-        if (abs(pos.X - self._avail_token_drag_start.X) < _DRAG_THRESHOLD and
-                abs(pos.Y - self._avail_token_drag_start.Y) < _DRAG_THRESHOLD):
-            return
-        self._avail_token_drag_start = None
-        token = self.available_tokens_lb.SelectedItem
-        if not token:
-            return
-        data = DataObject()
-        data.SetData("namingToken", token)
-        try:
-            DragDrop.DoDragDrop(self.available_tokens_lb, data, DragDropEffects.Copy)
-        except Exception:
-            pass
-
-    def naming_seq_mouse_down(self, sender, args):
-        self._naming_seq_drag_start = args.GetPosition(None)
-
-    def naming_seq_mouse_move(self, sender, args):
-        if self._naming_seq_drag_start is None or args.LeftButton != MouseButtonState.Pressed:
-            return
-        pos = args.GetPosition(None)
-        if (abs(pos.X - self._naming_seq_drag_start.X) < _DRAG_THRESHOLD and
-                abs(pos.Y - self._naming_seq_drag_start.Y) < _DRAG_THRESHOLD):
-            return
-        self._naming_seq_drag_start = None
-        item = self.naming_seq_lb.SelectedItem
-        if not item:
-            return
-        data = DataObject()
-        data.SetData("namingSeqIndex", self._naming_tokens.index(item))
-        try:
-            DragDrop.DoDragDrop(self.naming_seq_lb, data, DragDropEffects.Move)
-        except Exception:
-            pass
-
-    def naming_seq_drag_over(self, sender, args):
-        if args.Data.GetDataPresent("namingToken") or args.Data.GetDataPresent("namingSeqIndex"):
-            args.Effects = DragDropEffects.Move
-            args.Handled = True
-
-    def naming_seq_drop(self, sender, args):
-        position = args.GetPosition(self.naming_seq_lb)
-        target_index = _drop_target_index(self.naming_seq_lb, position)
-
-        if args.Data.GetDataPresent("namingToken"):
-            token = args.Data.GetData("namingToken")
-            if target_index > len(self._naming_tokens):
-                target_index = len(self._naming_tokens)
-            self._naming_tokens.insert(target_index, NamingToken(token.label, token.value))
-            self._refresh_naming_list()
-        elif args.Data.GetDataPresent("namingSeqIndex"):
-            src_index = args.Data.GetData("namingSeqIndex")
-            if not (0 <= src_index < len(self._naming_tokens)):
-                return
-            item = self._naming_tokens.pop(src_index)
-            if target_index > src_index:
-                target_index -= 1
-            if target_index > len(self._naming_tokens):
-                target_index = len(self._naming_tokens)
-            elif target_index < 0:
-                target_index = 0
-            self._naming_tokens.insert(target_index, item)
-            self._refresh_naming_list()
-        args.Handled = True
-
-    # -- naming preview -------------------------------------------------------
-    def _preview_name(self, sheetobj):
-        str2list = [t.value for t in self._naming_tokens]
-        name = u"{0}{1}{2}".format(self.tb_prefix.Text or "",
-                                   name_from_paralist(sheetobj, str2list),
-                                   self.tb_suffix.Text or "")
-        return apply_methods(name, 0, self._naming_methods)
+    def token_move_click(self, sender, args):
+        if _move(self._naming_tokens, sender.DataContext, int(sender.Tag)):
+            self._names_changed()
 
     def advanced_rename_click(self, sender, args):
-        checked = [c.item for c in self._context if c.state]
-        sheetobj = checked[0] if checked else \
-            FilteredElementCollector(self.doc).OfClass(ViewSheet).FirstElement()
-        str2list = [t.value for t in self._naming_tokens]
-        sample = u"{0}{1}{2}".format(self.tb_prefix.Text or "",
-                                     name_from_paralist(sheetobj, str2list) if sheetobj else u"Sheet-A101",
-                                     self.tb_suffix.Text or "")
+        options = self._ticked() or self._current()
+        sample = (u"{0}{1}{2}".format(
+            self.tb_prefix.Text or u"",
+            name_from_paralist(options[0].item, [t.value for t in self._naming_tokens]),
+            self.tb_suffix.Text or u"") if options else u"Sheet-A101")
         methods = rp_dialog.show(sample_name=sample, initial_methods=self._naming_methods)
         if methods is not None:
             self._naming_methods = methods
-            self._refresh_naming_preview()
+            self._names_changed()
 
-    def _refresh_naming_preview(self):
-        """Recomputes the live preview against the first CHECKED sheet
-        (list order, i.e. lowest sheet number), falling back to any
-        sheet in the document if none is checked yet. Called from every
-        naming mutation (token add/remove/reorder/drop, prefix/suffix
-        edits) and every sheet-check change, so the box always reflects
-        the exact file name the next export would use - no separate
-        button press required (live feedback: naming used to need a
-        manual 'Preview' click to ever update)."""
-        checked = [c.item for c in self._context if c.state]
-        sheetobj = checked[0] if checked else \
-            FilteredElementCollector(self.doc).OfClass(ViewSheet).FirstElement()
-        self.lb_txtbox_preview.Text = (
-            self._preview_name(sheetobj) if sheetobj else "No sheet selected")
+    # -- step 2: folder system -----------------------------------------------------
+    def _format_roots(self):
+        """The top folders the ticked formats write their per-item files to."""
+        split = bool(self.chbox_splitbyext.IsChecked)
+        roots = []
+        if self.chbox_pdfexport.IsChecked:
+            if self.chbox_combinedpdf.IsChecked:
+                roots.append(os.path.join(u"PDF", u"Separated"))
+            else:
+                roots.append(u"PDF" if split else u"")
+        for box, name in ((self.chbox_dwgexport, u"DWG"), (self.chbox_superdwg, u"Super DWG"),
+                          (self.chbox_dxfexport, u"DXF")):
+            if box.IsChecked:
+                roots.append(name if split else u"")
+        unique = []
+        for r in roots:
+            if r not in unique:
+                unique.append(r)
+        return unique
 
-    def preview_click(self, sender, args):
-        self._refresh_naming_preview()
+    def _refresh_folder_panel(self):
+        known = self._params.get(self.mode, [])
+        for h in self._hierarchy_items:
+            h.label = h.name if h.name in known else u"{0} (not in this model)".format(h.name)
+        self.hierarchy_lb.ItemsSource = None
+        self.hierarchy_lb.ItemsSource = list(self._hierarchy_items)
+        used = [h.name for h in self._hierarchy_items]
+        text = (self.level_search_tb.Text or u"").lower()
+        self.available_params_lb.ItemsSource = [
+            _Row(label=n) for n in known if n not in used and text in n.lower()]
+        if self.step == 2:
+            ticked = self._ticked()
+            pairs = list(zip(self._folders(ticked), self._file_names(ticked)))
+            self.lb_txtbox_folderpreview.Text = (
+                u"\n".join(print_core.folder_lines(pairs, self._format_roots() or [u""]))
+                if ticked else u"Nothing ticked in step 1")
 
-    def naming_text_changed(self, sender, args):
-        self._refresh_naming_preview()
+    def level_search_changed(self, sender, args):
+        if self._ready:
+            self._refresh_folder_panel()
+
+    def _folders_changed(self):
+        self._refresh_folder_panel()
+        self._update_status()
+
+    def add_level_click(self, sender, args):
+        self._hierarchy_items.append(HierarchyLevelItem(sender.DataContext.label, True))
+        self._folders_changed()
+
+    def level_remove_click(self, sender, args):
+        self._hierarchy_items.remove(sender.DataContext)
+        self._folders_changed()
+
+    def level_move_click(self, sender, args):
+        if _move(self._hierarchy_items, sender.DataContext, int(sender.Tag)):
+            self._folders_changed()
+
+    def hierarchy_level_toggled(self, sender, args):
+        self._folders_changed()
+
+    def options_changed(self, sender, args):
+        if self._ready:
+            self._refresh_folder_panel()
+            self._refresh_summary()
+            self._update_status()
+
+    # -- step 2: drag to reorder -----------------------------------------------
+    def drag_mouse_down(self, sender, args):
+        self._drag_start = args.GetPosition(None)
+        container = _container_at(sender, args.GetPosition(sender))
+        self._drag_item = container.DataContext if container is not None else None
+
+    def drag_mouse_move(self, sender, args):
+        if (self._drag_item is None or args.LeftButton != MouseButtonState.Pressed):
+            return
+        pos = args.GetPosition(None)
+        if (abs(pos.X - self._drag_start.X) < _DRAG_THRESHOLD and
+                abs(pos.Y - self._drag_start.Y) < _DRAG_THRESHOLD):
+            return
+        data = DataObject()
+        data.SetData("deeItem", self._drag_item)
+        self._drag_item = None
+        try:
+            DragDrop.DoDragDrop(sender, data, DragDropEffects.Move)
+        except Exception:
+            pass
+
+    def _drop(self, listbox, items, args, sideways):
+        if not args.Data.GetDataPresent("deeItem"):
+            return False
+        item = args.Data.GetData("deeItem")
+        if item not in items:
+            return False
+        index = _drop_target_index(listbox, args.GetPosition(listbox), sideways)
+        source = items.index(item)
+        items.pop(source)
+        if index > source:
+            index -= 1
+        items.insert(max(0, min(index, len(items))), item)
+        args.Handled = True
+        return True
+
+    def naming_seq_drop(self, sender, args):
+        if self._drop(self.naming_seq_lb, self._naming_tokens, args, True):
+            self._names_changed()
+
+    def hierarchy_drop(self, sender, args):
+        if self._drop(self.hierarchy_lb, self._hierarchy_items, args, False):
+            self._folders_changed()
+
+    # -- step 3 ------------------------------------------------------------------
+    def _refresh_summary(self):
+        if self.step != 3:
+            return
+        ticked = self._ticked()
+        self._collect_settings()
+        formats = u", ".join(_format_names(self.dicdlg)) or u"none"
+        self.summary_lv.ItemsSource = [
+            _Row(folder=f or u"(output folder)", name=n, formats=formats)
+            for f, n in zip(self._folders(ticked), self._file_names(ticked))]
 
     def _sync_output_ui(self):
         acc = bool(self.out_acc_rb.IsChecked)
@@ -891,186 +1033,224 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
         last = self.dicdlg.get("acc_output")
         self.out_acc_tb.Visibility = Visibility.Visible if acc else Visibility.Collapsed
         self.out_acc_tb.Text = (
-            u"Last folder: {0}. After EXPORT SELECTED you can use it, add a new folder in it, "
+            u"Last folder: {0}. After Export you can use it, add a new folder in it, "
             u"or pick another.".format(acc_upload.dest_label(last)) if last else
-            u"You pick the hub, project and folder after EXPORT SELECTED, and can add a new "
+            u"You pick the hub, project and folder after Export, and can add a new "
             u"folder there.")
 
     def outdest_changed(self, sender, args):
-        if getattr(self, "dicdlg", None) is not None and hasattr(self, "out_local_panel"):
+        if self._ready:
             self._sync_output_ui()
+            self._update_status()
 
     def selectprintfilepath_click(self, sender, args):
         dlg = FolderBrowserDialog()
         dlg.Description = "Select output folder for DeePrinter exports"
         if dlg.ShowDialog() == DialogResult.OK:
-            self.lb_printfilepath.Content = dlg.SelectedPath
+            self.lb_printfilepath.Text = dlg.SelectedPath
+            self._update_status()
 
-    # -- folder structure: list refresh + Add/Remove/Move buttons -----------
-    def _refresh_lists(self):
-        self.available_params_lb.ItemsSource = None
-        self.available_params_lb.ItemsSource = list(self._available_params)
-        self.hierarchy_lb.ItemsSource = None
-        self.hierarchy_lb.ItemsSource = list(self._hierarchy_items)
+    # -- steps and the bottom bar ----------------------------------------------
+    def step_click(self, sender, args):
+        self._show_step(int(sender.Tag))
 
-    def add_level_click(self, sender, args):
-        name = self.available_params_lb.SelectedItem
+    def next_click(self, sender, args):
+        self._show_step(min(3, self.step + 1))
+
+    def back_click(self, sender, args):
+        self._show_step(max(1, self.step - 1))
+
+    def _show_step(self, step):
+        self.step = step
+        for n, page, button in ((1, self.page1, self.step1_b), (2, self.page2, self.step2_b),
+                                (3, self.page3, self.step3_b)):
+            page.Visibility = Visibility.Visible if n == step else Visibility.Collapsed
+            button.FontWeight = FontWeights.Bold if n == step else FontWeights.Normal
+            button.Opacity = 1.0 if n == step else 0.65
+        self.back_b.Visibility = Visibility.Visible if step > 1 else Visibility.Collapsed
+        self.next_b.Visibility = Visibility.Visible if step < 3 else Visibility.Collapsed
+        self.select_b.Visibility = Visibility.Visible if step == 3 else Visibility.Collapsed
+        self.schedule_b.Visibility = Visibility.Visible if step == 3 else Visibility.Collapsed
+        self._refresh_names_panel()
+        self._refresh_folder_panel()
+        self._refresh_summary()
+        self._update_status()
+
+    def _problem(self):
+        """Why the export cannot start, or an empty string."""
+        ticked = self._ticked()
+        if not ticked:
+            return u"Tick something in step 1."
+        self._collect_settings()
+        if not _format_names(self.dicdlg):
+            return u"Tick at least one format in step 3."
+        per_item = any(self.dicdlg.get(k) for k in ("pdfexport", "dwgexport", "superdwg", "dxfexport"))
+        if per_item:
+            repeated = print_core.repeated_names(
+                zip(self._folders(ticked), self._file_names(ticked)))
+            if repeated:
+                return (u"{0} file name(s) repeat in the same folder and would overwrite each "
+                        u"other - add a part that differs in step 2.".format(repeated))
+        d = self.dicdlg
+        if not d.get("output_acc") and not os.path.isdir(d.get("printfilepath") or u""):
+            return u"Pick an output folder in step 3."
+        if ((d.get("pdfexport") or d.get("combinedpdf")) and d.get("pdfengine") == _ENGINE_PRINTER
+                and not d.get("printername")):
+            return u"Pick a printer in step 3, or switch back to the Native engine."
+        return u""
+
+    def _update_status(self):
+        count, total = len(self._ticked()), len(self._current())
+        self.sheetcount_tb.Text = u"{0} of {1} {2} ticked".format(count, total, self.mode.lower())
+        problem = self._problem()
+        self.status_tb.Text = problem if (self.step > 1 or not count) else u""
+        self.next_b.IsEnabled = bool(count)
+        self.select_b.IsEnabled = not problem
+        self.schedule_b.IsEnabled = bool(count)
+        self.select_b.Content = u"Export {0} {1}".format(count, self.mode.lower())
+
+    # -- presets ---------------------------------------------------------------
+    def _preset_combo(self, kind):
+        return {"name": self.name_preset_cb, "folder": self.folder_preset_cb,
+                "export": self.export_preset_cb}[kind]
+
+    def _refresh_preset_lists(self, kind=None, selected=None):
+        ready, self._ready = self._ready, False
+        for k in ([kind] if kind else print_core.PRESET_KINDS):
+            combo = self._preset_combo(k)
+            names = sorted(self._presets[k], key=lambda n: n.lower())
+            combo.ItemsSource = names
+            if selected in names:
+                combo.SelectedItem = selected
+        self._ready = ready
+
+    def _preset_from_window(self, kind):
+        self._collect_settings()
+        if kind == "name":
+            return dict((k, self.dicprj[k]) for k in _NAME_PRESET_KEYS if k in self.dicprj)
+        if kind == "folder":
+            settings = dict((k, self.dicprj[k]) for k in _FOLDER_PRESET_KEYS if k in self.dicprj)
+            settings["splitbyext"] = self.dicdlg["splitbyext"]
+            return settings
+        return dict((k, self.dicdlg[k]) for k in _EXPORT_PRESET_KEYS)
+
+    def preset_changed(self, sender, args):
+        if not self._ready or sender.SelectedItem is None:
+            return
+        kind = sender.Tag
+        settings = self._presets[kind].get(sender.SelectedItem)
+        if settings is None:
+            return
+        self._collect_settings()
+        if kind == "name":
+            self.dicprj.update(settings)
+        elif kind == "folder":
+            for key in _FOLDER_PRESET_KEYS:
+                if key in settings:
+                    self.dicprj[key] = settings[key]
+            self.dicdlg["splitbyext"] = settings.get("splitbyext", False)
+        else:
+            self.dicdlg.update(settings)
+        self._ready = False
+        self._apply_settings()
+        self._ready = True
+        self._show_step(self.step)
+
+    def _write_presets(self):
+        if not self._presets_writable:
+            forms.alert(u"The preset file could not be read when the window opened, so it is "
+                        u"left untouched:\n{0}".format(_PRESETS_FILE))
+            return False
+        try:
+            print_core.save_presets(_PRESETS_FILE, self._presets)
+            return True
+        except Exception as e:
+            forms.alert(u"Could not save the presets:\n{0}".format(e))
+            return False
+
+    def preset_save_click(self, sender, args):
+        kind = sender.Tag
+        name = forms.ask_for_string(
+            default=self._preset_combo(kind).SelectedItem or u"",
+            prompt=u"Name of this {0} preset:".format(_PRESET_TITLE[kind].lower()),
+            title="DeePrinter")
+        name = (name or u"").strip()
         if not name:
             return
-        self._available_params.remove(name)
-        self._hierarchy_items.append(HierarchyLevelItem(name, True))
-        self._refresh_lists()
-
-    def remove_level_click(self, sender, args):
-        item = self.hierarchy_lb.SelectedItem
-        if not item:
+        if name in self._presets[kind] and not forms.alert(
+                u"Replace the preset '{0}'?".format(name), yes=True, no=True):
             return
-        self._hierarchy_items.remove(item)
-        self._available_params.append(item.name)
-        self._available_params.sort()
-        self._refresh_lists()
+        self._presets[kind][name] = self._preset_from_window(kind)
+        if self._write_presets():
+            self._refresh_preset_lists(kind, name)
 
-    def move_up_click(self, sender, args):
-        item = self.hierarchy_lb.SelectedItem
-        if not item:
+    def preset_delete_click(self, sender, args):
+        kind = sender.Tag
+        name = self._preset_combo(kind).SelectedItem
+        if not name or not forms.alert(u"Delete the preset '{0}'?".format(name), yes=True, no=True):
             return
-        idx = self._hierarchy_items.index(item)
-        if idx > 0:
-            self._hierarchy_items[idx - 1], self._hierarchy_items[idx] = \
-                self._hierarchy_items[idx], self._hierarchy_items[idx - 1]
-            self._refresh_lists()
-            self.hierarchy_lb.SelectedItem = item
+        self._presets[kind].pop(name, None)
+        if self._write_presets():
+            self._refresh_preset_lists(kind)
 
-    def move_down_click(self, sender, args):
-        item = self.hierarchy_lb.SelectedItem
-        if not item:
+    def export_presets_click(self, sender, args):
+        kinds = print_core.PRESET_KINDS if sender.Tag == "all" else (sender.Tag,)
+        rows = [_Row(kind=k, name=n, state=True, label=u"{0}: {1}".format(_PRESET_TITLE[k], n))
+                for k in kinds for n in sorted(self._presets[k], key=lambda x: x.lower())]
+        if not rows:
+            forms.alert(u"There are no presets yet. Make one with 'Save as' first.")
             return
-        idx = self._hierarchy_items.index(item)
-        if idx < len(self._hierarchy_items) - 1:
-            self._hierarchy_items[idx + 1], self._hierarchy_items[idx] = \
-                self._hierarchy_items[idx], self._hierarchy_items[idx + 1]
-            self._refresh_lists()
-            self.hierarchy_lb.SelectedItem = item
+        self._preset_rows = rows
+        self.preset_rows_ic.ItemsSource = rows
+        self.preset_panel.Visibility = Visibility.Visible
 
-    def hierarchy_level_toggled(self, sender, args):
-        # IsChecked="{Binding enabled}" is TwoWay by default, so the
-        # HierarchyLevelItem is already updated - nothing else to do.
-        pass
+    def preset_panel_cancel(self, sender, args):
+        self.preset_panel.Visibility = Visibility.Collapsed
 
-    # -- folder structure: drag-and-drop -------------------------------------
-    def available_mouse_down(self, sender, args):
-        self._avail_drag_start = args.GetPosition(None)
-
-    def available_mouse_move(self, sender, args):
-        if self._avail_drag_start is None or args.LeftButton != MouseButtonState.Pressed:
+    def preset_panel_export(self, sender, args):
+        picked = [(r.kind, r.name) for r in self._preset_rows if r.state]
+        if not picked:
+            forms.alert(u"Tick at least one preset.")
             return
-        pos = args.GetPosition(None)
-        if (abs(pos.X - self._avail_drag_start.X) < _DRAG_THRESHOLD and
-                abs(pos.Y - self._avail_drag_start.Y) < _DRAG_THRESHOLD):
+        dlg = SaveFileDialog()
+        dlg.Filter = "DeePrinter presets (*.json)|*.json"
+        dlg.FileName = "DeePrinter_presets.json"
+        if dlg.ShowDialog() != DialogResult.OK:
             return
-        self._avail_drag_start = None
-        name = self.available_params_lb.SelectedItem
-        if not name:
-            return
-        data = DataObject()
-        data.SetData("paramName", name)
         try:
-            DragDrop.DoDragDrop(self.available_params_lb, data, DragDropEffects.Move)
-        except Exception:
-            pass
+            print_core.export_presets(dlg.FileName, self._presets, picked)
+        except Exception as e:
+            forms.alert(u"Could not write the file:\n{0}".format(e))
+            return
+        self.preset_panel.Visibility = Visibility.Collapsed
 
-    def hierarchy_mouse_down(self, sender, args):
-        self._hier_drag_start = args.GetPosition(None)
-
-    def hierarchy_mouse_move(self, sender, args):
-        if self._hier_drag_start is None or args.LeftButton != MouseButtonState.Pressed:
+    def import_presets_click(self, sender, args):
+        dlg = OpenFileDialog()
+        dlg.Filter = "DeePrinter presets (*.json)|*.json"
+        if dlg.ShowDialog() != DialogResult.OK:
             return
-        pos = args.GetPosition(None)
-        if (abs(pos.X - self._hier_drag_start.X) < _DRAG_THRESHOLD and
-                abs(pos.Y - self._hier_drag_start.Y) < _DRAG_THRESHOLD):
-            return
-        self._hier_drag_start = None
-        item = self.hierarchy_lb.SelectedItem
-        if not item:
-            return
-        data = DataObject()
-        data.SetData("hierarchyIndex", self._hierarchy_items.index(item))
         try:
-            DragDrop.DoDragDrop(self.hierarchy_lb, data, DragDropEffects.Move)
-        except Exception:
-            pass
-
-    def hierarchy_drag_over(self, sender, args):
-        if args.Data.GetDataPresent("paramName") or args.Data.GetDataPresent("hierarchyIndex"):
-            args.Effects = DragDropEffects.Move
-            args.Handled = True
-
-    def hierarchy_drop(self, sender, args):
-        position = args.GetPosition(self.hierarchy_lb)
-        target_index = _drop_target_index(self.hierarchy_lb, position)
-
-        if args.Data.GetDataPresent("paramName"):
-            name = args.Data.GetData("paramName")
-            if name not in self._available_params:
-                return
-            self._available_params.remove(name)
-            if target_index > len(self._hierarchy_items):
-                target_index = len(self._hierarchy_items)
-            self._hierarchy_items.insert(target_index, HierarchyLevelItem(name, True))
-            self._refresh_lists()
-        elif args.Data.GetDataPresent("hierarchyIndex"):
-            src_index = args.Data.GetData("hierarchyIndex")
-            if not (0 <= src_index < len(self._hierarchy_items)):
-                return
-            item = self._hierarchy_items.pop(src_index)
-            if target_index > src_index:
-                target_index -= 1
-            if target_index > len(self._hierarchy_items):
-                target_index = len(self._hierarchy_items)
-            elif target_index < 0:
-                target_index = 0
-            self._hierarchy_items.insert(target_index, item)
-            self._refresh_lists()
-        args.Handled = True
-
-    def preview_folders_click(self, sender, args):
-        checked = [c.item for c in self._context if c.state]
-        sheetobj = checked[0] if checked else \
-            FilteredElementCollector(self.doc).OfClass(ViewSheet).FirstElement()
-        if not sheetobj:
-            self.lb_txtbox_folderpreview.Text = "No sheet selected"
+            added = print_core.import_presets(dlg.FileName, self._presets)
+        except Exception as e:
+            forms.alert(u"Could not import:\n{0}".format(e))
             return
-        folder_part = folder_path_from_hierarchy(sheetobj, self._hierarchy_items)
-        filename = _sanitize_filename(self._preview_name(sheetobj))
-        base = self.lb_printfilepath.Content or "<Output Folder>"
-        if self.chbox_pdfexport.IsChecked and self.chbox_combinedpdf.IsChecked:
-            # both PDF modes -> the per-sheet files live in PDF\Separated
-            base = os.path.join(base, "PDF", "Separated")
-        elif self.chbox_splitbyext.IsChecked:
-            # preview with the first enabled format's folder
-            fmt = ("PDF" if self.chbox_pdfexport.IsChecked else
-                   "DWG" if self.chbox_dwgexport.IsChecked else
-                   "DXF" if self.chbox_dxfexport.IsChecked else "PDF")
-            base = os.path.join(base, fmt)
-        full = (os.path.join(base, folder_part, filename) if folder_part
-                else os.path.join(base, filename))
-        self.lb_txtbox_folderpreview.Text = full
+        if added and not self._write_presets():
+            return
+        self._refresh_preset_lists()
+        forms.alert(
+            u"Imported:\n" + u"\n".join(u"{0}: {1}".format(_PRESET_TITLE[k], n) for k, n in added)
+            if added else u"You already have every preset in that file.")
 
-    # -- persistence ------------------------------------------------------------
+    # -- persistence, schedule, export ----------------------------------------
     def savesettings_click(self, sender, args):
         self._collect_settings()
         try:
-            if not os.path.exists(_PRJ_DLG_DIR):
-                os.makedirs(_PRJ_DLG_DIR)
-            with open(_prj_dlg_file(self.doc), "w") as f:
-                json.dump(self.dicprj, f, indent=4)
-            with open(_DLGVAL_FILE, "w") as f:
-                json.dump(self.dicdlg, f, indent=4)
+            print_core.write_json(_prj_dlg_file(self.doc), self.dicprj)
+            print_core.write_json(_DLGVAL_FILE, self.dicdlg)
         except Exception as e:
-            MessageBox.Show("Could not save settings: {0}".format(e))
+            MessageBox.Show(u"Could not save settings: {0}".format(e))
             return
-        if self.chbox_messageboxes.IsChecked:
-            MessageBox.Show("Dialog settings saved!", "DeePrinter")
+        self.status_tb.Text = u"Settings saved."
 
     def schedule_click(self, sender, args):
         """Same settings as Export, run later by DeeSchedule. With ACC output
@@ -1086,40 +1266,37 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
         self.schedule_now()
 
     def _schedule_checks(self):
-        sheets = [c.item for c in self._context if c.state]
-        if not sheets:
-            forms.alert("Check the sheets to export first.")
+        if not self._ticked():
+            forms.alert("Tick what to export first.")
             return False
         if not _format_names(self.dicdlg):
-            forms.alert("Nothing to export - check Export PDF, Combined PDF, DWG, Super DWG, and/or DXF.")
+            forms.alert("Nothing to export - tick PDF, Combined PDF, DWG, Super DWG, and/or DXF.")
             return False
         return True
 
     def schedule_now(self):
         import dee_schedule_ui
-        sheets = [c.item for c in self._context if c.state]
-        if not sheets:
-            forms.alert("Check the sheets to export first.")
+        if not self._schedule_checks():
             return
+        items = [o.item for o in self._ticked()]
         formats = _format_names(self.dicdlg)
-        if not formats:
-            forms.alert("Nothing to export - check Export PDF, Combined PDF, DWG, Super DWG, and/or DXF.")
-            return
         uses_printer = (self.dicdlg.get("pdfengine") == _ENGINE_PRINTER
                         and ("PDF" in formats or "Combined PDF" in formats))
         if uses_printer and not self.dicdlg.get("printername"):
-            forms.alert("Pick a printer in the PDF Engine section first, or "
-                        "switch back to the Native engine.")
+            forms.alert("Pick a printer in step 3, or switch back to the Native engine.")
             return
+        noun = self.mode.lower()[:-1]
+        extras = [] if self.mode == "Views" else [
+            ("all_sheets", "Export every sheet in the model, including sheets added later",
+             False, "Off: only the sheets that are ticked now.")]
         dee_schedule_ui.schedule_doc(
             "DeePrinter", __revit__, self.doc,
-            {"sheets": [[s.UniqueId, u"{0} - {1}".format(s.SheetNumber, s.Name)] for s in sheets],
-             "dicprj": self.dicprj, "dicdlg": self.dicdlg},
+            {"sheets": [[s.UniqueId, _item_label(s)] for s in items],
+             "dicprj": self.export_settings(), "dicdlg": self.dicdlg},
             name=u"{0} - {1}".format(self.doc.Title, " + ".join(formats)),
-            summary=u"{0} sheet(s) to {1}".format(len(sheets), ", ".join(formats)),
+            summary=u"{0} {1}(s) to {2}".format(len(items), noun, ", ".join(formats)),
             output=self.dicdlg.get("printfilepath") or "",
-            extras=[("all_sheets", "Export every sheet in the model, including sheets added later",
-                     False, "Off: only the sheets that are checked now.")],
+            extras=extras,
             note=u" ".join(filter(None, [
                 (u"Every run saves the files in the output folder below and uploads them to ACC: "
                  u"{0}. It uses your saved Autodesk sign-in; open any ACC tool now and then to "
@@ -1131,8 +1308,11 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
                  if uses_printer else "")])))
 
     def button_select(self, sender, args):
-        self._collect_settings()
-        self.response = [c.item for c in self._context if c.state]
+        problem = self._problem()
+        if problem:
+            self.status_tb.Text = problem
+            return
+        self.response = [o.item for o in self._ticked()]
         self.Close()
 
 
@@ -1402,8 +1582,7 @@ def _upload_new(uploader, folder, before, all_results, pb=None):
 
 def _save_dlg(dicdlg):
     try:
-        with open(_DLGVAL_FILE, "w") as f:
-            json.dump(dicdlg, f, indent=4)
+        print_core.write_json(_DLGVAL_FILE, dicdlg)
     except Exception:
         pass
 
@@ -1516,10 +1695,6 @@ def _run_export(doc, title, sheets_to_export, dicprj, dicdlg, hierarchy_items,
     name_suffix = dicprj.get("suffix", "") or ""
     naming_methods = dicprj.get("naming_methods") or DEFAULT_METHODS()
 
-    def _final_name(core_name, idx=0):
-        name = u"{0}{1}{2}".format(name_prefix, core_name, name_suffix)
-        return _sanitize_filename(apply_methods(name, idx, naming_methods))
-
     # _get_dxf_options always returns a usable DXFExportOptions - falling
     # back to bare defaults if this project has no explicit DXF export
     # setup, rather than blocking the export entirely.
@@ -1545,8 +1720,9 @@ def _run_export(doc, title, sheets_to_export, dicprj, dicdlg, hierarchy_items,
             combined_folder = os.path.join(base_folder, "PDF", "Combined")
         else:
             combined_folder = os.path.join(base_folder, "PDF") if split_by_ext else base_folder
-        combined_name = _final_name("{0}_{1}".format(
-            title, datetime.datetime.now().strftime("%d-%m-%y_%H.%M")))
+        combined_name = _sanitize_filename(apply_methods(u"{0}{1}_{2}{3}".format(
+            name_prefix, title, datetime.datetime.now().strftime("%d-%m-%y_%H.%M"),
+            name_suffix), 0, naming_methods))
         try:
             if not os.path.exists(combined_folder):
                 os.makedirs(combined_folder)
@@ -1566,7 +1742,7 @@ def _run_export(doc, title, sheets_to_export, dicprj, dicdlg, hierarchy_items,
         if pb.cancelled:
             all_results.append(("(cancelled)", [("Cancelled", None)]))
             break
-        label = "{0} - {1}".format(sheet.SheetNumber, sheet.Name)
+        label = _item_label(sheet)
         pb.update_progress(i, total)
         pb.title = "Exporting {0}/{1}: {2}".format(i + 1, total, label)
         if note is not None:
@@ -1574,7 +1750,7 @@ def _run_export(doc, title, sheets_to_export, dicprj, dicdlg, hierarchy_items,
 
         steps = []
         all_results.append((label, steps))
-        filename = _final_name(name_from_paralist(sheet, paranames), i)
+        filename = _file_name(sheet, paranames, name_prefix, name_suffix, naming_methods, i)
 
         folder_part = folder_path_from_hierarchy(sheet, hierarchy_items)
 
@@ -1711,10 +1887,10 @@ def scheduled_run(ctx, task):
         sheets = []
         for uid, label in payload["sheets"]:
             sheet = doc.GetElement(uid)
-            if isinstance(sheet, ViewSheet):
+            if isinstance(sheet, View):
                 sheets.append(sheet)
             else:
-                ctx.add(None, label, "this sheet is no longer in the model")
+                ctx.add(None, label, "this sheet or view is no longer in the model")
     if not sheets:
         return
     dicprj, dicdlg = payload["dicprj"], payload["dicdlg"]
@@ -1750,8 +1926,8 @@ def main():
     doc = __revit__.ActiveUIDocument.Document
 
     sheets = [s for s in FilteredElementCollector(doc).OfClass(ViewSheet) if not s.IsTemplate]
-    if not sheets:
-        forms.alert("No sheets found in this document.")
+    if not sheets and not _exportable_views(doc):
+        forms.alert("No sheets or views to export in this document.")
         return
     sortlist = sorted([SheetOption(s) for s in sheets], key=lambda x: x.number)
 
@@ -1770,9 +1946,9 @@ def main():
     if not window.response:
         return
     sheets_to_export = window.response
-    dicprj = window.dicprj
+    dicprj = window.export_settings()
     dicdlg = window.dicdlg
-    hierarchy_items = window._hierarchy_items
+    hierarchy_items = window.hierarchy_items
 
     do_pdf = bool(dicdlg.get("pdfexport"))
     combined_pdf = bool(dicdlg.get("combinedpdf"))
@@ -1790,7 +1966,7 @@ def main():
         forms.alert("Nothing to export - check Export PDF, Combined PDF, DWG, Super DWG, and/or DXF.")
         return
     if not sheets_to_export:
-        forms.alert("No sheets were checked.")
+        forms.alert("Nothing was ticked.")
         return
     if not to_acc and (not base_folder or not os.path.isdir(base_folder)):
         forms.alert("Pick a valid output folder first.")
@@ -1806,7 +1982,7 @@ def main():
         if dwg_options is None:
             forms.alert(
                 "No DWG Export Setting found in this project - DWG "
-                "and Super DWG export will be skipped for all sheets.")
+                "and Super DWG export will be skipped for everything.")
 
     uploader = None
     if to_acc:

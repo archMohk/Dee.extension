@@ -11,26 +11,26 @@
   <div class="crumb"><a href="../index.html">DeePack tab</a> &rsaquo; ExporterPack panel</div>
   <span class="panel-chip">ExporterPack</span>
   <h1 class="tool-title">DeePrinter</h1>
-  <p class="tagline">Batch-export selected sheets to PDF, DWG and/or DXF, with custom naming and a drag-and-drop parameter-based folder hierarchy.</p>
+  <p class="tagline">Batch-export sheets or views to PDF, DWG and/or DXF in three steps, with search by parameter value and shareable presets.</p>
 
   <div class="callout ok"><strong>Risk level: Low</strong> Only writes export files to disk &mdash; the model itself is never changed.</div>
 
   <div class="card">
     <h2>What it does</h2>
-    <p>Lists every sheet in the project (with a filter box), lets you check which ones to export, then builds the output file name from tokens you arrange (date, time, sheet number/name, and more) and an optional folder hierarchy built from sheet parameters (drag parameters into an ordered list, top = outermost folder). Exports to PDF, DWG, and/or DXF in one pass.</p>
+    <p>Three steps: <b>Select</b> sheets or views, set the <b>Name and Folder</b> system, then <b>Export</b> to PDF, DWG and/or DXF in one pass.</p>
   </div>
 
   <div class="card">
     <h2>How to use it</h2>
     <ol>
-      <li>Filter and check the sheets you want to export.</li>
-      <li>Build the file name pattern by dragging tokens (or using the Add/Remove/Move buttons) into the naming sequence, then Preview it.</li>
-      <li>Optionally build a folder hierarchy from sheet parameters the same way, and Preview Path.</li>
-      <li>Pick an Output Folder.</li>
-      <li>Check Export PDF/DWG/DXF as needed. For DWG and DXF, pick which of the project's saved export setups to use in the DWG / DXF Export Setup box (the default follows the project's active setup). DWG is always exported merged into one file per sheet; DXF follows the setup's own "Export views on sheets and links as external references" checkbox, so untick it in the setup if DXF comes out as separate xref files.</li>
+      <li><b>1 Select:</b> choose Sheets or Views. The search box reads every parameter value; pick a suggestion (such as <code>Discipline = Structure</code>) to filter by that parameter. Ticks stay while you filter. Columns chooses what the table shows, Sheet Sets ticks a saved set.</li>
+      <li><b>2 Name and Folder:</b> in Name system, click parameters and separators to build the file name and drag to reorder; prefix, suffix and Advanced Rename apply on top. In Folder system, add the folder levels. Both panels preview everything ticked, and repeated file names block the export. Sheets and Views each keep their own name and folder settings.</li>
+      <li><b>3 Export:</b> pick the formats and where to save, check the list of what will be written, then Export or Schedule.</li>
+      <li><b>Presets:</b> Name, Folder and Export each save presets. Export presets writes the ones you tick to a file; Import presets reads such a file without replacing your own.</li>
+      <li>For DWG and DXF, pick which of the project's saved export setups to use in the DWG / DXF Export Setup box (the default follows the project's active setup). DWG is always exported merged into one file per sheet; DXF follows the setup's own "Export views on sheets and links as external references" checkbox, so untick it in the setup if DXF comes out as separate xref files.</li>
       <li>Optional: tick "Keep each sheet's images with its DWG/DXF in its own folder". A DWG cannot hold images, so Revit writes logos and pictures as loose files next to it; with this on, a sheet that has images is exported into its own folder (<code>name\name.dwg</code> plus its images) and the image links keep working. Sheets without images export as before.</li>
       <li>Optional: tick <b>Super DWG</b> (beside Export DWG) to get ONE self-contained .dwg per sheet. A normal DWG only links to images, so Revit leaves them as loose files beside it. Super DWG opens the exported drawing in AutoCAD's background engine (no window), redraws each image as solid-colour fills inside the drawing &ndash; same place, size, rotation and layer &ndash; removes the link, binds any external references and saves a single file. It finds the images wherever they are: on the sheet, in any layout, inside blocks such as the title block (its logos) and inside external references. It can be ticked together with Export DWG; the normal DWG is unchanged.</li>
-      <li>Run Export Selected.</li>
+      <li>Save Settings remembers the current choices for this project.</li>
     </ol>
   </div>
 
