@@ -7587,7 +7587,7 @@ function accDownload(){
 }
 /* ---- ACC issues, straight from here --------------------------------------
    Revit's end of the line talks to Autodesk; this window only asks it to. */
-var CLOUD = { status:null, error:"", typed:"", change:false, types:null, typesFor:"", subtype:"", picking:false,
+var CLOUD = { status:null, error:"", types:null, typesFor:"", subtype:"", picking:false,
               hubs:null, hub:null, projects:null, loading:false, publish:true, attach:true, closed:false,
               busy:false, progress:"", results:"", timer:0 };
 
@@ -7604,8 +7604,9 @@ function cloudStatus(s){
   var was = CLOUD.status;
   CLOUD.status = s;
   if (s.error) CLOUD.error = s.error;
+  if (was && was.account !== s.account){ CLOUD.typesFor = ""; CLOUD.hubs = null; CLOUD.picking = false; }
   if (!was || was.signedIn !== s.signedIn || was.waiting !== s.waiting || was.configured !== s.configured ||
-      was.error !== s.error) cloudRedraw();
+      was.account !== s.account || was.error !== s.error) cloudRedraw();
 }
 function cloudRefresh(){
   clearTimeout(CLOUD.timer);
@@ -7705,40 +7706,18 @@ function cloudMade(results, project){
     (trouble.length > 4 ? "\n\u2026 and " + (trouble.length - 4) + " more" : "");
   toast(made.length + " issue(s) created in ACC");
 }
-function cloudSetup(body, s){
-  var address = textInput(s.callback), id = textInput(CLOUD.typed || s.clientId, "Client ID");
-  address.readOnly = true;
-  on(address, "focus", function(){ address.select(); });
-  on(id, "input", function(){ CLOUD.typed = id.value; });
-  add(body,
-    node("div", "note", "Set up once on this PC. At aps.autodesk.com create an app of the type " +
-                        "\"Desktop, Mobile, and Single-Page Web App\" with this callback URL:"),
-    address,
-    node("div", "note", "Your ACC account admin adds the app's Client ID under Account Admin > " +
-                        "Custom Integrations. Then paste the Client ID here:"),
-    id,
-    add(node("div", "btns"),
-      button("Save", function(){
-        cloudPost("setup", { clientId:id.value }).then(function(st){
-          CLOUD.change = false; CLOUD.typed = ""; CLOUD.error = "";
-          cloudStatus(st); cloudRedraw();
-        }).catch(function(e){ cloudFailed(e); cloudRedraw(); });
-      }, "on"),
-      s.configured ? button("Cancel", function(){ CLOUD.change = false; CLOUD.typed = ""; cloudRedraw(); }) : null));
-}
 function cloudSignIn(body, s){
   if (s.waiting){
     var again = node("a", "note", "Open the sign-in page again");
     again.href = s.url; again.target = "_blank"; again.rel = "noopener";
     add(body, node("div", "note", "Sign in on the Autodesk page in your browser, then come back here."), again);
-  }
+  } else add(body, node("div", "note", "The same Autodesk sign-in as your other Dee ACC tools."));
   add(body, add(node("div", "btns"),
     button(s.waiting ? "Start again" : "Sign in to Autodesk", function(){
       CLOUD.error = "";
       cloudPost("signin").then(function(st){ cloudStatus(st); cloudRefresh(); })
         .catch(function(e){ cloudFailed(e); cloudRedraw(); });
-    }, "on"),
-    button("Change Client ID", function(){ CLOUD.change = true; cloudRedraw(); })));
+    }, "on")));
 }
 function cloudPicker(body){
   var list = node("div", "folders");
@@ -7761,7 +7740,8 @@ function cloudSection(body){
   var s = CLOUD.status;
   if (CLOUD.error) add(body, node("div", "note warn", CLOUD.error));
   if (!s) return add(body, node("div", "note", "Checking the Autodesk sign-in\u2026"));
-  if (!s.configured || CLOUD.change) return cloudSetup(body, s);
+  if (!s.configured) return add(body, node("div", "note", "This PC has no acc_config.json, which Dee's ACC " +
+                                "tools sign in with. Set it up as for the other ACC tools, then run DeeViz again."));
   if (!s.signedIn) return cloudSignIn(body, s);
   var p = cloudProject();
   if (CLOUD.picking || !p) return cloudPicker(body);
@@ -7787,12 +7767,8 @@ function cloudSection(body){
   go.disabled = CLOUD.busy || !n || !CLOUD.subtype;
   add(body, add(node("div", "btns"), go));
   if (CLOUD.results) add(body, node("div", "note results", CLOUD.results));
-  add(body, add(node("div", "btns"), button("Sign out", function(){
-    cloudPost("signout").then(function(st){
-      CLOUD.typesFor = ""; CLOUD.hubs = null; CLOUD.picking = false; CLOUD.results = ""; CLOUD.error = "";
-      cloudStatus(st);
-    }).catch(function(e){ cloudFailed(e); cloudRedraw(); });
-  })));
+  add(body, node("div", "note", "Signed in with your Dee ACC login" + (s.account ? " (" + s.account + ")" : "") +
+                                ". Switch accounts with DeeAccount."));
 }
 TOOLS.acc = {
   title:"ACC",

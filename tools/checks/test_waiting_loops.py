@@ -124,7 +124,7 @@ def listens(label, module, owner, attribute, loop):
 
 link = dee_viz_link.Link()
 listens("revit link", dee_viz_link, link, "_socket", link._serve)
-session = dee_viz_cloud.Session(lambda: u"", None, lambda: None, None)
+session = dee_viz_cloud.Session(None)
 listens("sign-in listener", dee_viz_cloud, session, "_listener", session._listen)
 
 

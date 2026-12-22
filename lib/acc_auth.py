@@ -235,6 +235,28 @@ def _refresh(account, scope=None):
             return None
 
 
+# --------------------------------------------------------------------------
+# For a tool that runs the sign-in page itself (DeeViz waits for the browser
+# without freezing Revit) and shares this login with every other tool
+# --------------------------------------------------------------------------
+def app_settings():
+    """(client_id, redirect_uri) of Dee's Autodesk app, from acc_config.json."""
+    config = _load_config()
+    return config["client_id"], config["redirect_uri"]
+
+
+def save_login(answer, account=None):
+    """Keeps a sign-in completed elsewhere. `answer` is what the token
+    endpoint returned."""
+    _save_token(answer, account or get_active_account())
+
+
+def renew_access_token(account=None, scope=None):
+    """A fresh token although the cached one has not expired (Autodesk refused
+    it). None or the cached one when there is no other."""
+    return _refresh(account or get_active_account(), scope)
+
+
 def account_status(account):
     """True if a valid, non-expired cached token already exists for
     this account slot - never touches the network and never triggers a

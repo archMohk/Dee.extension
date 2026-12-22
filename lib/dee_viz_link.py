@@ -26,7 +26,6 @@ import uuid
 SAVABLE = (".html", ".csv", ".json", ".bcf", ".bcfzip", ".png", ".jpg", ".mp4", ".webm")
 MAX_BODY = 600 * 1024 * 1024
 _KEY = "DeeVizLink"
-_TOKENS = "DeeVizCloudTokens"
 _current = None
 
 
@@ -308,12 +307,8 @@ class Link(object):
                 return {"types": cloud.issue_types(params.get("project"), params.get("region"))}
         if method == "POST":
             data = json.loads(body.decode("utf-8")) if body else {}
-            if what == "setup":
-                return cloud.setup(data.get("clientId"))
             if what == "signin":
                 return cloud.sign_in()
-            if what == "signout":
-                return cloud.sign_out()
             if what == "issues":
                 return {"job": self._create(data)}
         raise ValueError("Unknown request.")
@@ -431,23 +426,10 @@ def cloud_of(doc):
 
 
 def _cloud_session():
-    """The Client ID is kept with Dee's settings; the sign-in only in Revit's
-    memory, where the next DeeViz window finds it again."""
-    import deew_settings
+    """ACC issues use the sign-in the other Dee ACC tools use."""
+    import acc_auth
     import dee_viz_cloud
-    from System import AppDomain
-
-    def load_tokens():
-        raw = AppDomain.CurrentDomain.GetData(_TOKENS)
-        return json.loads(raw) if raw else None
-
-    def save_tokens(tokens):
-        AppDomain.CurrentDomain.SetData(_TOKENS, json.dumps(tokens) if tokens else None)
-
-    return dee_viz_cloud.Session(
-        lambda: deew_settings.load("DeeVizCloud").get("client_id", u""),
-        lambda value: deew_settings.save("DeeVizCloud", {"client_id": value}),
-        load_tokens, save_tokens)
+    return dee_viz_cloud.Session(acc_auth)
 
 
 def _start_in_revit(port, token):

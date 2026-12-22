@@ -26,10 +26,8 @@ coloured, a text note and the whole record stored on the view, so the next
 window reads them back. Views are never deleted - one whose issue was deleted
 is renamed. ACC saves the reports into a folder of ACC Docs through Autodesk
 Desktop Connector, including a BCF file that ACC can import as issues - and
-creates ACC issues directly, after signing in to Autodesk in the browser. That
-needs an app of your own registered at aps.autodesk.com (type "Desktop,
-Mobile, and Single-Page Web App", callback http://localhost:8917/callback) and
-its Client ID added by the ACC account admin under Custom Integrations.
+creates ACC issues directly. It uses the Autodesk sign-in of the other Dee ACC
+tools (acc_config.json, DeeAccount), so there is nothing extra to set up.
 
 On a phone the rail becomes tabs along the bottom and each panel a sheet that
 pulls up; pinch to zoom, drag two fingers to pan, and walk or fly with the

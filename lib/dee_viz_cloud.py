@@ -4,10 +4,12 @@ dee_viz_cloud
 Autodesk's cloud, for DeeViz: sign in, and create ACC issues from DeeViz's
 issues. It talks to Autodesk Platform Services only.
 
-Signing in happens on Autodesk's own page in the user's browser (3-legged
-OAuth with PKCE, so there is no app secret and DeeViz never sees a
-password). The tokens stay in Revit's memory until it closes; the only
-thing written to disk is the app's Client ID, which is not a secret.
+The sign-in is the one every other Dee ACC tool uses (lib/acc_auth): the same
+Autodesk app from acc_config.json and the same saved login, so whoever is
+signed in there is signed in here, and the other way round. Only the waiting
+for the browser is DeeViz's own, because acc_auth's would freeze Revit until
+the sign-in page comes back. That page is Autodesk's own (3-legged OAuth with
+PKCE): there is no app secret and DeeViz never sees a password.
 
 No Revit API here. All HTTP goes through one function, so the whole module
 runs against a stand-in (tools/checks/test_deeviz_cloud.py).
@@ -25,8 +27,6 @@ import uuid
 from dee_viz_link import close_socket, hang_up, parse_head
 
 BASE = "https://developer.api.autodesk.com"
-CALLBACK_PORT = 8917
-SCOPES = "data:read data:write data:create"
 SIGN_IN_WAIT = 300                      # Autodesk's code lasts five minutes
 _STATUS = {u"Open": u"open", u"In progress": u"in_progress",
            u"Resolved": u"completed", u"Closed": u"closed"}
@@ -86,8 +86,8 @@ def error_text(status, raw):
         said = raw[:200].decode("utf-8", "replace") if raw else u""
     hint = u""
     if status == 403:
-        hint = (u" Check that your ACC admin added this Client ID under Custom Integrations, "
-                u"and that you may create issues in this project.")
+        hint = (u" Check that you may create issues in this project, and that your ACC admin "
+                u"added the Client ID in acc_config.json under Custom Integrations.")
     return u"Autodesk said {0}: {1}{2}".format(status, said or u"no reason", hint)
 
 
@@ -124,6 +124,16 @@ def picture(data_url):
         return ext, base64.b64decode(body.encode("ascii"))
     except Exception:
         return None
+
+
+def local_address(url):
+    """(port, path) of an address on this PC, or None."""
+    for start in (u"http://localhost:", u"http://127.0.0.1:"):
+        if (url or u"").startswith(start):
+            port, _slash, path = url[len(start):].partition(u"/")
+            if port.isdigit():
+                return int(port), u"/" + path
+    return None
 
 
 def net_http(method, url, headers, body):
@@ -184,55 +194,46 @@ def open_browser(url):
 # one user's session
 # ==========================================================================
 class Session(object):
-    def __init__(self, load_id, save_id, load_tokens, save_tokens,
-                 http=None, opener=None, clock=time.time, port=CALLBACK_PORT):
-        self.load_id, self.save_id = load_id, save_id
-        self.load_tokens, self.save_tokens = load_tokens, save_tokens
+    def __init__(self, auth, http=None, opener=None, clock=time.time):
+        self.auth = auth                # lib/acc_auth, or a stand-in
         self.http = http or net_http
         self.opener = opener or open_browser
         self.clock = clock
-        self.port = port
         self.error = u""
         self.url = u""
-        self._pending = None            # (state, verifier, client id)
+        self._pending = None            # (state, verifier, client id, redirect uri)
         self._listener = None
+        self._port, self._path = 0, u"/"
+        self._refused = None            # a token Autodesk will not take
         self._folders = {}
         self._lock = threading.Lock()
 
-    # ---- the app and the sign-in -----------------------------------------
-    @property
-    def callback(self):
-        return "http://localhost:{0}/callback".format(self.port)
+    # ---- the sign-in ------------------------------------------------------
+    def app(self):
+        """(client id, redirect uri) from acc_config.json, or None."""
+        try:
+            client, redirect = self.auth.app_settings()
+        except Exception:
+            return None
+        if not client or not redirect or client.startswith("YOUR_"):
+            return None
+        return client, redirect
 
-    def client_id(self):
-        return (self.load_id() or u"").strip()
-
-    def tokens(self):
-        tokens = self.load_tokens()
-        if tokens and tokens.get("client_id") == self.client_id():
-            return tokens
-        return None
+    def _stored(self):
+        """The saved login, if it can be used without a browser."""
+        with self._lock:      # a refresh token works once: one thread at a time
+            try:
+                token = self.auth.get_access_token(interactive=False, scope=self.auth.SCOPE_CREATE)
+            except Exception:
+                return None
+        return None if token == self._refused else token
 
     def status(self):
-        return {"configured": bool(self.client_id()), "signedIn": self.tokens() is not None,
-                "waiting": self._listener is not None, "error": self.error,
-                "callback": self.callback, "clientId": self.client_id(), "url": self.url}
-
-    def setup(self, client_id):
-        client_id = (client_id or u"").strip()
-        if not 10 <= len(client_id) <= 100 or any(c not in _UNRESERVED for c in client_id):
-            raise CloudError(u"That does not look like a Client ID. Copy it from your app at aps.autodesk.com.")
-        if client_id != self.client_id():
-            self.sign_out()
-            self.save_id(client_id)
-        self.error = u""
-        return self.status()
-
-    def sign_out(self):
-        self.cancel()
-        self.save_tokens(None)
-        self.error = u""
-        return self.status()
+        waiting = self._listener is not None
+        configured = self.app() is not None
+        return {"configured": configured, "waiting": waiting, "error": self.error, "url": self.url,
+                "signedIn": configured and not waiting and self._stored() is not None,
+                "account": self.auth.get_active_account() if configured else u""}
 
     def cancel(self):
         """Stops waiting for the browser."""
@@ -242,26 +243,31 @@ class Session(object):
             close_socket(sock)
 
     def sign_in(self):
-        client = self.client_id()
-        if not client:
-            raise CloudError(u"Save the app's Client ID first.")
+        app = self.app()
+        if app is None:
+            raise CloudError(u"This PC has no acc_config.json, which Dee's ACC tools sign in with.")
+        client, redirect = app
+        address = local_address(redirect)
+        if address is None:
+            raise CloudError(u"The redirect_uri in acc_config.json has to start with http://localhost:")
         self.cancel()
+        port, self._path = address
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
-            sock.bind(("127.0.0.1", self.port))
+            sock.bind(("127.0.0.1", port))
         except Exception:
             close_socket(sock)
             raise CloudError(u"Port {0} is in use on this PC, so the sign-in cannot come back. "
-                             u"Close other sign-in windows and try again.".format(self.port))
+                             u"Close other sign-in windows and try again.".format(port))
         sock.listen(4)
         sock.settimeout(1.0)
-        self.port = sock.getsockname()[1]
+        self._port = sock.getsockname()[1]
         verifier = _b64url(os.urandom(48))
         state = uuid.uuid4().hex
-        self._pending = (state, verifier, client)
+        self._pending = (state, verifier, client, redirect)
         self.url = u"{0}/authentication/v2/authorize?{1}".format(BASE, query([
-            ("response_type", "code"), ("client_id", client), ("redirect_uri", self.callback),
-            ("scope", SCOPES), ("state", state), ("code_challenge", challenge_of(verifier)),
+            ("response_type", "code"), ("client_id", client), ("redirect_uri", redirect),
+            ("scope", self.auth.SCOPES), ("state", state), ("code_challenge", challenge_of(verifier)),
             ("code_challenge_method", "S256")]))
         self.error = u""
         self._listener = sock
@@ -307,8 +313,8 @@ class Session(object):
                 return
             data += piece
         method, path, params, headers = parse_head(data.partition(b"\r\n\r\n")[0].decode("latin-1"))
-        ours = headers.get("host") in ("localhost:{0}".format(self.port), "127.0.0.1:{0}".format(self.port))
-        if method != "GET" or path != "/callback" or not ours:
+        ours = headers.get("host") in ("localhost:{0}".format(self._port), "127.0.0.1:{0}".format(self._port))
+        if method != "GET" or path.rstrip("/") != self._path.rstrip("/") or not ours:
             client.sendall(_page(404, u"Nothing here."))
             return
         # an old tab coming back must not end the sign-in that is under way
@@ -328,47 +334,40 @@ class Session(object):
                 params.get("error_description") or params.get("error") or u"no code came back")
             return False, self.error
         try:
-            self._token_request(pending[2], [("grant_type", "authorization_code"), ("code", params["code"]),
-                                             ("redirect_uri", self.callback), ("code_verifier", pending[1])])
+            status, raw = self.http(
+                "POST", BASE + "/authentication/v2/token", {"Content-Type": "application/x-www-form-urlencoded"},
+                query([("client_id", pending[2]), ("grant_type", "authorization_code"), ("code", params["code"]),
+                       ("redirect_uri", pending[3]), ("code_verifier", pending[1])]).encode("ascii"))
+            if status != 200:
+                raise CloudError(error_text(status, raw), status)
+            self.auth.save_login(json.loads(raw.decode("utf-8")))
         except Exception as err:
             self.error = u"{0}".format(err)
             return False, self.error
-        self.error = u""
+        self.error, self._refused = u"", None
         return True, u"Signed in. You can close this tab and go back to DeeViz."
 
-    def _token_request(self, client, pairs):
-        status, raw = self.http("POST", BASE + "/authentication/v2/token",
-                                {"Content-Type": "application/x-www-form-urlencoded"},
-                                query([("client_id", client)] + pairs).encode("ascii"))
-        if status != 200:
-            raise CloudError(error_text(status, raw), status)
-        data = json.loads(raw.decode("utf-8"))
-        self.save_tokens({"client_id": client, "access": data["access_token"],
-                          "refresh": data.get("refresh_token"),
-                          "expires": self.clock() + float(data.get("expires_in") or 3600)})
-
-    def access_token(self, renew=False):
-        with self._lock:
-            tokens = self.tokens()
-            if tokens is None:
+    def access_token(self, refused=None):
+        """The saved login's token; with `refused`, a newer one than that."""
+        if refused is None:
+            token = self._stored()
+            if token is None:
                 raise CloudError(u"Sign in to Autodesk first.", 401)
-            if not renew and self.clock() < tokens["expires"] - 60:
-                return tokens["access"]
-            try:
-                self._token_request(tokens["client_id"], [("grant_type", "refresh_token"),
-                                                          ("refresh_token", tokens.get("refresh"))])
-            except CloudError as err:
-                if err.status:
-                    self.save_tokens(None)
-                    raise CloudError(u"Your Autodesk sign-in has expired. Sign in again.", 401)
-                raise
-            return self.tokens()["access"]
+            return token
+        with self._lock:
+            token = self.auth.renew_access_token(scope=self.auth.SCOPE_CREATE)
+        if not token or token == refused:
+            self._refused = refused
+            raise CloudError(u"Your Autodesk sign-in has expired. Sign in again.", 401)
+        return token
 
     # ---- calls -----------------------------------------------------------
     def api(self, method, url, body=None, region=None, kind="application/json"):
         data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
-        for turn in (0, 1):
-            headers = {"Authorization": "Bearer " + self.access_token(renew=turn == 1), "Accept": kind}
+        token = None
+        for _turn in (0, 1):
+            token = self.access_token(refused=token)
+            headers = {"Authorization": "Bearer " + token, "Accept": kind}
             if data is not None:
                 headers["Content-Type"] = kind
             if region and region != "US":
@@ -376,6 +375,8 @@ class Session(object):
             status, raw = self.http(method, url if url.startswith("https:") else BASE + url, headers, data)
             if status != 401:
                 break
+        if status == 401:
+            self._refused = token          # offer the sign-in again
         if status >= 300:
             raise CloudError(error_text(status, raw), status)
         return json.loads(raw.decode("utf-8")) if raw else {}

@@ -141,20 +141,57 @@ class Autodesk(object):
         return 404, b"{}"
 
 
+def free_port():
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    link.close_socket(probe)       # plain close() keeps the port under IronPython
+    return port
+
+
+class Login(object):
+    """stands in for lib/acc_auth: the app in acc_config.json and the login
+    every Dee ACC tool shares"""
+    SCOPES = "data:read data:write data:create account:read"
+    SCOPE_CREATE = "data:create"
+
+    def __init__(self, port=None):
+        self.client = u"abcDEF123456789"
+        self.redirect = u"http://localhost:{0}/".format(port or free_port())
+        self.token, self.newer, self.saved, self.asked = None, None, [], []
+
+    def app_settings(self):
+        if self.client is None:
+            raise Exception("acc_config.json not found")
+        return self.client, self.redirect
+
+    def get_active_account(self):
+        return "work"
+
+    def get_access_token(self, interactive=True, scope=None, **_kw):
+        assert not interactive, "DeeViz must never make acc_auth open a browser and block"
+        self.asked.append(scope)
+        if self.token is None:
+            raise Exception("not signed in")
+        return self.token
+
+    def renew_access_token(self, scope=None):
+        if self.newer:
+            self.token, self.newer = self.newer, None
+        return self.token
+
+    def save_login(self, answer):
+        self.saved.append(answer)
+        self.token = answer["access_token"]
+
+
 class Box(object):
-    """what Revit keeps: the Client ID on disk, the tokens in memory"""
+    """one window's session on a stand-in login"""
     def __init__(self):
-        self.client, self.tokens, self.now, self.opened = u"", None, 1000.0, []
+        self.login, self.now, self.opened = Login(), 1000.0, []
 
-    def session(self, http, port=0):
-        def save_id(value):
-            self.client = value
-
-        def save_tokens(value):
-            self.tokens = None if value is None else json.loads(json.dumps(value))
-
-        return cloud.Session(lambda: self.client, save_id, lambda: self.tokens, save_tokens,
-                             http=http, opener=self.opened.append, clock=lambda: self.now, port=port)
+    def session(self, http):
+        return cloud.Session(self.login, http=http, opener=self.opened.append, clock=lambda: self.now)
 
 
 def parts(url):
@@ -171,29 +208,35 @@ def until(test):
 
 def signing_in():
     autodesk, box = Autodesk(), Box()
-    session = box.session(autodesk)
-    check("sign-in: asks for the Client ID first",
-          u"Client ID" in raised(session.sign_in) and not session.status()["configured"]
-          and u"Client ID" in raised(lambda: session.setup(u"no <spaces> here"))
-          and u"Client ID" in raised(lambda: session.setup(u"short")))
-    session.setup(u"  abcDEF123456789  ")
-    check("sign-in: the Client ID is saved", box.client == u"abcDEF123456789" and session.status()["configured"])
+    session, login = box.session(autodesk), box.login
+    login.client = None
+    check("sign-in: without acc_config.json it says so, and offers nothing",
+          not session.status()["configured"] and u"acc_config.json" in raised(session.sign_in))
+    login.client = u"YOUR_APS_CLIENT_ID"
+    check("sign-in: the untouched example config does not count", not session.status()["configured"])
+    login.client = u"abcDEF123456789"
+    login.token = "from-another-tool"
+    check("sign-in: someone signed in with another Dee tool is signed in here",
+          session.status()["signedIn"] and session.status()["account"] == "work"
+          and session.access_token() == "from-another-tool" and box.opened == []
+          and login.asked[-1] == login.SCOPE_CREATE)
+    login.token = None
 
     status = session.sign_in()
     asked = parts(box.opened[-1])
-    check("sign-in: the browser goes to Autodesk with PKCE and no secret",
+    check("sign-in: the browser goes to Autodesk with Dee's own app, PKCE and no secret",
           box.opened[-1].startswith(cloud.BASE + "/authentication/v2/authorize?") and status["waiting"]
-          and asked["response_type"] == "code" and asked["client_id"] == u"abcDEF123456789"
-          and asked["code_challenge_method"] == "S256" and asked["scope"] == cloud.SCOPES
-          and asked["redirect_uri"] == u"http://localhost:{0}/callback".format(session.port)
-          and "secret" not in box.opened[-1])
-    port = session.port
+          and asked["response_type"] == "code" and asked["client_id"] == login.client
+          and asked["code_challenge_method"] == "S256" and asked["scope"] == login.SCOPES
+          and asked["redirect_uri"] == login.redirect and "secret" not in box.opened[-1])
+    port = cloud.local_address(login.redirect)[0]
+    host = "localhost:{0}".format(port)
     check("sign-in: other requests to the waiting port get nothing",
-          "404" in get(port, "/favicon.ico") and "404" in get(port, "/callback?code=x", "evil.example"))
-    reply = get(port, "/callback?code=stolen&state=wrong")
+          "404" in get(port, "/favicon.ico", host) and "404" in get(port, "/?code=x", "evil.example"))
+    reply = get(port, "/?code=stolen&state=wrong", host)
     check("sign-in: a wrong state is refused and the wait goes on",
-          "out of date" in reply and box.tokens is None and session.status()["waiting"])
-    reply = get(port, "/callback?code=CODE1&state={0}".format(asked["state"]))
+          "out of date" in reply and login.token is None and session.status()["waiting"])
+    reply = get(port, "/?code=CODE1&state={0}".format(asked["state"]), host)
     check("sign-in: the browser is told it worked", "200 OK" in reply and "Signed in" in reply)
     check("sign-in: done, and no longer waiting",
           until(lambda: not session.status()["waiting"]) and session.status()["signedIn"])
@@ -202,36 +245,46 @@ def signing_in():
     check("sign-in: the code is exchanged with the matching verifier and no Authorization header",
           method == "POST" and url.endswith("/token") and sent["code"] == "CODE1"
           and sent["grant_type"] == "authorization_code" and "Authorization" not in headers
+          and sent["redirect_uri"] == login.redirect
           and cloud.challenge_of(str(sent["code_verifier"])) == asked["code_challenge"]
           and 43 <= len(sent["code_verifier"]) <= 128)
+    check("sign-in: the login is handed to the other tools",
+          len(login.saved) == 1 and login.saved[0]["refresh_token"] == "refresh1")
     check("sign-in: no token is ever in what the window is told",
           "access1" not in json.dumps(session.status()) and "refresh1" not in json.dumps(session.status()))
 
-    check("token: used while fresh", session.access_token() == "access1")
-    box.now += 3600
-    check("token: renewed when old, with the newest refresh token",
-          session.access_token() == "access2" and box.tokens["refresh"] == "refresh2"
-          and parts("?" + autodesk.calls[-1][3].decode("ascii"))["refresh_token"] == "refresh1")
-    box.now += 3600
-    autodesk.fail["/token"] = lambda m, b: (400, {"error_description": "expired"})
-    check("token: a refused renewal signs out", u"Sign in again" in raised(session.access_token)
-          and box.tokens is None and not session.status()["signedIn"])
-    autodesk.fail.clear()
-
+    login.token = None
     session.sign_in()
     asked = parts(box.opened[-1])
-    get(session.port, "/callback?error=access_denied&state={0}".format(asked["state"]))
+    get(port, "/?error=access_denied&state={0}".format(asked["state"]), host)
     check("sign-in: a refusal at Autodesk is reported",
           until(lambda: not session.status()["waiting"]) and "access_denied" in session.status()["error"]
           and not session.status()["signedIn"])
     session.sign_in()
     session.cancel()
     check("sign-in: can be given up", not session.status()["waiting"])
+    login.redirect = u"https://example.com/back"
+    check("sign-in: only comes back to this PC", u"localhost" in raised(session.sign_in))
+
+
+def refused_token():
+    autodesk, box = Autodesk(), Box()
+    session, login = signed_in(autodesk, box), box.login
+    autodesk.fail["/hubs"] = lambda m, b: ((401, {"detail": "expired"}) if len(autodesk.calls) == 1 else (0, None))
+    login.newer = "b"
+    check("token: a refused one is renewed once and the call made again",
+          session.hubs()[0]["name"] == "Office" and len(autodesk.calls) == 2
+          and autodesk.calls[-1][2]["Authorization"] == "Bearer b")
+    autodesk.fail["/hubs"] = lambda m, b: (401, {"detail": "expired"})
+    check("token: with nothing newer the sign-in is offered again",
+          u"Sign in again" in raised(session.hubs) and not session.status()["signedIn"])
+    login.token = "c"
+    check("token: a later sign-in from any tool is taken", session.status()["signedIn"]
+          and session.access_token() == "c")
 
 
 def signed_in(autodesk, box):
-    box.client, box.tokens = u"abcDEF123456789", {"client_id": u"abcDEF123456789", "access": "a", "refresh": "r",
-                                                  "expires": box.now + 3000}
+    box.login.token = "a"
     return box.session(autodesk)
 
 
@@ -306,7 +359,7 @@ def creating():
           [r["ok"] for r in result] == [False, False, False] and len(autodesk.calls) == before + 1
           and "no access" in result[2]["error"])
     check("issue: nothing without a type", u"type" in raised(lambda: session.create_issues({"project": "b.p"})))
-    box.tokens = None
+    box.login.token = None
     check("issue: nothing when not signed in",
           u"Sign in" in raised(lambda: session.issue_types("b.proj")))
 
@@ -330,7 +383,10 @@ def through_the_line():
     check("line: types and project name",
           call("GET", "/cloud/types", {"project": "b.proj"})[1]["types"][0]["id"] == "sub1"
           and call("GET", "/cloud/project", {"hub": "b.hub", "project": "b.proj"})[1]["name"] == "Tower")
-    check("line: changes only by POST", call("GET", "/cloud/signout")[0] == 400 and box.tokens is not None)
+    check("line: changes only by POST", call("GET", "/cloud/signin")[0] == 400 and box.opened == [])
+    check("line: it cannot sign the other tools out, or change their app",
+          call("POST", "/cloud/signout")[0] == 400 and call("POST", "/cloud/setup", data={"clientId": "z" * 12})[0] == 400
+          and box.login.token == "a")
     status, made = call("POST", "/cloud/issues", data={"project": "b.proj", "subtype": "sub1",
                                                        "items": [ITEM]})
     until(lambda: call("GET", "/job", {"id": made["job"]})[1]["state"] != "working")
@@ -342,11 +398,39 @@ def through_the_line():
     check("line: one run at a time",
           call("POST", "/cloud/issues", data={"project": "b.proj", "subtype": "sub1", "items": []})[0] == 400)
     line._creating = False
-    check("line: sign out", call("POST", "/cloud/signout")[1]["signedIn"] is False and box.tokens is None)
-    check("line: the Client ID", call("POST", "/cloud/setup", data={"clientId": "zzzzzzzzzzzz"})[0] == 200
-          and box.client == u"zzzzzzzzzzzz")
     line.cloud = None
     check("line: without the cloud part, a plain answer", call("GET", "/cloud/status")[0] == 400)
+
+
+# ---- with the real lib/acc_auth (IronPython) --------------------------------
+def shared_with_the_other_tools():
+    import shutil
+    import tempfile
+    import acc_auth
+    folder = tempfile.mkdtemp(prefix="dee_viz_login_")
+    cache = os.path.join(folder, "token.json")
+    kept = acc_auth._token_cache_path, acc_auth._load_config, acc_auth.get_active_account
+    port = free_port()
+    acc_auth._token_cache_path = lambda account: cache
+    acc_auth._load_config = lambda: {"client_id": "cid1234567890",
+                                     "redirect_uri": "http://localhost:{0}/".format(port)}
+    acc_auth.get_active_account = lambda: "work"
+    try:
+        autodesk, opened = Autodesk(), []
+        session = cloud.Session(acc_auth, http=autodesk, opener=opened.append)
+        check("shared: nobody signed in yet", session.status()["configured"] and not session.status()["signedIn"])
+        session.sign_in()
+        get(port, "/?code=CODE1&state={0}".format(parts(opened[-1])["state"]), "localhost:{0}".format(port))
+        until(lambda: not session.status()["waiting"])
+        check("shared: a sign-in in DeeViz is the other tools' sign-in too",
+              acc_auth.get_access_token(interactive=False, scope=acc_auth.SCOPE_CREATE) == "access1")
+        acc_auth._save_token({"access_token": "tool", "expires_in": 3000}, "work")
+        check("shared: and theirs is DeeViz's", session.status()["signedIn"] and session.access_token() == "tool")
+        check("shared: app settings", acc_auth.app_settings() == ("cid1234567890",
+                                                                 "http://localhost:{0}/".format(port)))
+    finally:
+        acc_auth._token_cache_path, acc_auth._load_config, acc_auth.get_active_account = kept
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 # ---- the real .NET calls (IronPython) --------------------------------------
@@ -406,13 +490,15 @@ def net_calls():
 
 
 signing_in()
+refused_token()
 reading()
 creating()
 through_the_line()
 if IRONPYTHON:
+    shared_with_the_other_tools()
     net_calls()
 else:
-    print("skip  .NET web calls (need IronPython)")
+    print("skip  lib/acc_auth and .NET web calls (need IronPython)")
 
 print("")
 print("all passed" if not FAILED else "FAILED: " + ", ".join(FAILED))
