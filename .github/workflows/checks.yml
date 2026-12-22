@@ -36,6 +36,9 @@ jobs:
       - name: Self-calls in window classes
         run: python tools/checks/check_self_calls.py
 
+      - name: Calls into lib/ that cannot work
+        run: python tools/checks/check_lib_calls.py
+
       - name: Every tool has an access category
         run: python tools/checks/check_tool_categories.py
 

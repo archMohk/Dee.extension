@@ -57,6 +57,7 @@ jobs:
       - run: python tools/checks/check_bundles.py
       - run: python tools/checks/check_iss.py
       - run: python tools/checks/check_self_calls.py
+      - run: python tools/checks/check_lib_calls.py
       - run: python tools/checks/check_tool_categories.py
       - run: python tools/checks/check_wpf_imports.py
 

@@ -656,7 +656,7 @@ def send_view(uiapp, doc, data):
                 if core.to_text(core.element_name(v)) == wanted and not v.IsLocked]
 
     active = uidoc.ActiveGraphicalView
-    view = reader.pick_view(active if open_to_change(active) else None,
+    view = reader.pick_open_view(active if open_to_change(active) else None,
                             [v for v, _tab in reader.three_d_tabs(doc, uidoc) if open_to_change(v)],
                             name, lambda v: reader.made_by_deeviz(doc, v))
     view = view or (named(name) or [None])[0]

@@ -631,7 +631,7 @@ def read_ifc_guids(doc, scene):
 
 # ---- "Match Revit": what the 3D view in Revit shows now ------------------
 
-def pick_view(active, open_views, named, is_own):
+def pick_open_view(active, open_views, named, is_own):
     """The Revit 3D view to copy: the one being worked in; else, among those
     open in tabs, the one DeeViz was opened from, then one DeeViz did not
     make itself. None when no 3D view is open."""
@@ -862,7 +862,7 @@ def match_view(uiapp, doc, name, scene_origin):
     tabs = three_d_tabs(doc, uidoc)
     if not (isinstance(active, View3D) and not active.IsTemplate):
         active = None
-    view = pick_view(active, [v for v, _tab in tabs], name, lambda v: made_by_deeviz(doc, v))
+    view = pick_open_view(active, [v for v, _tab in tabs], name, lambda v: made_by_deeviz(doc, v))
     if view is None:
         closed = [v for v in core.list_3d_views(doc)
                   if core.to_text(core.element_name(v)) == name]

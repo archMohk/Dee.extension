@@ -603,11 +603,11 @@ class _Rule(object):
 own = _Live(3, "Issue 001")
 shared, mine, clip = _Live(1, "{3D}"), _Live(2, "{3D - sara}"), _Live(4, "Lobby")
 made = lambda v: v is own
-check("match: the view being worked in wins", viz.pick_view(clip, [shared, mine], "{3D - sara}", made) is clip)
-check("match: else the one DeeViz came from", viz.pick_view(None, [shared, mine], "{3D - sara}", made) is mine)
-check("match: else one DeeViz did not make", viz.pick_view(None, [own, shared], "gone", made) is shared)
-check("match: else whatever 3D view is open", viz.pick_view(None, [own], "gone", made) is own)
-check("match: no 3D view open", viz.pick_view(None, [], "gone", made) is None)
+check("match: the view being worked in wins", viz.pick_open_view(clip, [shared, mine], "{3D - sara}", made) is clip)
+check("match: else the one DeeViz came from", viz.pick_open_view(None, [shared, mine], "{3D - sara}", made) is mine)
+check("match: else one DeeViz did not make", viz.pick_open_view(None, [own, shared], "gone", made) is shared)
+check("match: else whatever 3D view is open", viz.pick_open_view(None, [own], "gone", made) is own)
+check("match: no 3D view open", viz.pick_open_view(None, [], "gone", made) is None)
 
 frame = viz.frame_of((0, 0, 0), (10, 0, 6), (0, 1, 0), (0, 0, 1), (1.0, 0.0, 0.0))
 check("match: what a tab shows, in metres",
@@ -906,6 +906,75 @@ def _send_checks():
 
 
 _send_checks()
+
+def press_button():
+    """script.py and config.py as pyRevit runs them, up to the reading of the
+    model. Testing the functions one by one missed that the button itself had
+    stopped working."""
+    alerts, opened = [], []
+    fakes = dict((name, types.ModuleType(name)) for name in
+                 ("pyrevit", "pyrevit.forms", "dee_branding", "deew_settings", "dee_telemetry"))
+    fakes["pyrevit"].forms = fakes["pyrevit.forms"]
+    fakes["pyrevit.forms"].alert = lambda message, **kwargs: alerts.append(message)
+    fakes["dee_branding"].DeeBrandedWindow = object
+    fakes["deew_settings"].load = lambda key, default=None: default
+    fakes["dee_telemetry"].check_access = lambda tool: None
+
+    class Shown(db.View3D):
+        IsTemplate, Name = False, u"{3D}"
+
+    active, default = Shown(), Shown()
+
+    def revit(view):
+        doc = _Named("tower", IsFamilyDocument=False)
+        return _Named("", ActiveUIDocument=_Named("", Document=doc, ActiveView=view),
+                      Application=_Named("", Username=u"sara"))
+
+    class Window(object):
+        def __init__(self, _xaml, _views, current):
+            self.chosen, self.settings, self.wants_import = current, {}, False
+
+        def ShowDialog(self):
+            pass
+
+    had = dict((name, sys.modules.get(name)) for name in fakes)
+    real = viz.run_with_ui, viz.core.list_3d_views, viz.core.element_name
+    sys.modules.update(fakes)
+    viz.run_with_ui = lambda doc, view, settings: opened.append(view)
+    viz.core.list_3d_views = lambda doc: [default]
+    viz.core.element_name = lambda view: view.Name
+
+    def press(script, view):
+        path = os.path.join(BUTTON, script)
+        source = re.sub(r"^#.*coding.*\n", "\n", read(path))
+        scope = {"__file__": path, "__name__": script[:-3], "__revit__": _Named("", ActiveUIDocument=None)}
+        try:
+            if script == "config.py":
+                # loaded with no project, then pressed with the real window stood in for
+                exec(compile(source, path, "exec"), scope)
+                scope.update({"__revit__": revit(view), "DeeVizOptions": Window})
+                scope["main"]()
+            else:
+                scope["__revit__"] = revit(view)
+                exec(compile(source, path, "exec"), scope)
+        except Exception as error:
+            print("      {0}: {1}".format(script, error))
+        return opened.pop() if opened else None
+
+    try:
+        check("press: DeeViz opens the 3D view in front", press("script.py", active) is active)
+        check("press: from a plan it opens the default 3D view", press("script.py", object()) is default)
+        check("press: Shift+Click opens too", press("config.py", active) is active)
+    finally:
+        viz.run_with_ui, viz.core.list_3d_views, viz.core.element_name = real
+        for name, module in had.items():
+            if module is None:
+                del sys.modules[name]
+            else:
+                sys.modules[name] = module
+
+
+press_button()
 
 def script_errors():
     """what node says about the viewer's scripts; empty when they parse"""

@@ -36,6 +36,7 @@ Each documented tool has a help page in `docs/pages/<ToolName>.html`.
 python tools/checks/check_bundles.py
 python tools/checks/check_iss.py
 python tools/checks/check_self_calls.py
+python tools/checks/check_lib_calls.py
 python tools/checks/test_schedule_core.py
 ```
 
