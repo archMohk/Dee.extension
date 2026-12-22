@@ -24,6 +24,11 @@ angle, zoom or lens, section box, and what is hidden there. Send to Revit does
 the reverse, in one undoable step, with a temporary hide; a view of yours is
 never switched between flat and perspective ("3Dee DeeViz View" is used).
 
+Plan is a floor plan of any level, with the height of the cut and the depth of
+view adjustable and what is cut filled black. A comment or issue made in a plan
+opens in it again. Draw, on a comment or issue card, puts pen strokes, lines,
+arrows, boxes and text on its saved picture, with undo and an eraser.
+
 Parameter checks a list of parameters against the model: preset 1 is Dubai BIM
 Parameters, then every parameter the model has, then any Excel list you load.
 It works in three steps: check, add the parameters the model does not have (as

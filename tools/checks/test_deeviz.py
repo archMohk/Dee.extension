@@ -1067,7 +1067,7 @@ def sections_and_revit():
              "sectionClipped", "sectionBounds", "v3dot", "v3len", "v3norm", "v3cross", "facePlane", "planePoints", "planeBox",
              "planeOutline", "gone", "sentMap", "noteGone", "removal", "forget", "toModel", "fromModel",
              "sectionShifted", "cameraToModel", "cameraFromModel", "regionOf", "revitIssue", "numberNotes",
-             "revitNote", "signature", "revitItems", "pendingItems", "markSent", "readFromModel")
+             "revitNote", "signature", "revitItems", "pendingItems", "markSent", "readFromModel", "pictureOf")
     script = u"""
 var KEPT = {}, MAX_BOXES = 8, MAX_PLANES = 8, ORIGIN = [100, 200, 0];
 function stored(k, d){ return k in KEPT ? JSON.parse(KEPT[k]) : d; }
@@ -1080,6 +1080,7 @@ var SECTIONS = { list:[] }, CLIPNOW = { boxes:[], lo:null, hi:null, cutting:fals
 var ISSUES = { list:[] }, NOTES = { list:[] };
 var LINK = {}, REMOVED = [], VIZ = {};
 function removeFromRevit(item){ REMOVED.push(item); }
+function dropBase(){}
 function validNote(n){ return !!n; }
 function validIssue(i){ return !!i; }
 function cleanIssue(i){ return i; }
@@ -1195,6 +1196,145 @@ console.log(JSON.stringify(out));
           out["tidy"] == [["c9", False], ["i9", True]] and out["read"] == 1)
 
 
+def plan_view():
+    """the floor plan: what it cuts, what is under the pointer, how it is saved"""
+    names = ("v3add", "v3sub", "v3mul", "v3dot", "v3len", "v3norm", "v3cross", "clamp", "isPoint3", "shiftOf",
+             "validSection", "sectionShifted", "toModel", "fromModel", "cameraToModel", "cameraFromModel",
+             "regionOf", "nearestLevel", "planCrosses", "planLevelZ", "planTop", "planFloor", "rayTriangle",
+             "vert", "faceNormal", "cutUnder")
+    skip = re.search(r"^var PLAN_SKIP = .*$", template, re.M).group(0)
+    script = u"""
+var ORIGIN = [100, 200, 10], MAX_BOXES = 8, MAX_PLANES = 8;
+var bmin = [0,0,0], bmax = [20,10,8];
+function keyIndex(){ return new Map(); }
+var LEVELS = [{ n:"L1", z:0 }, { n:"L2", z:3.5 }, { n:"Roof", z:7 }];
+var PLAN = { on:true, level:1, cut:1.2, depth:0.5, cross:null };
+var els = [], vis = [], eboxF = [], elemParts = [], parts = [], pos = [];
+function clipped(x, y, z){ return z > 1000; }
+function cutZ(){ return planTop(); }
+/* a closed box, its faces looking outwards */
+function solid(x0, y0, z0, x1, y1, z1){
+  var p = [];
+  for (var i = 0; i < 8; i++) p.push([i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0]);
+  var start = pos.length/9;
+  [[0,2,3,1],[4,5,7,6],[0,1,5,4],[2,6,7,3],[0,4,6,2],[1,3,7,5]].forEach(function(f){
+    [f[0],f[1],f[2],f[0],f[2],f[3]].forEach(function(k){ pos.push(p[k][0], p[k][1], p[k][2]); });
+  });
+  var part = parts.length/4;
+  parts.push(els.length, 0, start, 12);
+  elemParts.push([part]); eboxF.push(x0, y0, z0, x1, y1, z1); vis.push(1); els.push(1);
+}
+""" + skip + u"\n" + u"\n".join(one_function(n) for n in names) + u"""
+var out = {};
+solid(0, 0, 3.5, 10, 8, 6.5);              /* 0: a big solid through the cut */
+solid(2, 2, 3.5, 2.4, 2.4, 7);             /* 1: a column inside it */
+solid(12, 0, 3.5, 14, 2, 4);               /* 2: below the cut */
+PLAN.cross = [1, 1, 0];
+var down = [0, 0, -1], at = function(x, y){ return cutUnder([x, y, 30], down); };
+out.under = [at(5, 5), at(2.2, 2.2), at(13, 1), at(11, 5)].map(function(h){ return h ? h.el : null; });
+out.hit = at(5, 5).p;
+out.other = [cutUnder([5,5,4], down), cutUnder([5,5,30], [0,0,1]), cutUnder([5,5,30], [0.6,0,-0.8])];
+vis[1] = 0;
+out.hidden = at(2.2, 2.2).el;
+out.crosses = [planCrosses([3, 7], "Walls", 4.7), planCrosses([0, 3], "Walls", 4.7),
+               planCrosses([5, 7], "Walls", 4.7), planCrosses([0, 7], "Topography", 4.7),
+               planCrosses([0, 7], "Toposolid", 4.7), planCrosses([0, 7], "Planting", 4.7),
+               planCrosses([0, 7], "Import Symbol", 4.7), planCrosses([0, 7], "site.dwg", 4.7)];
+out.level = [nearestLevel(-9), nearestLevel(1.8), nearestLevel(3.4), nearestLevel(99)];
+out.span = [planFloor(), planTop()];
+var cam = { mode:"orbit", eye:[1,1,30], yaw:1.5708, pitch:-1.5708, dist:20, fov:55, ortho:true, o:[100,200,10],
+            plan:{ z:3.5, cut:1.2, depth:0.5 } };
+var there = cameraToModel(cam);
+ORIGIN = [90, 190, 0];                     /* the same model, opened again */
+out.kept = [there.plan, cameraFromModel(there).plan];
+out.region = regionOf({ els:[], p:[5,4,4], o:[100,200,10], cam:cam });
+console.log(JSON.stringify(out));
+"""
+    out = json.loads(run_node(script))
+    check("plan: a click on the black fill picks what is cut, the smallest first",
+          out["under"] == [0, 1, None, None] and out["hit"] == [5, 5, 4.7] and out["hidden"] == 0)
+    check("plan: nothing is picked from under the cut, upwards or on a slant",
+          out["other"] == [None, None, None])
+    check("plan: only what the cut goes through is filled, never land, planting or imports",
+          out["crosses"] == [True, False, False, False, False, False, False, False])
+    check("plan: levels and heights", out["level"] == [0, 1, 1, 2] and close(out["span"], [3.0, 4.7]))
+    check("plan: a saved view keeps its plan in the model's own coordinates",
+          out["kept"][0] == {"z": 13.5, "cut": 1.2, "depth": 0.5} and out["kept"][1]["z"] == 13.5)
+    check("plan: a comment made in a plan cuts its Revit view at the same heights",
+          close([out["region"][2], out["region"][5]], [13.0, 14.7]))
+
+
+def drawing():
+    """drawing on the picture of a comment or issue"""
+    names = ("v3add", "clamp", "safeImage", "mkShape", "mkDraw", "mkHit", "baseFits", "pictureOf", "isPoint3",
+             "toModel", "signature", "revitNote")
+    script = u"""
+var ORIGIN = [0,0,0];
+function cameraToModel(c){ return c; }
+function regionOf(){ return null; }
+""" + u"\n".join(one_function(n) for n in names) + u"""
+var out = {};
+var line = { t:"line", c:"#e5322d", w:0.006, a:[0.1,0.5], b:[0.9,0.5] };
+var box = { t:"box", c:"#111111", w:0.006, a:[0.2,0.2], b:[0.8,0.8] };
+var text = { t:"text", c:"#ffffff", f:0.05, a:[0.1,0.1], s:"Fix this" };
+var dot = { t:"pen", c:"#1d6fe8", w:0.006, pts:[[0.5,0.5]] };
+out.valid = [line, box, text, dot].map(mkShape);
+out.invalid = [null, {}, { t:"line", c:"red", w:1, a:[0,0], b:[1,1] }, { t:"pen", c:"#000000", w:0.01, pts:[] },
+               { t:"pen", c:"#000000", w:0.01, pts:[["a",0]] }, { t:"text", c:"#000000", a:[0,0], s:"x" },
+               { t:"blob", c:"#000000", a:[0,0] }].map(mkShape);
+function hit(shape, x, y){ return mkHit(shape, x, y, 1000, 500, 8); }
+out.line = [hit(line, 500, 252), hit(line, 500, 290), hit(line, 40, 250)];
+out.box = [hit(box, 200, 250), hit(box, 500, 100), hit(box, 500, 250)];
+out.text = [hit(text, 150, 70), hit(text, 600, 70)];
+out.dot = [hit(dot, 505, 250), hit(dot, 560, 250)];
+var did = [];
+var g = new Proxy({}, { get:function(t, k){ return k in t ? t[k] : function(){ did.push(k); }; },
+                        set:function(t, k, v){ t[k] = v; return true; } });
+[line, { t:"arrow", c:"#e5322d", w:0.006, a:[0,0], b:[1,1] }, box, text, dot].forEach(function(x){
+  did = []; mkDraw(g, x, 1000, 500);
+  (out.drawn = out.drawn || []).push(did.filter(function(k){ return k !== "beginPath"; }).join(" "));
+});
+var pic = "data:image/jpeg;base64,AA", rec = { pic:pic, over:"" };
+out.base = [baseFits({}, rec), baseFits({ ink:"t1", marks:[] }, rec), baseFits({ ink:"t1" }, rec),
+            baseFits({ ink:"t1", marks:[], over:"t0" }, rec), baseFits({ ink:"t1", marks:[], over:"t0" },
+            { pic:pic, over:"t0" }), baseFits({}, null), baseFits({}, { pic:"javascript:1" })];
+var mine = { img:pic + "BIG", thumb:pic + "T", marks:[line], ink:"t1" };
+out.same = pictureOf({}, { img:pic + "T", ink:"t1" }, mine);
+out.theirs = pictureOf({}, { img:pic + "NEW", ink:"t2" }, mine);
+out.none = pictureOf({}, { img:"", ink:"t2" }, mine);
+out.fresh = pictureOf({}, { img:pic }, null);
+var note = { id:"n", p:[1,2,3], text:"a", img:pic, at:"x", cam:null };
+var before = signature(revitNote(note));
+note.thumb = pic + "T"; note.img = pic + "BIG"; note.ink = "t1";
+var sent = revitNote(note);
+out.sent = [sent.img, sent.ink];
+out.pending = [before !== signature(sent), before === signature(Object.assign({}, sent, { ink:"" }))];
+console.log(JSON.stringify(out));
+"""
+    out = json.loads(run_node(script))
+    pic = u"data:image/jpeg;base64,AA"
+    check("drawing: only whole shapes are taken", out["valid"] == [True] * 4 and out["invalid"] == [False] * 7)
+    check("drawing: the eraser finds lines, box edges, text and dots, not empty room",
+          out["line"] == [True, False, False] and out["box"] == [True, True, False]
+          and out["text"] == [True, False] and out["dot"] == [True, False])
+    check("drawing: each shape is drawn, the arrow with its head",
+          out["drawn"] == [u"moveTo lineTo stroke", u"moveTo lineTo moveTo lineTo moveTo lineTo stroke",
+                           u"rect stroke", u"strokeText fillText", u"moveTo lineTo stroke"])
+    check("drawing: the clean picture is only used when the shapes are all known",
+          out["base"] == [True, True, False, False, True, False, False])
+    check("drawing: the same drawing back from Revit keeps our sharp, editable copy",
+          out["same"]["img"] == pic + u"BIG" and len(out["same"]["marks"]) == 1
+          and out["theirs"] == {"img": pic + u"NEW", "ink": u"t2"} and out["none"]["img"] == pic + u"BIG"
+          and out["fresh"] == {"img": pic})
+    check("drawing: Revit gets the small drawn picture and hears that it changed",
+          out["sent"] == [pic + u"T", u"t1"] and out["pending"] == [True, True])
+    missing = [i for i in ("planbar", "pl_level", "pl_cut", "pl_cutn", "pl_depth", "pl_depthv", "pl_down", "pl_up",
+                           "pl_exit", "b_plan", "f_plan", "mk", "mk_stage", "mk_cv", "mk_tools", "mk_colours",
+                           "mk_sizes", "mk_undo", "mk_redo", "mk_clear", "mk_cancel", "mk_save")
+               if u'id="{0}"'.format(i) not in template]
+    check("plan and drawing: their controls are on the page", not missing)
+
+
 def match_camera():
     """Match Revit, the window's half: the camera and what to hide"""
     names = ("clamp", "v3add", "v3sub", "v3mul", "v3dot", "v3len", "v3norm", "v3cross",
@@ -1254,6 +1394,7 @@ function target(){ return [9,9,9]; }
 function visibleBounds(){ return { lo:[0,0,0], hi:[1,2,3] }; }
 var S = { ortho:false, fov:90, cut:1000, sbox:false };
 var CLIPNOW = { cutting:false, boxes:[], planes:[] };
+var PLAN = { on:false };
 var VIZ = { box:{ r:[1,0,0,0,1,0,0,0,1], t:[0,0,0], min:[0,0,0], max:[1,1,1], other:9 } };
 var out = {};
 var a = viewForRevit();
@@ -1268,6 +1409,8 @@ out.cut = [c.box.lo, c.box.hi, c.rough];
 S.ortho = false; lens = { shift:-0.5, f:[0,1,0] };
 var d = viewForRevit();
 out.two = [d.cam.pitch, d.lens.dy];
+CLIPNOW.boxes = []; S.sbox = false; PLAN.on = true;          /* a plan goes with its cut */
+out.plan = viewForRevit().box;
 console.log(JSON.stringify(out));
 """
     out = json.loads(run_node(script))
@@ -1280,6 +1423,7 @@ console.log(JSON.stringify(out));
     check("send: cuts made here go as one box", out["cut"] == [[0, 0, 0], [1, 2, 3], True])
     check("send: two-point perspective looks level with the picture moved",
           close(out["two"], [0.0, -0.5]))
+    check("send: a plan goes to Revit cut at its own heights", out["plan"] == {"lo": [0, 0, 0], "hi": [1, 2, 3]})
 
 
 if not IRONPYTHON and shutil.which("node"):
@@ -1288,6 +1432,8 @@ if not IRONPYTHON and shutil.which("node"):
     shared_page()
     bcf_zip()
     sections_and_revit()
+    plan_view()
+    drawing()
 
 
 # ---- sun maths, run by node -----------------------------------------------

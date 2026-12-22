@@ -371,7 +371,7 @@ body.touch.moving #lift{display:flex}
   #bar{left:0;right:0;bottom:calc(var(--tabs) + var(--sheet) + 16px);border-radius:26px;padding:4px}
   #bar button{min-width:78px;border-radius:22px;border-color:transparent;background:none}
   #bar button.on{background:#d9822b}
-  #bar .gap,#b_proj,#b_fit{display:none}
+  #bar .gap,#b_proj,#b_plan,#b_fit{display:none}
   body.tall #bar,body.tall #stick,body.tall #lift,body.tall #fabs,body.tall #compass,body.tall #keyplan{display:none}
   body.tall.shut #bar,body.tall.shut #fabs,body.tall.shut #compass{display:flex}
   body.tall.shut #compass{display:block}
@@ -488,6 +488,46 @@ button.pel{display:flex;gap:6px;width:100%;text-align:left;margin-top:3px;paddin
 .pact .btns{margin:4px 0}
 #pres .btns button,.pact .btns button{white-space:normal}
 @media (max-width:700px){body.tool-param #tool{width:auto}.pfold>summary{min-height:36px;font-size:13px}.ptick{min-height:44px}.ptick input{width:22px;height:22px}button.prow,button.pel,.ptask>button,.psee button,.psteps button,.pact button{min-height:44px}}
+#planbar{position:fixed;top:12px;left:120px;right:calc(var(--rail) + var(--side) + 32px);margin:0 auto;
+  width:fit-content;display:none;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 8px;
+  padding:6px 10px;z-index:3}
+body.plan #planbar{display:flex}
+body.clean #planbar{display:none}
+#planbar select{max-width:180px}
+#planbar .pl_part{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#planbar input[type=range]{width:100px}
+#planbar input[type=number]{width:66px}
+#planbar output{min-width:42px;text-align:right}
+body.plan #toast{top:96px}
+body.plan #keyplan{display:none !important}   /* the window is the plan */
+@media (min-width:701px){
+  body.tool #planbar{right:calc(var(--rail) + 352px)}
+  body.shut #planbar{right:calc(var(--rail) + 24px)}
+}
+@media (max-width:700px){
+  #planbar{left:8px;right:8px;top:auto;bottom:calc(var(--tabs) + var(--sheet) + 16px)}
+  body.plan #bar,body.plan #f_kp{display:none}
+  #planbar>b{display:none}
+  body.tall #planbar{display:none}
+  body.tall.shut.plan #planbar{display:flex}
+}
+#mk{position:fixed;inset:0;z-index:12;display:none;flex-direction:column;background:rgba(9,12,17,.96)}
+body.marking #mk{display:flex}
+body.marking #toast{z-index:13}
+.mk-bar{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 16px;padding:10px}
+.mk-set{display:flex;gap:4px;align-items:center}
+.mk-set button{min-height:36px;min-width:40px}
+.mk-set button:disabled{opacity:.4;cursor:default}
+#mk_colours button{min-width:30px;width:30px;min-height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.35);padding:0}
+#mk_colours button.on{border-color:#fff;box-shadow:0 0 0 2px #ffb347}
+.mk-stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#mk_cv{touch-action:none;background:#000;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.mk-text{position:absolute;min-width:180px;background:rgba(0,0,0,.55);border:1px dashed #ffb347;border-radius:4px;
+  padding:0 4px;font-weight:600;font-family:"Segoe UI",sans-serif}
+@media (max-width:700px){
+  .mk-bar{gap:6px;padding:calc(6px + var(--top)) 6px 6px}
+  .mk-set button{min-height:40px}
+}
 </style>
 </head>
 <body>
@@ -521,6 +561,7 @@ button.pel{display:flex;gap:6px;width:100%;text-align:left;margin-top:3px;paddin
   <button id="f_revit" class="glass" title="Match Revit" aria-label="Match the Revit 3D view"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.700 5.600M4 12a8 8 0 0 1 13.700-5.600M18 2v4.500h-4.500M6 22v-4.500h4.500"/></svg></button>
   <button id="f_all" class="glass" title="Show all" aria-label="Show the whole model"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M18 3h4v4M6 21H2v-4"/></svg></button>
   <button id="f_kp" class="glass" title="Key plan" aria-label="Key plan"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4zM8 2v16M16 6v16"/></svg></button>
+  <button id="f_plan" class="glass" title="Plan view" aria-label="Floor plan view"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM3 10h8M11 3v4M11 14v7M15 10h6"/></svg></button>
   <button id="f_fit" class="glass" title="Fit the model" aria-label="Fit the model"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="3"/></svg></button>
 </div>
 <div id="stick" class="glass" aria-label="Move"><i></i></div>
@@ -728,10 +769,44 @@ button.pel{display:flex;gap:6px;width:100%;text-align:left;margin-top:3px;paddin
   <button id="nav_fly">Fly</button>
   <div class="gap"></div>
   <button id="b_proj" title="Perspective, ortho and standard views">Persp &#9652;</button>
+  <button id="b_plan" title="Floor plan of a level, with the cut height">Plan</button>
   <button id="b_fit" title="Key F">Fit</button>
   <button id="b_all" title="Show the whole model again (R)">Show all</button>
   <button id="b_revit" title="Turn this window to what your Revit 3D view shows">Match Revit</button>
   <button id="b_send" title="Turn your Revit 3D view to what you see here">Send to Revit</button>
+</div>
+
+<div id="mk" role="dialog" aria-modal="true" aria-label="Draw on the picture">
+  <div class="mk-bar">
+    <div class="mk-set" id="mk_tools" role="group" aria-label="Tool"></div>
+    <div class="mk-set" id="mk_colours" role="group" aria-label="Colour"></div>
+    <div class="mk-set" id="mk_sizes" role="group" aria-label="Thickness"></div>
+    <div class="mk-set">
+      <button type="button" id="mk_undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" id="mk_redo" title="Redo (Ctrl+Y)">Redo</button>
+      <button type="button" id="mk_clear" title="Remove everything drawn">Clear</button>
+    </div>
+    <div class="mk-set">
+      <button type="button" id="mk_cancel" title="Close without saving (Esc)">Cancel</button>
+      <button type="button" id="mk_save" class="on" title="Save the drawing (Ctrl+S)">Save</button>
+    </div>
+  </div>
+  <div class="mk-stage" id="mk_stage"><canvas id="mk_cv"></canvas></div>
+</div>
+
+<div id="planbar" class="glass" role="group" aria-label="Plan view">
+  <b>Plan</b>
+  <button id="pl_down" title="Level below (Page Down)" aria-label="Level below">&#9660;</button>
+  <select id="pl_level" aria-label="Level"></select>
+  <button id="pl_up" title="Level above (Page Up)" aria-label="Level above">&#9650;</button>
+  <span class="pl_part" title="Height of the cut above the level">
+    <label for="pl_cut">Cut height</label><input type="range" id="pl_cut" min="0.1" max="4" step="0.05">
+    <input type="number" id="pl_cutn" min="0.05" max="30" step="0.05" aria-label="Cut height above the level in metres"> m
+  </span>
+  <span class="pl_part" title="How far below the level is still drawn">
+    <label for="pl_depth">View depth</label><input type="range" id="pl_depth" min="0" max="10" step="0.1"><output id="pl_depthv"></output>
+  </span>
+  <button id="pl_exit" title="Back to the 3D view (Esc)">3D view</button>
 </div>
 
 <div id="tool" class="glass">
@@ -772,6 +847,8 @@ button.pel{display:flex;gap:6px;width:100%;text-align:left;margin-top:3px;paddin
     <tr><td>C</td><td>Comments</td></tr>
     <tr><td>Section</td><td>Boxes, X Y Z cuts, or a cut into a face you click; drag the round handles</td></tr>
     <tr><td>Show all</td><td>Unhides everything and switches the cuts off</td></tr>
+    <tr><td>Plan</td><td>A floor plan: pick the level and the cut height. Drag pans; Page Up and Page Down change level; Esc goes back to 3D</td></tr>
+    <tr><td>Draw</td><td>On a comment or issue card: pen, line, arrow, box and text on its picture. Ctrl+Z undoes, Esc closes</td></tr>
     <tr><td>Match Revit</td><td>Turns this window to what your Revit 3D view shows: angle, zoom, section box and what is hidden</td></tr>
     <tr><td>Send to Revit</td><td>The other way round. Ctrl+Z in Revit undoes it; what it hides there is a temporary hide, not saved with the model</td></tr>
   </table>
@@ -1093,6 +1170,7 @@ function indexElements(){
 }
 function clipped(x, y, z){
   if (z > cutZ() || sectionClipped(x, y, z)) return true;
+  if (PLAN.on && z < planFloor()) return true;
   if (FOCUS && (x < FOCUS.lo[0] || y < FOCUS.lo[1] || z < FOCUS.lo[2] ||
                 x > FOCUS.hi[0] || y > FOCUS.hi[1] || z > FOCUS.hi[2])) return true;
   var b = VIZ.box;
@@ -1191,6 +1269,8 @@ var SKY = [
 
 var CLIP = [
 "uniform float u_cutZ;",
+"uniform float u_floorOn;",
+"uniform float u_floorZ;",
 "uniform float u_boxOn;",
 "uniform mat3 u_boxR;",
 "uniform vec3 u_boxT;",
@@ -1209,6 +1289,7 @@ var CLIP = [
 "uniform vec4 u_plane[8];",
 "void clipTest(vec3 p){",
 "  if (p.z > u_cutZ) discard;",
+"  if (u_floorOn > 0.5 && p.z < u_floorZ) discard;",
 "  for (int i = 0; i < 8; i++){",
 "    if (i >= u_nplane) break;",
 "    if (dot(p, u_plane[i].xyz) > u_plane[i].w) discard;",
@@ -1339,6 +1420,7 @@ FADE,
 "uniform int u_style;",
 "uniform int u_ground;",
 "uniform int u_groundKind;",
+"uniform float u_flat;",
 "layout(location=0) out vec4 o_col;",
 "layout(location=1) out vec4 o_nd;",
 SKY,
@@ -1464,7 +1546,7 @@ CLIP,
 "    if (picked) o_col = vec4(1.0, 0.5, 0.08, 0.8);",
 "    return;",
 "  }",
-"  if (u_style == 4){",
+"  if (u_style == 4 || u_flat > 0.5){",
 "    float k = 0.38 + 0.62*abs(dot(n, normalize(V + vec3(0.25,0.15,0.55))));",
 "    o_col = vec4(albedo*k, glass ? base.a : 1.0);",
 "    if ((v_flags & 8) != 0) o_col.rgb = mix(o_col.rgb, vec3(dot(o_col.rgb, vec3(0.2126,0.7152,0.0722))*0.5 + 0.55), 0.65);",
@@ -1546,6 +1628,40 @@ CLIP,
 "  fadeTest();",
 "}"].join("\n");
 
+/* what a plan cuts through, found by counting: below the cut, a ray that
+   leaves more solids than it enters started inside one */
+var VS_CAP = GLSL + [
+STATE,
+MAT_CHUNK,
+"layout(location=0) in vec3 a_pos;",
+"layout(location=2) in vec4 a_col;",
+"uniform mat4 u_vp;",
+"uniform vec3 u_qmin;",
+"uniform vec3 u_qscale;",
+"uniform int u_group;",
+"out vec3 v_p;",
+"void main(){",
+"  v_p = u_qmin + a_pos * u_qscale;",
+"  vec4 st = elState();",
+"  int f = int(st.g + 0.5);",
+"  float a = a_col.a;",
+"  if ((int(matLook().a + 0.5) & 2) != 0) a = matColour().a;",
+"  int group = (f & 4) != 0 ? 2 : (a < 0.985 ? 1 : 0);",
+"  if ((f & 1) != 0 || (f & 64) == 0 || group != u_group){ gl_Position = vec4(0.0, 0.0, 3.0, 1.0); return; }",
+"  gl_Position = u_vp * vec4(v_p, 1.0);",
+"}"].join("\n");
+
+var FS_CAP = GLSL + [
+"in vec3 v_p;",
+"uniform float u_capZ;",
+"layout(location=0) out vec4 o_col;",
+"layout(location=1) out vec4 o_nd;",
+CLIP,
+/* the other cuts are asked about the cut plane itself, so that a section
+   box never opens a solid and spoils the count */
+"void main(){ if (v_p.z > u_capZ) discard; clipTest(vec3(v_p.xy, u_capZ)); o_col = vec4(0.0); o_nd = vec4(0.0); }"
+].join("\n");
+
 var VS_QUAD = GLSL + [
 "out vec2 v_uv;",
 "void main(){",
@@ -1553,6 +1669,14 @@ var VS_QUAD = GLSL + [
 "  v_uv = p;",
 "  gl_Position = vec4(p*2.0 - 1.0, 0.0, 1.0);",
 "}"].join("\n");
+
+var FS_CAPFILL = GLSL + [
+"in vec2 v_uv;",
+"uniform vec3 u_colour;",
+"uniform float u_depth;",
+"layout(location=0) out vec4 o_col;",
+"layout(location=1) out vec4 o_nd;",
+"void main(){ o_col = vec4(u_colour, 1.0); o_nd = vec4(0.0, 0.0, 1.0, u_depth); }"].join("\n");
 
 var VIEWPOS = [
 "uniform vec2 u_tan;",
@@ -1615,6 +1739,7 @@ var FS_COMP = GLSL + [
 "uniform float u_haze;",
 "uniform int u_style;",
 "uniform float u_bgOn;",
+"uniform float u_paper;",
 "uniform vec3 u_bgTop;",
 "uniform vec3 u_bgBot;",
 "out vec4 o;",
@@ -1702,7 +1827,7 @@ VIEWPOS,
 "    if (u_style != 4) fg = aces(fg*u_exposure);",
 "    c = mix(mix(u_bgBot, u_bgTop, v_uv.y), pow(max(fg, 0.0), vec3(1.0/2.2)), col.a);",
 "  } else {",
-"    vec3 back = u_style == 4 ? mix(vec3(0.55,0.58,0.62), vec3(0.80,0.83,0.88), v_uv.y) : cloudySky(ray);",
+"    vec3 back = u_paper > 0.5 ? vec3(0.87) : (u_style == 4 ? mix(vec3(0.55,0.58,0.62), vec3(0.80,0.83,0.88), v_uv.y) : cloudySky(ray));",
 "    c = lin + back*(1.0 - col.a);",
 "    if (u_style != 4) c = aces(c*u_exposure);",
 "    c = pow(max(c, 0.0), vec3(1.0/2.2));",
@@ -1723,7 +1848,7 @@ VIEWPOS,
 "    c = mix(c, ink, edge*u_outline);",
 "  }",
 "  vec2 vg = v_uv - 0.5;",
-"  c *= 1.0 - dot(vg, vg)*0.16;",
+"  c *= 1.0 - dot(vg, vg)*0.16*(1.0 - u_paper);",
 "  o = vec4(c, 1.0);",
 "}"].join("\n");
 
@@ -1798,13 +1923,13 @@ function makeTex(w, h, internal, format, type, filter){
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   return t;
 }
-function makeFB(textures, depth){
+function makeFB(textures, depth, attach){
   var f = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, f);
   textures.forEach(function(t, i){
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0);
   });
-  if (depth) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+  if (depth) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attach || gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
     throw new Error("The graphics card refused a render target (" + RT.w + "x" + RT.h + ").");
   return f;
@@ -1823,8 +1948,8 @@ function sizeTargets(w, h){
   RT.accB = makeTex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
   RT.depth = gl.createRenderbuffer();
   gl.bindRenderbuffer(gl.RENDERBUFFER, RT.depth);
-  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
-  RT.fbScene = makeFB([RT.col, RT.nd], RT.depth);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, w, h);
+  RT.fbScene = makeFB([RT.col, RT.nd], RT.depth, gl.DEPTH_STENCIL_ATTACHMENT);
   RT.fbAo = makeFB([RT.ao]);
   RT.fbLdr = makeFB([RT.ldr]);
   RT.fbA = makeFB([RT.accA]);
@@ -1844,6 +1969,8 @@ function initGL(nrm, col){
   P.comp = makeProgram(VS_QUAD, FS_COMP);
   P.accum = makeProgram(VS_QUAD, FS_ACCUM);
   P.present = makeProgram(VS_QUAD, FS_PRESENT);
+  P.cap = makeProgram(VS_CAP, FS_CAP);
+  P.capFill = makeProgram(VS_QUAD, FS_CAPFILL);
 
   function vbo(data){
     var b = gl.createBuffer();
@@ -1926,6 +2053,8 @@ function mView(eye, r, u, f){
    ================================================================== */
 var cam = { eye:[0,0,0], yaw:0, pitch:0, dist:20, mode:"orbit" };
 var viewRef = { w:1, h:1 };
+/* a floor plan: the model from straight above, cut over one level */
+var PLAN = { on:false, level:null, cut:1.2, depth:0.5, cross:null, back:null };
 
 function forward(){
   var cp = Math.cos(cam.pitch);
@@ -1968,10 +2097,12 @@ function visibleBounds(){
   }
   var cut = sectionBounds(lo, hi);
   lo = cut.lo; hi = cut.hi;
+  if (PLAN.on) lo[2] = Math.max(lo[2], Math.min(planFloor(), cutZ() - 0.1));
   hi[2] = Math.max(lo[2] + 0.1, Math.min(hi[2], cutZ()));
   return { lo:lo, hi:hi };
 }
 function fit(dir){
+  if (PLAN.on && !dir) return planFit();
   var b = visibleBounds();
   var c = v3mul(v3add(b.lo, b.hi), 0.5);
   var radius = Math.max(1, v3len(v3sub(b.hi, b.lo))/2);
@@ -1987,6 +2118,7 @@ function fit(dir){
 /* A camera recorded by Revit: perspective views are matched exactly,
    parallel ones keep their direction and are framed. */
 function useCamera(c){
+  leavePlan(false);
   if (!c){ fit([-0.62,-0.62,-0.48]); return; }
   setMode("orbit");
   if (!c.p){ fit(c.d); return; }
@@ -2045,12 +2177,13 @@ function skyFor(alt){
    section cut, ground
    ================================================================== */
 function cutZ(){
-  return S.cut >= 1000 ? 1e9 : bmin[2] + (bmax[2]-bmin[2])*S.cut/1000;
+  var z = S.cut >= 1000 ? 1e9 : bmin[2] + (bmax[2]-bmin[2])*S.cut/1000;
+  return PLAN.on ? Math.min(z, planTop()) : z;
 }
 function groundZ(){ return bmin[2] - 0.5 + (bmax[2]-bmin[2])*S.gz/1000; }
 /* a cut or section box below ground level would otherwise be covered */
 function groundShown(){
-  return S.ground && S.style !== "shaded" && visibleBounds().hi[2] > groundZ() + 0.3;
+  return !PLAN.on && S.ground && S.style !== "shaded" && visibleBounds().hi[2] > groundZ() + 0.3;
 }
 function updateGround(){
   var z = groundZ() - 0.02, R = Math.max(diag*6, 300);
@@ -2061,6 +2194,8 @@ function updateGround(){
 }
 function setClipUniforms(pr){
   gl.uniform1f(pr.u.u_cutZ, cutZ());
+  gl.uniform1f(pr.u.u_floorOn, PLAN.on ? 1 : 0);
+  gl.uniform1f(pr.u.u_floorZ, PLAN.on ? planFloor() : 0);
   setSectionUniforms(pr);
   setBoxUniforms(pr, S.sbox ? VIZ.box : null);
   gl.uniform1f(pr.u.u_focusOn, FOCUS ? 1 : 0);
@@ -2159,7 +2294,10 @@ function bindTex(unit, tex, loc){
 }
 
 function renderSample(){
+  /* any other way of looking ends the plan */
+  if (PLAN.on && (!S.ortho || cam.mode !== "orbit" || cam.pitch > -1.56)) leavePlan(false);
   var style = STYLE_ID[S.style], hours = S.style === "hours";
+  var planLook = PLAN.on && !hours && S.style !== "xray";
   var w = RT.w, h = RT.h;
 
   /* which sun this sample uses */
@@ -2180,7 +2318,7 @@ function renderSample(){
   }
   var up = dir[2] > -0.01;
   var sunCol = up ? sky.sun : [0,0,0];
-  var needShadow = S.style !== "shaded" && S.style !== "xray";
+  var needShadow = !planLook && S.style !== "shaded" && S.style !== "xray";
   var sm = shadowSetup(lit);
   if (needShadow) renderShadow(sm);
 
@@ -2246,6 +2384,7 @@ function renderSample(){
   gl.uniform1f(pr.u.u_fill, S.fill);
   gl.uniform1f(pr.u.u_glow, (S.nightglow && S.style === "real") ? clamp((2 - sun.alt)/8, 0, 1) : 0);
   gl.uniform1i(pr.u.u_style, style);
+  gl.uniform1f(pr.u.u_flat, planLook ? 1 : 0);
   gl.uniform1f(pr.u.u_seed, sample % 64);
   setClipUniforms(pr);
   bindTex(0, shadow.tex, pr.u.u_shadow);
@@ -2302,6 +2441,7 @@ function renderSample(){
       gl.disable(gl.BLEND);
     }
   }
+  if (planLook) planCaps(vp, eye);
   gl.disable(gl.DEPTH_TEST);
 
   /* ---- corner shading ---- */
@@ -2335,7 +2475,8 @@ function renderSample(){
   gl.uniform1f(pr.u.u_shift, B.shift);
   gl.uniform2f(pr.u.u_half, halfW, halfH);
   gl.uniform1i(pr.u.u_scenery, sceneryId());
-  gl.uniform1f(pr.u.u_bgOn, sky.bg ? 1 : 0);
+  gl.uniform1f(pr.u.u_bgOn, sky.bg && !planLook ? 1 : 0);
+  gl.uniform1f(pr.u.u_paper, planLook ? 1 : 0);
   if (sky.bg){
     gl.uniform3fv(pr.u.u_bgTop, sky.bg[0]);
     gl.uniform3fv(pr.u.u_bgBot, sky.bg[1]);
@@ -2351,9 +2492,10 @@ function renderSample(){
   gl.uniform1f(pr.u.u_clouds, S.sky === "overcast" ? 1 : S.clouds);
   var outline = S.style === "sketch" ? 0.95 : (S.style === "shaded" ? 0.75 : (S.outlines ? 0.7 : 0));
   if (S.style === "xray" || hours) outline = S.outlines ? 1 : 0;
+  if (planLook) outline = Math.max(outline, 0.75);
   gl.uniform1f(pr.u.u_outline, outline);
   gl.uniform1f(pr.u.u_haze, ortho || sky.bg ? 0 : 1/(Math.max(diag, 60)*16));
-  gl.uniform1i(pr.u.u_style, style);
+  gl.uniform1i(pr.u.u_style, planLook && style !== STYLE_ID.sketch ? STYLE_ID.shaded : style);
   quad();
 
   /* ---- accumulate and present ---- */
@@ -2616,7 +2758,7 @@ function wireInput(){
       e.preventDefault();
       return;
     }
-    var kind = e.button === 0 ? "rot" : "pan";
+    var kind = e.button === 0 && !PLAN.on ? "rot" : "pan";      /* a plan never turns */
     if (e.button === 2 && e.shiftKey) kind = "time";
     drag = { kind:kind, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY,
              button:e.button, t:performance.now() };
@@ -2718,6 +2860,7 @@ function wireInput(){
   });
   var lastV = 0;
   on(window, "keydown", function(e){
+    if (MK.open) return mkKey(e);
     if (vg.open){
       if (e.code === "Escape") closeVG();
       return;
@@ -2746,6 +2889,9 @@ function wireInput(){
     else if (e.code === "KeyM") openTool("measure");
     else if (e.code === "KeyC") openTool("note");
     else if (e.code === "KeyO") setProjection(!S.ortho);
+    else if (PLAN.on && (e.code === "PageUp" || e.code === "PageDown")){
+      e.preventDefault(); planStep(e.code === "PageUp" ? 1 : -1);
+    }
     else if (e.code === "Space"){ if (cam.mode === "walk") setMode("fly"); else startWalking(); }
     else if (e.code === "Escape"){
       var tool = activeTool();
@@ -2755,6 +2901,7 @@ function wireInput(){
       else if (tool && tool.escape && tool.escape()){}
       else if (tool) closeTool();
       else if (sel.length) setSelection([]);
+      else if (PLAN.on) leavePlan(true);
       else setMode("orbit");
     }
     if (e.code === "KeyF" || e.code === "Escape") invalidate();
@@ -2992,6 +3139,7 @@ function applyState(){
     if (colour){ flags |= 2; packed = parseInt(colour.slice(1), 16); }
     if (chosen.has(i)) flags |= 4;
     if (half) flags |= 8;
+    if (PLAN.on && PLAN.cross && PLAN.cross[i]) flags |= 64;
     if (CLASH.tint){
       /* the two sides red and green, the rest of the building faded back */
       var tint = CLASH.tint.get(i);
@@ -3707,6 +3855,7 @@ function busiestLevel(){
 }
 /* index into LEVELS, or -1 for the whole building seen from above */
 function keyLevel(){
+  if (PLAN.on) return PLAN.level;
   if (kp.level === "all" || !LEVELS.length) return -1;
   if (kp.level !== "auto") return Math.min(LEVELS.length - 1, parseInt(kp.level, 10));
   if (cam.mode !== "orbit") return levelUnder(cam.eye[2] - 0.3);
@@ -3787,6 +3936,13 @@ function drawKeyCamera(){
     var a = keyPoint(eboxF[i*6], eboxF[i*6+4]), b = keyPoint(eboxF[i*6+3], eboxF[i*6+1]);
     g.strokeRect(a[0] - 1, a[1] - 1, Math.max(5, b[0] - a[0] + 2), Math.max(5, b[1] - a[1] + 2));
   });
+  if (PLAN.on){                              /* the part of the floor on screen */
+    var up = orthoHalf(), across = up*$("gl").clientWidth/Math.max(1, $("gl").clientHeight), mid = target();
+    var from = keyPoint(mid[0] - across, mid[1] + up), to = keyPoint(mid[0] + across, mid[1] - up);
+    g.strokeStyle = "#1565c0"; g.lineWidth = 1.5;
+    g.strokeRect(from[0], from[1], to[0] - from[0], to[1] - from[1]);
+    return;
+  }
   var f = forward(), heading = Math.atan2(-f[1], f[0]);
   var half = Math.atan(Math.tan(S.fov*RAD/2)*$("gl").clientWidth/Math.max(1, $("gl").clientHeight));
   var p = keyPoint(cam.eye[0], cam.eye[1]);
@@ -3858,6 +4014,8 @@ function wireKeyPlan(){
   on(top, "pointermove", function(e){ if (held) keyGo(e); });
   on(top, "pointerup", function(){ held = false; });
   on(top, "dblclick", function(e){ keyGo(e, true); });
+  wirePlan();
+  wireMarkup();
   fold();
 }
 
@@ -4575,6 +4733,7 @@ function rayAt(x, y){
 /* the nearest visible surface along a ray: element, part, triangle,
    point and face normal, or null */
 function castRay(o, d, minDist){
+  if (PLAN.on && !minDist){ var through = cutUnder(o, d); if (through) return through; }   /* not a laser ray */
   var inv = [1/(d[0] || 1e-12), 1/(d[1] || 1e-12), 1/(d[2] || 1e-12)];
   var found = [], e, i;
   for (e = 0; e < els.length; e++){
@@ -4766,7 +4925,9 @@ function projectionMenu(anchor){
     ["Back", function(){ standardView("back"); }],
     ["Left", function(){ standardView("left"); }],
     ["Right", function(){ standardView("right"); }],
-    ["Isometric", function(){ standardView("iso"); }]
+    ["Isometric", function(){ standardView("iso"); }],
+    null,
+    ["Plan view", function(){ enterPlan(); }, PLAN.on]
   ]);
 }
 /* how far away an ortho camera must be for these bounds to fit */
@@ -4778,6 +4939,207 @@ function orthoFit(b, c){
     hu = Math.max(hu, Math.abs(v3dot(p, B.u)));
   }
   return Math.max(hu, hr*viewRef.h/viewRef.w)*1.08/Math.tan(S.fov*RAD/2);
+}
+
+/* ==================================================================
+   plan view: one level from above, cut over its floor
+   ================================================================== */
+/* never filled black: their meshes are not closed solids, or they are land */
+var PLAN_SKIP = /Topograph|Toposolid|Planting|Entourage|Import|\.(dwg|dxf|dgn|sat|skp|3dm)$/i;
+function planLevelZ(){ return LEVELS[PLAN.level].z; }
+function planTop(){ return planLevelZ() + PLAN.cut; }
+function planFloor(){ return planLevelZ() - PLAN.depth; }
+function nearestLevel(z){
+  var best = 0;
+  for (var i = 1; i < LEVELS.length; i++) if (Math.abs(LEVELS[i].z - z) < Math.abs(LEVELS[best].z - z)) best = i;
+  return best;
+}
+/* does the cut go through this element? */
+function planCrosses(box, category, z){ return box[0] < z && box[1] > z && !PLAN_SKIP.test(category); }
+/* the level or a height changed: find what is cut now, and draw */
+function planApply(){
+  var z = cutZ(), cross = new Uint8Array(els.length);
+  for (var i = 0; i < els.length; i++)
+    if (planCrosses([eboxF[i*6+2], eboxF[i*6+5]], catOf(i), z)) cross[i] = 1;
+  PLAN.cross = cross;
+  applyState();
+  planSync();
+  kp.key = "";
+  invalidate(); redrawOverlay(); markShowAll();
+}
+function planSync(){
+  var top = LEVELS[PLAN.level + 1], room = Math.max(3, Math.min(8, (top ? top.z : bmax[2]) - planLevelZ()));
+  $("pl_level").value = String(PLAN.level);
+  $("pl_cut").max = Math.max(room, PLAN.cut).toFixed(2);
+  $("pl_cut").value = PLAN.cut;
+  if (document.activeElement !== $("pl_cutn")) $("pl_cutn").value = PLAN.cut.toFixed(2);
+  $("pl_depth").value = PLAN.depth;
+  $("pl_depthv").textContent = PLAN.depth.toFixed(1) + " m";
+  $("pl_down").disabled = PLAN.level <= 0;
+  $("pl_up").disabled = PLAN.level >= LEVELS.length - 1;
+}
+function planFit(){
+  var lo = [1e30,1e30], hi = [-1e30,-1e30], top = cutZ(), floor = planFloor();
+  for (var i = 0; i < els.length; i++){
+    if (!vis[i] || eboxF[i*6+2] > top || eboxF[i*6+5] < floor || PLAN_SKIP.test(catOf(i))) continue;
+    for (var a = 0; a < 2; a++){
+      lo[a] = Math.min(lo[a], eboxF[i*6+a]); hi[a] = Math.max(hi[a], eboxF[i*6+3+a]);
+    }
+  }
+  if (lo[0] > hi[0]){ lo = [bmin[0], bmin[1]]; hi = [bmax[0], bmax[1]]; }
+  /* into the part of the window that no panel covers */
+  var free = openArea(), cv = $("gl"), high = Math.max(1, cv.clientHeight);
+  var scale = Math.max(0.001, Math.min((free.right - free.left)/(hi[0] - lo[0]),
+                                       (free.bottom - free.top)/(hi[1] - lo[1])))*0.94;   /* pixels a metre */
+  var x = (lo[0] + hi[0])/2 - ((free.left + free.right)/2 - cv.clientWidth/2)/scale;
+  var y = (lo[1] + hi[1])/2 + ((free.top + free.bottom)/2 - high/2)/scale;
+  cam.dist = high/2/scale/Math.tan(S.fov*RAD/2);
+  cam.eye = v3sub([x, y, (floor + Math.max(top, floor + 0.1))/2], v3mul(forward(), cam.dist));
+  invalidate();
+}
+/* the window less its side panels, the plan's controls and the bottom bar */
+function openArea(){
+  var cv = $("gl"), w = cv.clientWidth, h = cv.clientHeight, box = { left:0, top:0, right:w, bottom:h };
+  ["panel","tool","rail"].forEach(function(id){
+    var r = $(id) && $(id).getBoundingClientRect();
+    if (r && r.width && r.height > h*0.5 && r.left > w*0.4) box.right = Math.min(box.right, r.left);
+  });
+  var round = $("fabs").getBoundingClientRect();                                        /* phone */
+  if (round.width && round.width < w*0.3 && round.left > w*0.6) box.right = Math.min(box.right, round.left);
+  var dial = $("compass").getBoundingClientRect();
+  if (dial.width && dial.right < w*0.4) box.left = dial.right;
+  var bar = $("planbar").getBoundingClientRect(), nav = $("bar").getBoundingClientRect();
+  if (bar.height && bar.top < h*0.4) box.top = bar.bottom;
+  if (nav.height && nav.top > h*0.6) box.bottom = nav.top;
+  if (bar.height && bar.top > h*0.6) box.bottom = Math.min(box.bottom, bar.top);       /* phone */
+  return box;
+}
+/* level: which floor; kept: the cut and depth a saved view had */
+function enterPlan(level, kept){
+  if (!LEVELS.length) return toast("This model has no levels to make a plan of");
+  if (!PLAN.on) PLAN.back = { mode:cam.mode, eye:cam.eye.slice(), yaw:cam.yaw, pitch:cam.pitch,
+                              dist:cam.dist, ortho:!!S.ortho, fov:S.fov };
+  if (level === undefined || level === null){
+    level = PLAN.level !== null ? PLAN.level : keyLevel();
+    if (level < 0) level = busiestLevel();
+  }
+  setMode("orbit");
+  S.ortho = true; projectionLabel();
+  cam.yaw = Math.PI/2; cam.pitch = -Math.PI/2;          /* from above, model north up */
+  PLAN.level = clamp(level, 0, LEVELS.length - 1);
+  if (kept){ PLAN.cut = +kept.cut || 1.2; PLAN.depth = +kept.depth || 0; }
+  PLAN.on = true;
+  document.body.classList.add("plan");
+  planApply();
+  planFit();
+}
+/* back: return to the 3D view there was before the plan */
+function leavePlan(back){
+  if (!PLAN.on) return;
+  var was = PLAN.back;
+  PLAN.on = false; PLAN.back = null; PLAN.cross = null;
+  document.body.classList.remove("plan");
+  if (back && was){
+    setMode(was.mode);
+    cam.eye = was.eye; cam.yaw = was.yaw; cam.pitch = was.pitch; cam.dist = was.dist; S.fov = was.fov;
+    setProjection(was.ortho);
+  }
+  applyState();
+  kp.key = "";
+  syncUI(); invalidate(); redrawOverlay(); markShowAll();
+}
+function togglePlan(){ if (PLAN.on) leavePlan(true); else enterPlan(); }
+function planStep(by){
+  var n = clamp(PLAN.level + by, 0, LEVELS.length - 1);
+  if (n !== PLAN.level){ PLAN.level = n; planApply(); }
+}
+/* the black fill of what is cut, grey-blue for glass, orange for selected */
+function planCaps(vp, eye){
+  var groups = [[0, [0.045,0.052,0.066]], [1, [0.25,0.45,0.60]]];
+  if (sel.length) groups.push([2, [0.85,0.23,0.012]]);
+  var z = cutZ();
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+  gl.enable(gl.STENCIL_TEST);
+  groups.forEach(function(group){
+    var pr = P.cap;
+    gl.clearBufferiv(gl.STENCIL, 0, [0]);
+    gl.colorMask(false, false, false, false);
+    gl.stencilFunc(gl.ALWAYS, 0, 255);
+    gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.DECR_WRAP);
+    gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.INCR_WRAP);
+    gl.useProgram(pr.p);
+    gl.uniformMatrix4fv(pr.u.u_vp, false, vp);
+    gl.uniform3fv(pr.u.u_qmin, qmin);
+    gl.uniform3fv(pr.u.u_qscale, qscale);
+    gl.uniform1i(pr.u.u_group, group[0]);
+    gl.uniform1f(pr.u.u_capZ, z - 0.0005);
+    setClipUniforms(pr);
+    bindTex(1, stateTex, pr.u.u_state);
+    bindTex(3, MATS.tex, pr.u.u_mats);
+    gl.bindVertexArray(vao);
+    gl.drawArrays(gl.TRIANGLES, 0, nVerts);
+    gl.colorMask(true, true, true, true);
+    gl.stencilFunc(gl.NOTEQUAL, 0, 255);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    gl.useProgram(P.capFill.p);
+    gl.uniform3fv(P.capFill.u.u_colour, group[1]);
+    gl.uniform1f(P.capFill.u.u_depth, eye[2] - z);
+    quad();
+  });
+  gl.disable(gl.STENCIL_TEST);
+  gl.depthMask(true);
+}
+/* what is cut right under the pointer: the solid the ray is inside of at
+   the cut, as the black fill shows it; the smallest if more than one */
+function cutUnder(o, d){
+  if (!PLAN.cross || d[2] > -0.99) return null;
+  var z = cutZ(), t = (z - o[2])/d[2], x = o[0] + d[0]*t, y = o[1] + d[1]*t;
+  if (t <= 0 || clipped(x, y, z - 0.001)) return null;               /* from under the cut: no */
+  var best = null, smallest = 1e30;
+  for (var e = 0; e < els.length; e++){
+    if (!vis[e] || !PLAN.cross[e] || x < eboxF[e*6] || x > eboxF[e*6+3] ||
+        y < eboxF[e*6+1] || y > eboxF[e*6+4]) continue;
+    var area = (eboxF[e*6+3] - eboxF[e*6])*(eboxF[e*6+4] - eboxF[e*6+1]);
+    if (area >= smallest) continue;
+    var list = elemParts[e], inside = 0, face = null;
+    for (var k = 0; k < list.length; k++){
+      var p = list[k], v0 = parts[p*4+2]*3, end = v0 + parts[p*4+3]*3;
+      for (var v = v0; v < end; v += 3){
+        if (rayTriangle(o, d, v*3) <= t) continue;
+        var leaving = v3dot(faceNormal(v), d) > 0;
+        inside += leaving ? 1 : -1;
+        if (leaving && !face) face = { part:p, v:v };
+      }
+    }
+    if (inside > 0 && face){
+      smallest = area;
+      best = { el:e, part:face.part, v:face.v, t:t, p:[x, y, z], n:[0, 0, 1] };
+    }
+  }
+  return best;
+}
+function wirePlan(){
+  var menu = $("pl_level"), waiting = 0;
+  LEVELS.forEach(function(l, n){
+    var o = document.createElement("option");
+    o.value = String(n); o.textContent = l.n; menu.appendChild(o);
+  });
+  if (!LEVELS.length) $("b_plan").style.display = $("f_plan").style.display = "none";
+  /* a slider sends many changes: draw once per frame */
+  function later(){ if (!waiting) waiting = requestAnimationFrame(function(){ waiting = 0; if (PLAN.on) planApply(); }); }
+  ["b_plan","f_plan"].forEach(function(id){ on($(id), "click", togglePlan); });
+  on($("pl_exit"), "click", function(){ leavePlan(true); });
+  on($("pl_down"), "click", function(){ planStep(-1); });
+  on($("pl_up"), "click", function(){ planStep(1); });
+  on(menu, "change", function(){ PLAN.level = +menu.value; planApply(); menu.blur(); });
+  on($("pl_cut"), "input", function(){ PLAN.cut = +$("pl_cut").value; later(); });
+  on($("pl_cutn"), "change", function(){
+    var v = parseFloat($("pl_cutn").value);
+    if (v > 0) PLAN.cut = clamp(v, 0.05, 30);
+    $("pl_cutn").blur(); planApply();
+  });
+  on($("pl_depth"), "input", function(){ PLAN.depth = +$("pl_depth").value; later(); });
 }
 
 /* ==================================================================
@@ -5950,6 +6312,338 @@ TOOLS.mat = {
 };
 
 /* ==================================================================
+   drawing on the picture of a comment or issue
+   ================================================================== */
+/* a drawing is a list of shapes, placed as parts of the picture (0 to 1)
+   so that it is the same on the large copy and on the small one */
+var MK_TOOLS = [["pen","Pen","P"], ["line","Line","L"], ["arrow","Arrow","A"], ["box","Box","B"],
+                ["text","Text","T"], ["erase","Erase","E"]];
+var MK_COLOURS = [["#e5322d","Red"], ["#ffd21f","Yellow"], ["#1d6fe8","Blue"], ["#17a34a","Green"],
+                  ["#111111","Black"], ["#ffffff","White"]];
+var MK_SIZES = [["S", 0.003, 0.022], ["M", 0.006, 0.033], ["L", 0.012, 0.050]];      /* name, line, text */
+var MK = { open:false, tool:"pen", colour:"#e5322d", size:1, shapes:[], past:[], next:[] };
+
+function mkShape(x){
+  function at(p){ return Array.isArray(p) && p.length === 2 && typeof p[0] === "number" && typeof p[1] === "number"; }
+  if (!x || !/^#[0-9a-f]{6}$/i.test(x.c)) return false;
+  if (x.t === "pen") return Array.isArray(x.pts) && x.pts.length > 0 && x.pts.every(at) && x.w > 0;
+  if (x.t === "line" || x.t === "arrow" || x.t === "box") return at(x.a) && at(x.b) && x.w > 0;
+  return x.t === "text" && at(x.a) && typeof x.s === "string" && x.f > 0;
+}
+function mkDraw(g, shape, W, H){
+  g.strokeStyle = g.fillStyle = shape.c;
+  g.lineCap = g.lineJoin = "round";
+  if (shape.t === "text"){
+    var size = shape.f*W;
+    g.font = "600 " + size + "px Segoe UI, sans-serif";
+    g.textBaseline = "top";
+    g.lineWidth = size/5;                       /* an edge, so it reads on any picture */
+    g.strokeStyle = shape.c === "#111111" ? "#ffffff" : "rgba(0,0,0,.75)";
+    shape.s.split("\n").forEach(function(line, n){
+      var x = shape.a[0]*W, y = shape.a[1]*H + n*size*1.2;
+      g.strokeText(line, x, y); g.fillText(line, x, y);
+    });
+    return;
+  }
+  g.lineWidth = Math.max(1, shape.w*W);
+  g.beginPath();
+  if (shape.t === "pen"){
+    shape.pts.forEach(function(p, n){ if (n) g.lineTo(p[0]*W, p[1]*H); else g.moveTo(p[0]*W, p[1]*H); });
+    if (shape.pts.length === 1) g.lineTo(shape.pts[0][0]*W + 0.1, shape.pts[0][1]*H);          /* a dot */
+    return g.stroke();
+  }
+  var ax = shape.a[0]*W, ay = shape.a[1]*H, bx = shape.b[0]*W, by = shape.b[1]*H;
+  if (shape.t === "box") g.rect(ax, ay, bx - ax, by - ay);
+  else {
+    g.moveTo(ax, ay); g.lineTo(bx, by);
+    if (shape.t === "arrow"){
+      var turn = Math.atan2(by - ay, bx - ax), head = Math.max(g.lineWidth*4, W*0.02);
+      [-0.5, 0.5].forEach(function(spread){
+        g.moveTo(bx, by);
+        g.lineTo(bx - head*Math.cos(turn + spread), by - head*Math.sin(turn + spread));
+      });
+    }
+  }
+  g.stroke();
+}
+/* is the point, in pixels, on this shape? */
+function mkHit(shape, x, y, W, H, reach){
+  if (shape.t === "text"){
+    var size = shape.f*W, lines = shape.s.split("\n");
+    var wide = Math.max.apply(null, lines.map(function(l){ return l.length; }))*size*0.55;
+    var left = shape.a[0]*W, top = shape.a[1]*H;
+    return x >= left - reach && x <= left + wide + reach && y >= top - reach && y <= top + lines.length*size*1.2 + reach;
+  }
+  var pts = shape.t === "pen" ? shape.pts :
+            shape.t === "box" ? [shape.a, [shape.b[0], shape.a[1]], shape.b, [shape.a[0], shape.b[1]], shape.a] :
+            [shape.a, shape.b];
+  var near = reach + shape.w*W/2;
+  for (var i = 0; i < Math.max(1, pts.length - 1); i++){
+    var p = pts[i], q = pts[i + 1] || p;
+    var px = p[0]*W, py = p[1]*H, dx = q[0]*W - px, dy = q[1]*H - py, len = dx*dx + dy*dy;
+    var t = len ? clamp(((x - px)*dx + (y - py)*dy)/len, 0, 1) : 0;
+    if (Math.hypot(x - px - dx*t, y - py - dy*t) <= near) return true;
+  }
+  return false;
+}
+
+/* the large clean picture of each item is too big for the settings store:
+   it lives in the browser's database, on the PC that took it */
+var SHOTS = { db:null };
+function shotsRun(mode, act){
+  if (!SHOTS.db) SHOTS.db = new Promise(function(done, failed){
+    var open = indexedDB.open("deeviz-pictures", 1);
+    open.onupgradeneeded = function(){ open.result.createObjectStore("base"); };
+    open.onsuccess = function(){ done(open.result); };
+    open.onerror = function(){ failed(open.error); };
+  });
+  return SHOTS.db.then(function(db){
+    return new Promise(function(done, failed){
+      var work = db.transaction("base", mode), ask = act(work.objectStore("base"));
+      work.oncomplete = function(){ done(ask && ask.result); };
+      work.onerror = work.onabort = function(){ failed(work.error); };
+    });
+  }).catch(function(){ return null; });               /* without it: draw on the small picture */
+}
+function keepBase(id, rec){ return shotsRun("readwrite", function(all){ return all.put(rec, storageKey(id)); }); }
+function findBase(id){ return shotsRun("readonly", function(all){ return all.get(storageKey(id)); }); }
+function dropBase(id){ return shotsRun("readwrite", function(all){ return all["delete"](storageKey(id)); }); }
+/* call straight after snapshot(): the same frame, kept large to draw on */
+function keepShot(id){ keepBase(id, { pic:grab(Math.min(1600, $("gl").width), 0.85), over:"" }); }
+function copyShot(from, to){ findBase(from).then(function(rec){ if (rec) keepBase(to, rec); else dropBase(to); }); }
+
+/* may the stored clean picture stand under this item? Not if its drawing
+   came from elsewhere and is only part of the small picture */
+function baseFits(item, rec){
+  return !!rec && !!safeImage(rec.pic) && (rec.over || "") === (item.over || "") &&
+         (Array.isArray(item.marks) || !item.ink);
+}
+function openMarkup(item, saved){
+  if (!safeImage(item.img)) return toast("This one has no picture to draw on");
+  findBase(item.id).then(function(rec){
+    var clean = baseFits(item, rec);
+    var pic = new Image();
+    pic.onload = function(){
+      var cv = $("mk_cv");
+      cv.width = Math.max(960, pic.width); cv.height = Math.round(cv.width*pic.height/pic.width);
+      MK.item = item; MK.saved = saved; MK.pic = pic; MK.open = true;
+      /* without the clean picture, what was drawn before stays part of it */
+      MK.over = clean ? (item.over || "") : (item.ink || "");
+      MK.shapes = clean && Array.isArray(item.marks) ? item.marks.filter(mkShape) : [];
+      MK.past = []; MK.next = []; MK.live = null; MK.typing = null; MK.changed = false; MK.sure = false;
+      document.body.classList.add("marking");
+      mkSync(); mkFit(); mkPaint();
+      $("mk_save").focus();
+    };
+    pic.src = clean ? rec.pic : item.img;
+  });
+}
+function closeMarkup(){
+  MK.open = false; MK.item = MK.saved = MK.pic = MK.live = null;
+  mkDrop();
+  document.body.classList.remove("marking");
+}
+function mkPaint(){
+  var cv = $("mk_cv"), g = cv.getContext("2d");
+  g.drawImage(MK.pic, 0, 0, cv.width, cv.height);
+  MK.shapes.forEach(function(x){ mkDraw(g, x, cv.width, cv.height); });
+  if (MK.live) mkDraw(g, MK.live, cv.width, cv.height);
+}
+/* as large as the room allows, keeping its shape */
+function mkFit(){
+  if (!MK.open) return;
+  var cv = $("mk_cv"), room = $("mk_stage").getBoundingClientRect();
+  var scale = Math.min((room.width - 24)/cv.width, (room.height - 24)/cv.height);
+  cv.style.width = Math.max(1, cv.width*scale) + "px";
+  cv.style.height = Math.max(1, cv.height*scale) + "px";
+}
+function mkSync(){
+  [["mk_tools", MK.tool], ["mk_colours", MK.colour], ["mk_sizes", String(MK.size)]].forEach(function(row){
+    Array.prototype.forEach.call($(row[0]).children, function(b){
+      var picked = b.getAttribute("data-v") === row[1];
+      b.classList.toggle("on", picked); b.setAttribute("aria-pressed", String(picked));
+    });
+  });
+  $("mk_undo").disabled = !MK.past.length;
+  $("mk_redo").disabled = !MK.next.length;
+  $("mk_clear").disabled = !MK.shapes.length;
+  $("mk_cancel").textContent = MK.sure ? "Discard drawing?" : "Cancel";
+  $("mk_cv").style.cursor = MK.tool === "erase" ? "cell" : MK.tool === "text" ? "text" : "crosshair";
+}
+/* every change goes through here, so that it can be undone */
+function mkChange(list){
+  MK.past.push(MK.shapes); MK.next = []; MK.shapes = list; MK.changed = true; MK.sure = false;
+  mkSync(); mkPaint();
+}
+function mkStep(back){
+  var from = back ? MK.past : MK.next, to = back ? MK.next : MK.past;
+  if (!from.length) return;
+  to.push(MK.shapes); MK.shapes = from.pop(); MK.changed = true; MK.sure = false;
+  mkSync(); mkPaint();
+}
+/* the box text is typed into, on the picture */
+function mkType(at){
+  var cv = $("mk_cv"), stage = $("mk_stage").getBoundingClientRect(), r = cv.getBoundingClientRect();
+  var box = node("input", "mk-text"), size = MK_SIZES[MK.size][2], colour = MK.colour;
+  box.type = "text"; box.setAttribute("aria-label", "Text to put on the picture");
+  box.placeholder = "Type, then Enter";
+  box.style.left = (r.left - stage.left + at[0]*r.width) + "px";
+  box.style.top = (r.top - stage.top + at[1]*r.height) + "px";
+  box.style.fontSize = Math.max(13, size*r.width) + "px";
+  box.style.color = colour === "#111111" ? "#fff" : colour;
+  MK.typing = { box:box, done:function(){
+    var text = box.value.trim();
+    mkDrop();
+    if (!text) return;
+    var g = cv.getContext("2d");                       /* pulled back from the right and bottom edges */
+    g.font = "600 " + size*cv.width + "px Segoe UI, sans-serif";
+    var a = [clamp(at[0], 0, Math.max(0, 0.995 - g.measureText(text).width/cv.width)),
+             clamp(at[1], 0, Math.max(0, 0.995 - size*1.2*cv.width/cv.height))];
+    mkChange(MK.shapes.concat([{ t:"text", c:colour, f:size, a:a, s:text }]));
+  } };
+  on(box, "keydown", function(e){
+    e.stopPropagation();
+    if (e.key === "Enter"){ e.preventDefault(); MK.typing.done(); }
+    if (e.key === "Escape") mkDrop();
+  });
+  on(box, "blur", function(){ if (MK.typing && MK.typing.box === box) MK.typing.done(); });
+  $("mk_stage").appendChild(box);
+  box.focus();
+}
+function mkDrop(){
+  var t = MK.typing;
+  MK.typing = null;
+  if (t && t.box.parentNode) t.box.parentNode.removeChild(t.box);
+}
+function mkSave(){
+  if (MK.typing) MK.typing.done();
+  var item = MK.item, saved = MK.saved, cv = $("mk_cv");
+  if (!MK.changed) return closeMarkup();
+  function picture(width, quality, shapes){
+    var c = node("canvas");
+    c.width = width; c.height = Math.round(width*cv.height/cv.width);
+    var g = c.getContext("2d");
+    g.drawImage(MK.pic, 0, 0, c.width, c.height);
+    shapes.forEach(function(x){ mkDraw(g, x, c.width, c.height); });
+    return c.toDataURL("image/jpeg", quality);
+  }
+  var before = { img:item.img, thumb:item.thumb, marks:item.marks, ink:item.ink, over:item.over };
+  if (MK.shapes.length){
+    item.img = picture(720, 0.8, MK.shapes);
+    item.thumb = picture(360, 0.72, MK.shapes);       /* what Revit keeps */
+  } else {
+    item.img = picture(360, 0.72, []);
+    delete item.thumb;
+  }
+  item.marks = MK.shapes; item.ink = new Date().toISOString();
+  if (MK.over) item.over = MK.over; else delete item.over;
+  keepBase(item.id, { pic:MK.pic.src, over:MK.over });
+  if (saved(item) === false){                                  /* no room: keep it as it was */
+    Object.keys(before).forEach(function(k){
+      if (before[k] === undefined) delete item[k]; else item[k] = before[k];
+    });
+    return;                                    /* the drawing stays open */
+  }
+  closeMarkup();
+  refreshTool();
+  toast("Drawing saved");
+}
+function mkCancel(){
+  if (MK.typing) return mkDrop();
+  if (MK.changed && !MK.sure){ MK.sure = true; return mkSync(); }
+  closeMarkup();
+}
+function mkKey(e){
+  var key = e.key.toLowerCase();
+  if (e.key === "Escape"){ e.preventDefault(); return mkCancel(); }
+  if (e.ctrlKey || e.metaKey){
+    if (key === "z"){ e.preventDefault(); mkStep(!e.shiftKey); }
+    else if (key === "y"){ e.preventDefault(); mkStep(false); }
+    else if (key === "s"){ e.preventDefault(); mkSave(); }
+    return;
+  }
+  var tool = MK_TOOLS.filter(function(t){ return t[2].toLowerCase() === key; })[0];
+  if (tool){ MK.tool = tool[0]; mkSync(); }
+}
+function wireMarkup(){
+  var cv = $("mk_cv"), drawing = null;
+  function choice(row, value, label, title, pick){
+    var b = node("button", "", label);
+    b.type = "button"; b.setAttribute("data-v", value); b.title = title;
+    on(b, "click", function(){ pick(); mkSync(); });
+    $(row).appendChild(b);
+    return b;
+  }
+  MK_TOOLS.forEach(function(t){
+    choice("mk_tools", t[0], t[1], t[1] + " (" + t[2] + ")", function(){ MK.tool = t[0]; });
+  });
+  MK_COLOURS.forEach(function(c){
+    var b = choice("mk_colours", c[0], "", c[1], function(){ MK.colour = c[0]; });
+    b.style.background = c[0]; b.setAttribute("aria-label", c[1]);
+  });
+  MK_SIZES.forEach(function(z, n){
+    choice("mk_sizes", String(n), z[0], ["Thin", "Medium", "Thick"][n], function(){ MK.size = n; });
+  });
+  on($("mk_undo"), "click", function(){ mkStep(true); });
+  on($("mk_redo"), "click", function(){ mkStep(false); });
+  on($("mk_clear"), "click", function(){ if (MK.shapes.length) mkChange([]); });
+  on($("mk_cancel"), "click", mkCancel);
+  on($("mk_save"), "click", mkSave);
+  on(window, "resize", mkFit);
+  function at(e){
+    var r = cv.getBoundingClientRect();
+    function part(v){ return Math.round(clamp(v, 0, 1)*10000)/10000; }
+    return [part((e.clientX - r.left)/r.width), part((e.clientY - r.top)/r.height)];
+  }
+  function rub(p){
+    var keep = MK.shapes.filter(function(x){
+      return !mkHit(x, p[0]*cv.width, p[1]*cv.height, cv.width, cv.height, cv.width*0.008);
+    });
+    if (keep.length === MK.shapes.length) return;
+    if (!drawing.rubbed){ drawing.rubbed = true; mkChange(keep); }     /* one undo for one stroke */
+    else { MK.shapes = keep; mkSync(); mkPaint(); }
+  }
+  on(cv, "pointerdown", function(e){
+    if (e.button !== 0 || drawing) return;
+    e.preventDefault();
+    if (MK.typing) return MK.typing.done();
+    var p = at(e), size = MK_SIZES[MK.size];
+    drawing = { id:e.pointerId };
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    if (MK.tool === "erase") rub(p);
+    else if (MK.tool === "pen") MK.live = { t:"pen", c:MK.colour, w:size[1], pts:[p] };
+    else if (MK.tool !== "text") MK.live = { t:MK.tool, c:MK.colour, w:size[1], a:p, b:p };
+    if (MK.live) mkPaint();
+  });
+  on(cv, "pointermove", function(e){
+    if (!drawing || e.pointerId !== drawing.id) return;
+    var p = at(e);
+    if (MK.tool === "erase") return rub(p);
+    if (!MK.live) return;
+    if (MK.live.t === "pen"){
+      var last = MK.live.pts[MK.live.pts.length - 1];
+      if (Math.hypot((p[0] - last[0])*cv.width, (p[1] - last[1])*cv.height) < 2) return;
+      MK.live.pts.push(p);
+    } else MK.live.b = p;
+    mkPaint();
+  });
+  function up(e){
+    if (!drawing || e.pointerId !== drawing.id) return;
+    drawing = null;
+    if (MK.tool === "text" && e.type === "pointerup") return mkType(at(e));
+    var made = MK.live;
+    MK.live = null;
+    if (!made) return;
+    /* a click that went nowhere is not a line */
+    if (made.t !== "pen" && Math.hypot((made.b[0] - made.a[0])*cv.width, (made.b[1] - made.a[1])*cv.height) < 4)
+      return mkPaint();
+    mkChange(MK.shapes.concat([made]));
+  }
+  on(cv, "pointerup", up);
+  on(cv, "pointercancel", up);
+}
+
+/* ==================================================================
    comments pinned to the model, each remembering its view
    ================================================================== */
 var NOTES = { list:[], current:null, pins:true };
@@ -5964,12 +6658,15 @@ function validNote(n){
          n.p.every(function(v){ return typeof v === "number"; });
 }
 function cameraNow(){
-  return { mode:cam.mode, eye:cam.eye.slice(), yaw:cam.yaw, pitch:cam.pitch, dist:cam.dist,
+  var view = { mode:cam.mode, eye:cam.eye.slice(), yaw:cam.yaw, pitch:cam.pitch, dist:cam.dist,
            fov:S.fov, ortho:!!S.ortho, o:ORIGIN.slice(),
            sec:SECTIONS.list.filter(function(s){ return s.on; }).map(function(s){ return sectionHere(s); }) };
+  if (PLAN.on) view.plan = { z:planLevelZ(), cut:PLAN.cut, depth:PLAN.depth };
+  return view;
 }
 function goCamera(c){
   if (!c || !Array.isArray(c.eye)) return;
+  leavePlan(false);
   setMode(c.mode === "walk" || c.mode === "fly" ? c.mode : "orbit");
   if (Array.isArray(c.sec)) useSections(c.sec, c.o);
   cam.eye = v3add(c.eye.slice(0, 3), shiftOf(c.o)); cam.yaw = +c.yaw || 0; cam.pitch = +c.pitch || 0; cam.dist = +c.dist || 10;
@@ -5977,18 +6674,26 @@ function goCamera(c){
   floorCheck = 0;
   syncUI();
   setProjection(!!c.ortho);
+  if (c.plan && LEVELS.length){
+    var eye = cam.eye.slice(), dist = cam.dist;
+    enterPlan(nearestLevel(c.plan.z + shiftOf(c.o)[2]), c.plan);
+    cam.eye = eye; cam.dist = dist;                       /* as it was zoomed then */
+  }
 }
 /* a small picture of what is on screen now, pins and all */
 function snapshot(width){
   if (sample >= total()) sample = total() - 1;
   drawFrac = 1;
   renderSample();
+  return grab(width, 0.72);
+}
+function grab(width, quality){
   var cv = node("canvas"), src = $("gl");
   cv.width = width; cv.height = Math.round(width*src.height/src.width);
   var g = cv.getContext("2d");
   g.drawImage(src, 0, 0, cv.width, cv.height);
   g.drawImage($("marks"), 0, 0, cv.width, cv.height);
-  return cv.toDataURL("image/jpeg", 0.72);
+  return cv.toDataURL("image/jpeg", quality);
 }
 function paintPins(g){
   if (!NOTES.pins) return;
@@ -6062,6 +6767,7 @@ function noteClick(x, y){
     NOTES.current = note; NOTES.pins = true;
     redrawOverlay();
     note.img = snapshot(360);
+    keepShot(note.id);
     saveNotes();
     refreshTool();
   });
@@ -6123,6 +6829,7 @@ TOOLS.note = {
         button("Edit", function(e){
           askComment(e.clientX - 260, e.clientY, n.text, function(text){ n.text = text; saveNotes(n); refreshTool(); });
         }),
+        safeImage(n.img) ? button("Draw", function(){ openMarkup(n, saveNotes); }, "", "Draw and write on the picture") : null,
         button(n.done ? "Reopen" : "Resolve", function(){ n.done = !n.done; saveNotes(n); refreshTool(); }),
         inRevit(n.id) ? button("Show in Revit", function(){ showInRevit(n.id); }) : null,
         button("Make issue", function(){ issueFromNote(n); }),
@@ -6204,6 +6911,7 @@ function createIssue(fields){
   ISSUES.shot = issue;                  /* the picture shows this issue alone */
   redrawOverlay();
   issue.img = snapshot(360);
+  keepShot(issue.id);
   ISSUES.shot = null;
   redrawOverlay();
   saveIssues(issue);
@@ -6251,7 +6959,12 @@ function issueFromNote(note){
   if (have){ openIssue(have); return; }
   createIssue({ title:note.text.split("\n")[0].slice(0, 60), desc:note.text, p:note.p.slice(), note:note.id,
                 els:note.el ? [note.el] : [], on:note.on || "", cam:note.cam || cameraNow() });
-  if (safeImage(note.img)){ ISSUES.list[ISSUES.list.length-1].img = note.img; saveIssues(); }
+  if (safeImage(note.img)){                        /* the comment's picture, drawing and all */
+    var made = ISSUES.list[ISSUES.list.length-1];
+    ["img","thumb","marks","ink","over"].forEach(function(k){ if (note[k] !== undefined) made[k] = note[k]; });
+    copyShot(note.id, made.id);
+    saveIssues();
+  }
   openTool("issue");
 }
 function openIssue(issue){
@@ -6367,6 +7080,7 @@ function issueCard(issue, steps){
     steps ? null : button("Go to view", function(){ goIssue(issue); }),
     inRevit(issue.id) ? button("Show in Revit", function(){ showInRevit(issue.id); }) : null,
     button("Edit", function(){ ISSUES.editing = issue.id; ISSUES.current = issue; refreshTool(); }),
+    safeImage(issue.img) ? button("Draw", function(){ openMarkup(issue, saveIssues); }, "", "Draw and write on the picture") : null,
     button("Reply", function(e){
       askComment(e.clientX - 260, e.clientY, "", function(text, by){
         issue.replies.push({ by:by, at:new Date().toISOString(), text:text });
@@ -6874,7 +7588,7 @@ function presetSummary(p){
 /* a full store may refuse the pictures: keep the rest rather than nothing */
 function storePresets(list){
   if (store("deeviz-presets", list)) return true;
-  list.forEach(function(p){ (p.notes || []).concat(p.issues || []).forEach(function(n){ n.img = ""; }); });
+  list.forEach(function(p){ (p.notes || []).concat(p.issues || []).forEach(function(n){ n.img = ""; delete n.thumb; }); });
   if (!store("deeviz-presets", list)) return false;
   toast("Saved without pictures: the browser's storage is full");
   return true;
@@ -7548,6 +8262,7 @@ function removal(id, kind){ return { id:id, kind:kind, deleted:true, mod:new Dat
 /* an issue or comment deleted here: not to come back, and its view goes from Revit */
 function forget(id, kind){
   noteGone(id, kind);
+  dropBase(id);
   if (LINK && sentMap()[id] !== undefined) removeFromRevit(removal(id, kind));
 }
 function toModel(p, o){ return v3add(p, isPoint3(o) ? o : ORIGIN); }
@@ -7566,6 +8281,7 @@ function cameraToModel(c){
   var o = isPoint3(c.o) ? c.o : ORIGIN;
   var out = { mode:c.mode, eye:toModel(c.eye, o), yaw:c.yaw, pitch:c.pitch, dist:c.dist, fov:c.fov, ortho:!!c.ortho };
   if (Array.isArray(c.sec)) out.sec = c.sec.filter(validSection).map(function(s){ return sectionShifted(s, o); });
+  if (c.plan) out.plan = { z:toModel([0, 0, c.plan.z], o)[2], cut:c.plan.cut, depth:c.plan.depth };
   return out;
 }
 function cameraFromModel(c){
@@ -7573,6 +8289,7 @@ function cameraFromModel(c){
   var out = JSON.parse(JSON.stringify(c));
   out.eye = fromModel(c.eye);
   out.o = ORIGIN.slice();
+  if (c.plan) out.plan = { z:fromModel([0, 0, c.plan.z])[2], cut:c.plan.cut, depth:c.plan.depth };
   if (Array.isArray(c.sec)) out.sec = c.sec.filter(validSection).map(function(s){
     var here = sectionShifted(s, v3mul(ORIGIN, -1));
     here.o = ORIGIN.slice();
@@ -7601,13 +8318,17 @@ function regionOf(item){
   var about = (item.els || []).map(function(k){ return keyIndex().get(k); }).filter(function(e){ return e !== undefined; });
   if (!box && about.length) box = boxOfElements(about, 1.5);
   if (!box && item.p) box = { lo:v3sub(item.p, [3,3,3]), hi:v3add(item.p, [3,3,3]) };
+  if (box && item.cam && item.cam.plan){       /* seen in a plan: Revit cuts there too */
+    var z = item.cam.plan.z + shiftOf(item.cam.o)[2];
+    box = { lo:[box.lo[0], box.lo[1], z - item.cam.plan.depth], hi:[box.hi[0], box.hi[1], z + item.cam.plan.cut] };
+  }
   return box ? toModel(box.lo).concat(toModel(box.hi)) : null;
 }
 function revitIssue(i){
   return { id:i.id, kind:"issue", n:i.n, title:i.title, desc:i.desc, status:i.status, priority:i.priority,
            who:i.who, due:i.due, by:i.by, at:i.at, mod:i.mod || i.at, on:i.on, replies:i.replies, els:i.els,
-           p:i.p ? toModel(i.p, i.o) : null, cam:cameraToModel(i.cam), box:regionOf(i), img:i.img || "",
-           guid:i.guid, clash:i.clash || "", note:i.note || "", acc:i.acc || null };
+           p:i.p ? toModel(i.p, i.o) : null, cam:cameraToModel(i.cam), box:regionOf(i), img:i.thumb || i.img || "",
+           ink:i.ink || "", guid:i.guid, clash:i.clash || "", note:i.note || "", acc:i.acc || null };
 }
 function numberNotes(){
   var top = NOTES.list.reduce(function(m, n){ return Math.max(m, n.n || 0); }, 0);
@@ -7617,14 +8338,26 @@ function revitNote(n){
   var about = { els:n.el ? [n.el] : [], p:n.p, cam:n.cam };
   return { id:n.id, kind:"comment", n:n.n, desc:n.text, by:n.who || "", at:n.at, mod:n.mod || n.at, on:n.on || "",
            done:!!n.done, replies:[], els:about.els, p:toModel(n.p, n.o), cam:cameraToModel(n.cam),
-           box:regionOf(about), img:n.img || "" };
+           box:regionOf(about), img:n.thumb || n.img || "", ink:n.ink || "" };
 }
 /* what an item says, without what is only worked out from it */
 function signature(item){
   return JSON.stringify([item.kind, item.title || "", item.desc || "", item.status || "", item.priority || "",
                          item.who || "", item.due || "", !!item.done, item.replies, item.els, item.p, item.cam]
-                        .concat(item.acc ? [item.acc.no] : []),
+                        .concat(item.acc ? [item.acc.no] : []).concat(item.ink ? [item.ink] : []),
                         function(k, v){ return typeof v === "number" ? Math.round(v*100)/100 : v; });
+}
+/* the picture of an item Revit sent: keep ours when it is the same drawing,
+   as ours is sharper and can still be edited */
+function pictureOf(item, r, mine){
+  if (mine && (!r.img || (r.ink || "") === (mine.ink || ""))){
+    item.img = mine.img || "";
+    ["thumb","marks","ink","over"].forEach(function(k){ if (mine[k] !== undefined) item[k] = mine[k]; });
+  } else {
+    item.img = r.img || "";
+    if (r.ink) item.ink = r.ink;
+  }
+  return item;
 }
 function revitItems(){
   numberNotes();
@@ -7678,16 +8411,17 @@ function readFromModel(){
     if (r.kind === "comment"){
       if (!p) return;
       item = { id:r.id, n:r.n, p:p, o:ORIGIN.slice(), el:(r.els || [])[0] || "", on:r.on || "", text:r.desc || "",
-               who:r.by || "", at:r.at, mod:r.mod, done:!!r.done, cam:cam_, img:r.img || (mine && mine.img) || "" };
+               who:r.by || "", at:r.at, mod:r.mod, done:!!r.done, cam:cam_ };
+      pictureOf(item, r, mine);
       if (!validNote(item)) return;
     } else {
       item = { id:r.id, guid:r.guid, n:r.n, title:r.title || "Issue", desc:r.desc || "", status:r.status,
                priority:r.priority, who:r.who || "", due:r.due || "", by:r.by || "", at:r.at, mod:r.mod, p:p,
                o:ORIGIN.slice(), els:r.els || [], on:r.on || "", clash:r.clash || "", note:r.note || "",
-               cam:cam_, img:r.img || (mine && mine.img) || "", replies:r.replies || [],
+               cam:cam_, replies:r.replies || [],
                acc:r.acc || (mine && mine.acc) || null };
       if (!validIssue(item)) return;
-      cleanIssue(item);
+      cleanIssue(pictureOf(item, r, mine));
       if (!mine && list.some(function(x){ return x.n === item.n; })) item.n = nextIssueNumber();
     }
     if (mine) list[at] = item; else list.push(item);
@@ -7809,6 +8543,7 @@ function revitHidden(v, count, sourceOfElement, idOf){
 function applyRevitView(v){
   showEverything();                       /* start clean: our own hides and cuts off */
   setMode("orbit");
+  leavePlan(false);
   setProjection(!v.cam.p);
   if (v.cam.p) S.twopoint = false;        /* Revit's perspective keeps its three points */
   if (v.box){ VIZ.box = v.box; S.sbox = true; $("boxrow").style.display = ""; }
@@ -7877,7 +8612,7 @@ function viewForRevit(){
   /* Revit has one section box: its own goes back as it came, anything cut
      here goes as one box around what is left */
   out.box = null; out.rough = false;
-  if (CLIPNOW.cutting || CLIPNOW.boxes.length || S.cut < 1000){
+  if (CLIPNOW.cutting || CLIPNOW.boxes.length || S.cut < 1000 || PLAN.on){
     var left = visibleBounds();
     out.box = { lo:left.lo, hi:left.hi };
     out.rough = CLIPNOW.boxes.length > 1 || (CLIPNOW.planes || []).length > 0;
@@ -8066,7 +8801,11 @@ function cloudPending(){
   }) : [];
 }
 function cloudCreate(){
-  var p = cloudProject(), items = cloudPending().map(revitIssue);
+  var p = cloudProject(), items = cloudPending().map(function(i){
+    var out = revitIssue(i);
+    out.img = i.img || "";                       /* ACC gets the large picture */
+    return out;
+  });
   if (CLOUD.busy || !p || !items.length || !CLOUD.subtype) return;
   CLOUD.busy = true; CLOUD.results = ""; CLOUD.error = ""; CLOUD.progress = "Creating\u2026";
   cloudRedraw();
