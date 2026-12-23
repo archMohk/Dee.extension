@@ -152,127 +152,130 @@
                 </Grid.ColumnDefinitions>
 
                 <GroupBox Grid.Column="0" Header="Name system">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="6">
-                            <DockPanel Margin="0,0,0,10">
-                                <Button DockPanel.Dock="Right" Tag="name" Content="Export" Click="export_presets_click" Margin="4,0,0,0"/>
-                                <Button DockPanel.Dock="Right" Tag="name" Content="Delete" Click="preset_delete_click" Margin="4,0,0,0"/>
-                                <Button DockPanel.Dock="Right" Tag="name" Content="Save as" Click="preset_save_click" Margin="4,0,0,0"/>
-                                <TextBlock Text="Preset:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <ComboBox x:Name="name_preset_cb" Tag="name" SelectionChanged="preset_changed"/>
-                            </DockPanel>
-                            <TextBlock Text="File name, in order (drag to reorder)" FontWeight="Bold" Margin="0,0,0,4"/>
-                            <ListBox x:Name="naming_seq_lb" MinHeight="48" AllowDrop="True"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                     PreviewMouseLeftButtonDown="drag_mouse_down" PreviewMouseMove="drag_mouse_move"
-                                     Drop="naming_seq_drop">
-                                <ListBox.ItemsPanel>
-                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                                </ListBox.ItemsPanel>
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding label}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                            <Button Content="‹" Tag="-1" Click="token_move_click" Padding="5,0" MinWidth="0" ToolTip="Move left"/>
-                                            <Button Content="›" Tag="1" Click="token_move_click" Padding="5,0" MinWidth="0" ToolTip="Move right"/>
-                                            <Button Content="×" Click="token_remove_click" Padding="5,0" MinWidth="0" ToolTip="Remove"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                            <TextBlock Text="Add a parameter" FontWeight="Bold" Margin="0,10,0,4"/>
-                            <TextBox x:Name="token_search_tb" Height="26" TextChanged="token_search_changed" ToolTip="Search parameters"/>
-                            <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
-                                <ItemsControl x:Name="available_tokens_lb">
-                                    <ItemsControl.ItemsPanel>
+                    <Grid Margin="6">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*" MinHeight="90"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Tag="name" Content="Export" Click="export_presets_click" Margin="4,0,0,0"/>
+                            <Button DockPanel.Dock="Right" Tag="name" Content="Delete" Click="preset_delete_click" Margin="4,0,0,0"/>
+                            <Button DockPanel.Dock="Right" Tag="name" Content="Save as" Click="preset_save_click" Margin="4,0,0,0"/>
+                            <TextBlock Text="Preset:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="name_preset_cb" Tag="name" SelectionChanged="preset_changed"/>
+                        </DockPanel>
+                        <ScrollViewer Grid.Row="1" MaxHeight="170" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <ListBox x:Name="naming_seq_lb" AllowDrop="True" BorderThickness="0" Background="Transparent"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         PreviewMouseLeftButtonDown="drag_mouse_down" PreviewMouseMove="drag_mouse_move"
+                                         PreviewKeyDown="chips_key_down" Drop="naming_seq_drop">
+                                    <ListBox.ItemsPanel>
                                         <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
+                                    </ListBox.ItemsPanel>
+                                    <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <Button Click="add_token_click" Margin="0,0,4,4" Padding="6,2">
-                                                <TextBlock Text="{Binding label}"/>
-                                            </Button>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border BorderBrush="#2F6690" BorderThickness="1" CornerRadius="8" Padding="10,4,4,4">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding name}" FontWeight="Bold"/>
+                                                            <TextBlock Text="{Binding value}" FontSize="11" Opacity="0.7" MaxWidth="190" TextTrimming="CharacterEllipsis"/>
+                                                        </StackPanel>
+                                                        <Button Content="×" Click="token_remove_click" Padding="6,0" MinWidth="0" Margin="8,0,0,0"
+                                                                VerticalAlignment="Center" ToolTip="Remove"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <Button Content="{Binding separator}" Visibility="{Binding gap}" Click="separator_click"
+                                                        MinWidth="34" Padding="6,2" Margin="6,0,0,0" FontFamily="Consolas" VerticalAlignment="Center"
+                                                        ToolTip="Separator - click to change"/>
+                                            </StackPanel>
                                         </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                            <TextBlock Text="Separators, date and time" FontWeight="Bold" Margin="0,10,0,4"/>
-                            <ItemsControl x:Name="separator_ic">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Click="add_token_click" Margin="0,0,4,4" Padding="6,2">
-                                            <TextBlock Text="{Binding label}"/>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2">
+                            <Button x:Name="add_part_b" Content="+ Add part" Click="open_name_picker" HorizontalAlignment="Left" Padding="14,4" Margin="0,8,0,8"/>
+                            <Border BorderBrush="#666666" BorderThickness="1" CornerRadius="8" Padding="10">
+                                <TextBlock x:Name="example_tb" FontFamily="Consolas" FontSize="15" FontWeight="Bold" TextWrapping="Wrap"/>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Grid.Row="3" Margin="0,10,0,8">
+                            <WrapPanel>
                                 <TextBlock Text="Prefix:" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                 <TextBox x:Name="tb_prefix" Width="100" Height="26" TextChanged="naming_text_changed"/>
                                 <TextBlock Text="Suffix:" VerticalAlignment="Center" Margin="10,0,4,0"/>
                                 <TextBox x:Name="tb_suffix" Width="100" Height="26" TextChanged="naming_text_changed"/>
                                 <Button x:Name="advanced_rename_b" Content="Advanced Rename..." Click="advanced_rename_click" Margin="10,0,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="File names of everything ticked" FontWeight="Bold" Margin="0,10,0,4"/>
-                            <TextBox x:Name="lb_txtbox_preview" IsReadOnly="True" VerticalContentAlignment="Top" Height="130" FontFamily="Consolas"
-                                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="names_title_tb" Text="File names" FontWeight="Bold" Margin="0,10,0,0"/>
                         </StackPanel>
-                    </ScrollViewer>
+                        <TextBox Grid.Row="4" x:Name="lb_txtbox_preview" IsReadOnly="True" VerticalContentAlignment="Top" FontFamily="Consolas"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                    </Grid>
                 </GroupBox>
 
                 <GroupBox Grid.Column="2" Header="Folder system">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="6">
-                            <DockPanel Margin="0,0,0,10">
-                                <Button DockPanel.Dock="Right" Tag="folder" Content="Export" Click="export_presets_click" Margin="4,0,0,0"/>
-                                <Button DockPanel.Dock="Right" Tag="folder" Content="Delete" Click="preset_delete_click" Margin="4,0,0,0"/>
-                                <Button DockPanel.Dock="Right" Tag="folder" Content="Save as" Click="preset_save_click" Margin="4,0,0,0"/>
-                                <TextBlock Text="Preset:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <ComboBox x:Name="folder_preset_cb" Tag="folder" SelectionChanged="preset_changed"/>
-                            </DockPanel>
-                            <TextBlock Text="Folder levels, top is outermost (drag to reorder)" FontWeight="Bold" Margin="0,0,0,4"/>
-                            <ListBox x:Name="hierarchy_lb" MinHeight="80" AllowDrop="True" HorizontalContentAlignment="Stretch"
-                                     PreviewMouseLeftButtonDown="drag_mouse_down" PreviewMouseMove="drag_mouse_move"
-                                     Drop="hierarchy_drop">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <DockPanel>
-                                            <Button DockPanel.Dock="Right" Content="×" Click="level_remove_click" Padding="6,0" MinWidth="0" ToolTip="Remove"/>
-                                            <Button DockPanel.Dock="Right" Content="↓" Tag="1" Click="level_move_click" Padding="6,0" MinWidth="0" ToolTip="Move down"/>
-                                            <Button DockPanel.Dock="Right" Content="↑" Tag="-1" Click="level_move_click" Padding="6,0" MinWidth="0" ToolTip="Move up"/>
-                                            <CheckBox IsChecked="{Binding enabled}" Click="hierarchy_level_toggled" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding label}"/>
-                                            </CheckBox>
-                                        </DockPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                            <TextBlock Text="Add a level" FontWeight="Bold" Margin="0,10,0,4"/>
-                            <TextBox x:Name="level_search_tb" Height="26" TextChanged="level_search_changed" ToolTip="Search parameters"/>
-                            <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
-                                <ItemsControl x:Name="available_params_lb">
-                                    <ItemsControl.ItemsPanel>
+                    <Grid Margin="6">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*" MinHeight="90"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Tag="folder" Content="Export" Click="export_presets_click" Margin="4,0,0,0"/>
+                            <Button DockPanel.Dock="Right" Tag="folder" Content="Delete" Click="preset_delete_click" Margin="4,0,0,0"/>
+                            <Button DockPanel.Dock="Right" Tag="folder" Content="Save as" Click="preset_save_click" Margin="4,0,0,0"/>
+                            <TextBlock Text="Preset:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="folder_preset_cb" Tag="folder" SelectionChanged="preset_changed"/>
+                        </DockPanel>
+                        <ScrollViewer Grid.Row="1" MaxHeight="170" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <ListBox x:Name="hierarchy_lb" AllowDrop="True" BorderThickness="0" Background="Transparent"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         PreviewMouseLeftButtonDown="drag_mouse_down" PreviewMouseMove="drag_mouse_move"
+                                         PreviewKeyDown="chips_key_down" Drop="hierarchy_drop">
+                                    <ListBox.ItemsPanel>
                                         <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
+                                    </ListBox.ItemsPanel>
+                                    <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <Button Click="add_level_click" Margin="0,0,4,4" Padding="6,2">
-                                                <TextBlock Text="{Binding label}"/>
-                                            </Button>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border BorderBrush="#8A7A3A" BorderThickness="1" CornerRadius="8" Padding="10,4,4,4">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <CheckBox IsChecked="{Binding enabled}" Click="hierarchy_level_toggled" VerticalAlignment="Center"
+                                                                  ToolTip="Untick to leave this level out">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding label}" FontWeight="Bold"/>
+                                                                <TextBlock Text="{Binding value}" FontSize="11" Opacity="0.7" MaxWidth="190" TextTrimming="CharacterEllipsis"/>
+                                                            </StackPanel>
+                                                        </CheckBox>
+                                                        <Button Content="×" Click="level_remove_click" Padding="6,0" MinWidth="0" Margin="8,0,0,0"
+                                                                VerticalAlignment="Center" ToolTip="Remove"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <TextBlock Text="\" Margin="8,0,0,0" VerticalAlignment="Center" Opacity="0.6" FontSize="15"/>
+                                            </StackPanel>
                                         </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                            <CheckBox x:Name="chbox_splitbyext" Content="Split by file type (PDF / DWG / Super DWG / DXF folders)"
-                                      Margin="0,10,0,0" Click="options_changed"/>
-                            <TextBlock Text="Folders that will be created (file count)" FontWeight="Bold" Margin="0,10,0,4"/>
-                            <TextBox x:Name="lb_txtbox_folderpreview" IsReadOnly="True" VerticalContentAlignment="Top" Height="180" FontFamily="Consolas"
-                                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <Button Grid.Row="2" x:Name="add_folder_b" Content="+ Add folder level" Click="open_folder_picker" HorizontalAlignment="Left"
+                                Padding="14,4" Margin="0,8,0,0"/>
+                        <StackPanel Grid.Row="3" Margin="0,10,0,8">
+                            <CheckBox x:Name="chbox_splitbyext" Content="Split by file type (PDF / DWG / Super DWG / DXF folders)" Click="options_changed"/>
+                            <TextBlock Text="Folders and files that will be created" FontWeight="Bold" Margin="0,10,0,0"/>
                         </StackPanel>
-                    </ScrollViewer>
+                        <TextBox Grid.Row="4" x:Name="lb_txtbox_folderpreview" IsReadOnly="True" VerticalContentAlignment="Top" FontFamily="Consolas"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                    </Grid>
                 </GroupBox>
             </Grid>
 
@@ -354,6 +357,56 @@
                     </DataGrid>
                 </GroupBox>
             </Grid>
+
+            <!-- ================= parameter picker (name and folder) ================= -->
+            <Border x:Name="picker_panel" Visibility="Collapsed" Background="#99000000" PreviewKeyDown="picker_key_down">
+                <Border Background="White" CornerRadius="8" Padding="16" Width="620" Margin="0,20"
+                        HorizontalAlignment="Center">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Content="Close" Click="picker_close" Padding="12,3"/>
+                            <TextBlock x:Name="picker_title_tb" FontWeight="Bold" FontSize="15" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBox DockPanel.Dock="Top" x:Name="picker_search_tb" Height="28" VerticalContentAlignment="Center"
+                                 TextChanged="picker_changed" ToolTip="Type part of a parameter name or value. Enter adds the first one."/>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,8">
+                            <CheckBox DockPanel.Dock="Right" x:Name="picker_empty_cb" Content="Hide empty" Click="picker_option" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="kind_all_b" Tag="All" Click="kind_click" Padding="10,3" Margin="0,0,6,0"/>
+                                <Button x:Name="kind_shared_b" Tag="Shared" Click="kind_click" Padding="10,3" Margin="0,0,6,0"/>
+                                <Button x:Name="kind_project_b" Tag="Project" Click="kind_click" Padding="10,3" Margin="0,0,6,0"/>
+                                <Button x:Name="kind_builtin_b" Tag="Built-in" Click="kind_click" Padding="10,3"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <Grid DockPanel.Dock="Top" Margin="34,0,0,4">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Parameter" Width="260" Opacity="0.7"/>
+                                <TextBlock Text="Type" Width="80" Opacity="0.7"/>
+                                <TextBlock x:Name="picker_value_tb" Text="Value on the first item" Opacity="0.7"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="picker_ic">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Click="picker_add" HorizontalContentAlignment="Left" Margin="0,0,0,3" Padding="10,4">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding label}" Width="260" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding kind}" Width="80" Opacity="0.7"/>
+                                                    <TextBlock Text="{Binding value}" Width="180" Opacity="0.7" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <TextBlock x:Name="picker_none_tb" Text="No parameter matches. Try another word or the All filter."
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+            </Border>
 
             <!-- ================= which presets go into the file ================= -->
             <Border x:Name="preset_panel" Visibility="Collapsed" Background="#99000000">

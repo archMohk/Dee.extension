@@ -74,7 +74,7 @@ from System.Windows import (DataObject, DragDropEffects, DragDrop, FontWeights, 
                             Visibility)
 from System.Windows.Controls import DataGridTextColumn
 from System.Windows.Data import Binding
-from System.Windows.Input import Key, MouseButtonState
+from System.Windows.Input import Key, Keyboard, ModifierKeys, MouseButtonState
 from System.Windows.Media import VisualTreeHelper
 from System.Windows.Controls import ListBoxItem
 import dee_telemetry
@@ -310,6 +310,7 @@ class HierarchyLevelItem(object):
         self.name = name
         self.enabled = enabled
         self.label = label or name
+        self.value = u""
 
 
 class NamingToken(object):
@@ -357,12 +358,25 @@ def _exportable_views(doc):
     return sorted(views, key=lambda v: v.Name.lower())
 
 
-def _element_values(element):
-    """{parameter name: value as Revit shows it} - what the search reads."""
+def _parameter_kind(parameter):
+    """Shared, Project or Built-in. Built-in parameters have negative ids."""
+    try:
+        if parameter.IsShared:
+            return "Shared"
+        return "Built-in" if _eid(parameter.Id) < 0 else "Project"
+    except Exception:
+        return "Built-in"
+
+
+def _element_values(element, kinds=None):
+    """{parameter name: value as Revit shows it} - what the search reads.
+    `kinds` is filled with each parameter's kind."""
     values = {}
     for p in element.Parameters:
         try:
             name = p.Definition.Name
+            if name and kinds is not None and kinds.get(name) != "Shared":
+                kinds[name] = _parameter_kind(p)
             text = p.AsString() if p.StorageType == StorageType.String else p.AsValueString()
             if name and text:
                 values[name] = u"{0}".format(text)
@@ -437,6 +451,9 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
         self._options = {"Sheets": context, "Views": None}
         self._tables = {}
         self._params = {}
+        self._kinds = {}
+        self._picker_target = None
+        self._picker_kind = "All"
         self._columns = {}
         self._chips = []
         self._naming_tokens = []
@@ -455,8 +472,6 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
             forms.alert(u"The preset file could not be read, so presets cannot be saved "
                         u"until it is fixed or removed:\n{0}\n\n{1}".format(_PRESETS_FILE, e))
 
-        self.separator_ic.ItemsSource = [
-            NamingToken(lbl, val) for lbl, val in _SEPARATOR_TOKENS + _KEYWORD_TOKENS]
         self._load_pdf_engine_ui()
         self._load_dwg_setup_ui()
         self._load_settings()
@@ -639,8 +654,9 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
             self._options[self.mode] = [ViewOption(v) for v in _exportable_views(self.doc)]
         if self.mode not in self._params:
             names = set()
+            kinds = self._kinds.setdefault(self.mode, {})
             for o in self._current():
-                o.values = _element_values(o.item)
+                o.values = _element_values(o.item, kinds)
                 names.update(o.values)
             self._params[self.mode] = sorted(names, key=lambda n: n.lower())
             saved = self.dicprj.get("columns_" + self.mode.lower()) or _DEFAULT_COLUMNS[self.mode]
@@ -658,8 +674,7 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
         (self.views_rb if mode == "Views" else self.sheets_rb).IsChecked = True
         self._chips = []
         self.search_tb.Text = u""
-        self.token_search_tb.Text = u""
-        self.level_search_tb.Text = u""
+        self.picker_panel.Visibility = Visibility.Collapsed
         self._load_mode_lists()
         self._ready = True
         self._read_values()
@@ -857,21 +872,37 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
     def _folders(self, options):
         return [folder_path_from_hierarchy(o.item, self._hierarchy_items) for o in options]
 
-    def _refresh_names_panel(self):
-        self.naming_seq_lb.ItemsSource = None
-        self.naming_seq_lb.ItemsSource = list(self._naming_tokens)
-        text = (self.token_search_tb.Text or u"").lower()
-        self.available_tokens_lb.ItemsSource = [
-            NamingToken(n, n) for n in self._params.get(self.mode, []) if text in n.lower()]
-        # the names are only worked out while they are on screen
-        if self.step == 2:
-            ticked = self._ticked()
-            self.lb_txtbox_preview.Text = (
-                u"\n".join(self._file_names(ticked)) if ticked else u"Nothing ticked in step 1")
+    def _sample(self):
+        """The item the chips and the picker show values of."""
+        options = self._ticked() or self._current()
+        return options[0].item if options else None
 
-    def token_search_changed(self, sender, args):
-        if self._ready:
-            self._refresh_names_panel()
+    def _refresh_names_panel(self):
+        # the names are only worked out while they are on screen
+        if self.step != 2:
+            return
+        sample = self._sample()
+        _lead, parts, separators, _tail = print_core.split_tokens(
+            [t.value for t in self._naming_tokens])
+        chips = []
+        for i, part in enumerate(parts):
+            last = i == len(parts) - 1
+            gap = u"" if last else separators[i]
+            value = name_from_paralist(sample, [part]) if sample is not None else u""
+            chips.append(_Row(
+                index=i, name=part, value=value or u"(empty)",
+                separator=u"space" if gap == u" " else (gap or u"none"),
+                gap=Visibility.Collapsed if last else Visibility.Visible))
+        self.naming_seq_lb.ItemsSource = chips
+        ticked = self._ticked()
+        names = self._file_names(ticked)
+        extension = (u".pdf" if self.chbox_pdfexport.IsChecked else
+                     u".dwg" if (self.chbox_dwgexport.IsChecked or
+                                 self.chbox_superdwg.IsChecked) else u"")
+        self.example_tb.Text = (names[0] + extension if names
+                                else u"Tick something in step 1 to see an example")
+        self.names_title_tb.Text = u"All {0} file names".format(len(names))
+        self.lb_txtbox_preview.Text = u"\n".join(names)
 
     def naming_text_changed(self, sender, args):
         if self._ready:
@@ -882,18 +913,164 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
         self._refresh_names_panel()
         self._update_status()
 
-    def add_token_click(self, sender, args):
-        token = sender.DataContext
-        self._naming_tokens.append(NamingToken(token.label, token.value))
+    def _edit_name(self, change):
+        """change(parts, separators) on the split file name, then redraw."""
+        lead, parts, separators, tail = print_core.split_tokens(
+            [t.value for t in self._naming_tokens])
+        change(parts, separators)
+        if not parts:
+            lead = tail = u""
+        self._naming_tokens = [self._token_for_value(v) for v in
+                               print_core.join_tokens(lead, parts, separators, tail)]
         self._names_changed()
+
+    def _add_part(self, value):
+        def change(parts, separators):
+            if parts:
+                separators.append(u"_")
+            parts.append(value)
+        self._edit_name(change)
+
+    def _remove_part(self, index):
+        def change(parts, separators):
+            parts.pop(index)
+            if separators:
+                separators.pop(min(index, len(separators) - 1))
+        self._edit_name(change)
+
+    def _move_part(self, index, target):
+        """The separators stay in their gaps; only the parts change places."""
+        def change(parts, separators):
+            parts.insert(max(0, min(target, len(parts) - 1)), parts.pop(index))
+        self._edit_name(change)
 
     def token_remove_click(self, sender, args):
-        self._naming_tokens.remove(sender.DataContext)
-        self._names_changed()
+        self._remove_part(sender.DataContext.index)
 
-    def token_move_click(self, sender, args):
-        if _move(self._naming_tokens, sender.DataContext, int(sender.Tag)):
-            self._names_changed()
+    def separator_click(self, sender, args):
+        index = sender.DataContext.index
+
+        def change(parts, separators):
+            separators[index] = print_core.next_separator(separators[index])
+        self._edit_name(change)
+
+    def chips_key_down(self, sender, args):
+        """Delete removes the selected chip, Ctrl+Left / Right moves it."""
+        chip = sender.SelectedItem
+        if chip is None:
+            return
+        by = {Key.Left: -1, Key.Right: 1}.get(args.Key)
+        control = Keyboard.Modifiers == ModifierKeys.Control
+        name_list = sender.Name == "naming_seq_lb"
+        if args.Key == Key.Delete:
+            if name_list:
+                self._remove_part(chip.index)
+            else:
+                self._hierarchy_items.remove(chip)
+                self._folders_changed()
+        elif by is not None and control:
+            if name_list:
+                self._move_part(chip.index, chip.index + by)
+            elif _move(self._hierarchy_items, chip, by):
+                self._folders_changed()
+        else:
+            return
+        args.Handled = True
+
+    # -- step 2: the parameter picker ------------------------------------------
+    def open_name_picker(self, sender, args):
+        self._open_picker("name")
+
+    def open_folder_picker(self, sender, args):
+        self._open_picker("folder")
+
+    def _open_picker(self, target):
+        self._picker_target = target
+        self.picker_title_tb.Text = (u"Add to the file name" if target == "name"
+                                     else u"Add a folder level")
+        self._ready = False
+        self.picker_search_tb.Text = u""
+        self._ready = True
+        self.picker_panel.Visibility = Visibility.Visible
+        self._fill_picker()
+        self.picker_search_tb.Focus()
+
+    def _picker_rows(self):
+        """Parameters of this mode, filtered: shared first, then project,
+        then built-in. A file name can also take the date and time."""
+        kinds = self._kinds.get(self.mode, {})
+        sample = self._sample()
+        rows = []
+        for name in self._params.get(self.mode, []):
+            if self._picker_target == "folder" and any(
+                    h.name == name for h in self._hierarchy_items):
+                pass
+            else:
+                value = u""
+                if sample is not None:
+                    value = _lookup_param_value(sample, name)
+                    value = u"" if value is None else u"{0}".format(value)
+                rows.append(_Row(label=name, key=name, kind=kinds.get(name, "Built-in"),
+                                 value=value))
+        order = {"Shared": 0, "Project": 1, "Built-in": 2, "Date": 3}
+        if self._picker_target == "name" and sample is not None:
+            for key in (u"date", u"time"):
+                rows.append(_Row(label=u"Today's {0}".format(key), key=key, kind="Date",
+                                 value=name_from_paralist(sample, [key])))
+        return sorted(rows, key=lambda r: (order[r.kind], r.label.lower()))
+
+    def _fill_picker(self):
+        rows = self._picker_rows()
+        text = (self.picker_search_tb.Text or u"").lower()
+        rows = [r for r in rows if text in r.label.lower() or text in r.value.lower()]
+        if self.picker_empty_cb.IsChecked:
+            rows = [r for r in rows if r.value]
+        for kind, button in (("All", self.kind_all_b), ("Shared", self.kind_shared_b),
+                             ("Project", self.kind_project_b), ("Built-in", self.kind_builtin_b)):
+            count = len(rows) if kind == "All" else sum(1 for r in rows if r.kind == kind)
+            button.Content = u"{0} ({1})".format(kind, count)
+            chosen = kind == self._picker_kind
+            button.FontWeight = FontWeights.Bold if chosen else FontWeights.Normal
+            button.Opacity = 1.0 if chosen else 0.6
+        if self._picker_kind != "All":
+            rows = [r for r in rows if r.kind == self._picker_kind]
+        self.picker_ic.ItemsSource = rows
+        self.picker_none_tb.Visibility = Visibility.Collapsed if rows else Visibility.Visible
+
+    def picker_changed(self, sender, args):
+        if self._ready:
+            self._fill_picker()
+
+    def picker_option(self, sender, args):
+        self._fill_picker()
+
+    def kind_click(self, sender, args):
+        self._picker_kind = sender.Tag
+        self._fill_picker()
+
+    def _pick(self, row):
+        self.picker_panel.Visibility = Visibility.Collapsed
+        if self._picker_target == "name":
+            self._add_part(row.key)
+        else:
+            self._hierarchy_items.append(HierarchyLevelItem(row.key, True))
+            self._folders_changed()
+
+    def picker_add(self, sender, args):
+        self._pick(sender.DataContext)
+
+    def picker_close(self, sender, args):
+        self.picker_panel.Visibility = Visibility.Collapsed
+
+    def picker_key_down(self, sender, args):
+        if args.Key == Key.Escape:
+            self.picker_close(None, None)
+            args.Handled = True
+        elif args.Key == Key.Return and self.picker_search_tb.IsKeyboardFocused:
+            rows = list(self.picker_ic.ItemsSource or [])
+            if rows:
+                self._pick(rows[0])
+            args.Handled = True
 
     def advanced_rename_click(self, sender, args):
         options = self._ticked() or self._current()
@@ -927,41 +1104,29 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
         return unique
 
     def _refresh_folder_panel(self):
+        if self.step != 2:
+            return
         known = self._params.get(self.mode, [])
+        sample = self._sample()
         for h in self._hierarchy_items:
             h.label = h.name if h.name in known else u"{0} (not in this model)".format(h.name)
+            h.value = (folder_path_from_hierarchy(sample, [HierarchyLevelItem(h.name)])
+                       if sample is not None else u"")
         self.hierarchy_lb.ItemsSource = None
         self.hierarchy_lb.ItemsSource = list(self._hierarchy_items)
-        used = [h.name for h in self._hierarchy_items]
-        text = (self.level_search_tb.Text or u"").lower()
-        self.available_params_lb.ItemsSource = [
-            _Row(label=n) for n in known if n not in used and text in n.lower()]
-        if self.step == 2:
-            ticked = self._ticked()
-            pairs = list(zip(self._folders(ticked), self._file_names(ticked)))
-            self.lb_txtbox_folderpreview.Text = (
-                u"\n".join(print_core.folder_lines(pairs, self._format_roots() or [u""]))
-                if ticked else u"Nothing ticked in step 1")
-
-    def level_search_changed(self, sender, args):
-        if self._ready:
-            self._refresh_folder_panel()
+        ticked = self._ticked()
+        pairs = list(zip(self._folders(ticked), self._file_names(ticked)))
+        self.lb_txtbox_folderpreview.Text = (
+            u"\n".join(print_core.folder_tree(pairs, self._format_roots() or [u""]))
+            if ticked else u"Nothing ticked in step 1")
 
     def _folders_changed(self):
         self._refresh_folder_panel()
         self._update_status()
 
-    def add_level_click(self, sender, args):
-        self._hierarchy_items.append(HierarchyLevelItem(sender.DataContext.label, True))
-        self._folders_changed()
-
     def level_remove_click(self, sender, args):
         self._hierarchy_items.remove(sender.DataContext)
         self._folders_changed()
-
-    def level_move_click(self, sender, args):
-        if _move(self._hierarchy_items, sender.DataContext, int(sender.Tag)):
-            self._folders_changed()
 
     def hierarchy_level_toggled(self, sender, args):
         self._folders_changed()
@@ -1009,8 +1174,14 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
         return True
 
     def naming_seq_drop(self, sender, args):
-        if self._drop(self.naming_seq_lb, self._naming_tokens, args, True):
-            self._names_changed()
+        if not args.Data.GetDataPresent("deeItem"):
+            return
+        source = args.Data.GetData("deeItem").index
+        target = _drop_target_index(self.naming_seq_lb, args.GetPosition(self.naming_seq_lb), True)
+        if target > source:
+            target -= 1
+        args.Handled = True
+        self._move_part(source, target)
 
     def hierarchy_drop(self, sender, args):
         if self._drop(self.hierarchy_lb, self._hierarchy_items, args, False):

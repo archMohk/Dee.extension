@@ -63,21 +63,77 @@ def repeated_names(pairs):
     return sum(1 for n in counts.values() if n > 1)
 
 
-def folder_lines(pairs, roots):
-    """The folders an export will create, with a file count on each.
-    `pairs` is [(folder, file name)], `roots` the format folders ([""] when
-    the output is not split)."""
-    counts = {}
-    for folder, _name in pairs:
-        counts[folder] = counts.get(folder, 0) + 1
-    lines = []
+def folder_tree(pairs, roots, extension=u"", limit=400):
+    """The folders an export will create with the files inside each, as
+    lines of text. `pairs` is [(folder, file name)], `roots` the format
+    folders ([""] when the output is not split). Long exports are cut off
+    after `limit` file lines and say how many are not shown."""
+    files = {}
+    for folder, name in pairs:
+        files.setdefault(folder, []).append(name)
+    lines, shown, hidden = [], 0, 0
     for root in roots:
         if root:
             lines.append(root + os.sep)
-        for folder in sorted(counts, key=lambda f: f.lower()):
+        indent = u"    " if root else u""
+        for folder in sorted(files, key=lambda f: f.lower()):
             lines.append(u"{0}{1}  ({2})".format(
-                u"    " if root else u"", folder or u"(output folder)", counts[folder]))
+                indent, folder or u"(output folder)", len(files[folder])))
+            for name in files[folder]:
+                if shown < limit:
+                    lines.append(u"{0}    {1}{2}".format(indent, name, extension))
+                    shown += 1
+                else:
+                    hidden += 1
+    if hidden:
+        lines.append(u"... and {0} more file(s)".format(hidden))
     return lines
+
+
+# ── file name parts ───────────────────────────────────────────────────────
+# A file name is saved as a flat token list: parameters (and date/time) with
+# separator tokens between them. The window shows it as parts with one
+# editable separator in each gap.
+
+SEPARATOR_CHARS = (u"_", u"-", u".", u" ", u";", u"")
+SEPARATOR_CHOICES = (u"_", u"-", u" ", u".", u" - ", u"")
+
+
+def split_tokens(values):
+    """(lead, parts, separators, tail): len(separators) is one less than
+    len(parts); lead and tail are separators outside the first and last."""
+    lead, parts, separators, pending = u"", [], [], u""
+    for value in values:
+        if value in SEPARATOR_CHARS:
+            pending += value
+        else:
+            if parts:
+                separators.append(pending)
+            else:
+                lead = pending
+            parts.append(value)
+            pending = u""
+    if not parts:
+        return pending, [], [], u""
+    return lead, parts, separators, pending
+
+
+def join_tokens(lead, parts, separators, tail):
+    """The reverse of split_tokens: back to the flat token list."""
+    values = list(lead)
+    for i, part in enumerate(parts):
+        if i:
+            gap = separators[i - 1]
+            values.extend(list(gap) if gap else [u""])
+        values.append(part)
+    values.extend(list(tail))
+    return values
+
+
+def next_separator(current):
+    if current not in SEPARATOR_CHOICES:
+        return SEPARATOR_CHOICES[0]
+    return SEPARATOR_CHOICES[(SEPARATOR_CHOICES.index(current) + 1) % len(SEPARATOR_CHOICES)]
 
 
 # ── presets ───────────────────────────────────────────────────────────────

@@ -45,12 +45,29 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(core.repeated_names([(u"a", u"X"), (u"A", u"x")]), 1)
         self.assertEqual(core.repeated_names([(u"a", u"X"), (u"b", u"X")]), 0)
 
-    def test_folder_lines(self):
+    def test_folder_tree_lists_the_files(self):
         pairs = [(u"Arch", u"1"), (u"Arch", u"2"), (u"", u"3")]
-        self.assertEqual(core.folder_lines(pairs, [u""]), [u"(output folder)  (1)", u"Arch  (2)"])
-        split = core.folder_lines(pairs, [u"PDF", u"DWG"])
-        self.assertEqual(len(split), 6)
+        self.assertEqual(core.folder_tree(pairs, [u""], u".pdf"),
+                         [u"(output folder)  (1)", u"    3.pdf", u"Arch  (2)", u"    1.pdf", u"    2.pdf"])
+        split = core.folder_tree(pairs, [u"PDF", u"DWG"])
         self.assertEqual(split[0], u"PDF" + os.sep)
+        self.assertEqual(core.folder_tree(pairs, [u""], limit=1)[-1], u"... and 2 more file(s)")
+
+
+class TokenTests(unittest.TestCase):
+    def test_split_and_join_keep_the_saved_tokens(self):
+        for tokens in ([u"Sheet Number", u"-", u"Sheet Name", u"_", u"date"],
+                       [u"_", u"A", u" ", u"-", u" ", u"B", u"-"],
+                       [u"time", u"", u"AK-WORKS"]):
+            self.assertEqual(core.join_tokens(*core.split_tokens(tokens)), tokens)
+
+    def test_two_parts_with_nothing_between_get_an_empty_gap(self):
+        self.assertEqual(core.split_tokens([u"A", u"B"]), (u"", [u"A", u"B"], [u""], u""))
+
+    def test_separator_cycles(self):
+        self.assertEqual(core.next_separator(u"_"), u"-")
+        self.assertEqual(core.next_separator(u""), u"_")
+        self.assertEqual(core.next_separator(u";"), u"_")
 
 
 class PresetTests(unittest.TestCase):
@@ -96,6 +113,6 @@ class PresetTests(unittest.TestCase):
 
 if __name__ in ("__main__", "<module>"):
     suite = unittest.TestSuite()
-    for case in (SearchTests, PreviewTests, PresetTests):
+    for case in (SearchTests, PreviewTests, TokenTests, PresetTests):
         suite.addTests(unittest.TestLoader().loadTestsFromTestCase(case))
     unittest.TextTestRunner(stream=sys.stdout, verbosity=1).run(suite)
