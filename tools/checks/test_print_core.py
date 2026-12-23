@@ -105,6 +105,14 @@ class PresetTests(unittest.TestCase):
         self.assertEqual(core.import_presets(out, mine), [("export", u"PDF (2)")])
         self.assertEqual(mine["export"][u"PDF"], {"pdfexport": False})
 
+    def test_import_one_part_only(self):
+        out = self.path("all.json")
+        core.save_presets(out, self.sample())
+        self.assertEqual(core.file_kinds(out), ["name", "export"])
+        mine = core.empty_presets()
+        self.assertEqual(core.import_presets(out, mine, ("export",)), [("export", u"PDF")])
+        self.assertEqual(mine["name"], {})
+
     def test_import_refuses_another_json_file(self):
         with open(self.path("other.json"), "w") as f:
             f.write('{"name": {}}')

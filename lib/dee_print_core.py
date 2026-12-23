@@ -192,15 +192,28 @@ def export_presets(path, presets, picked):
     save_presets(path, chosen)
 
 
-def import_presets(path, presets):
-    """Adds the file's presets to `presets` and returns [(kind, name)] of
-    what was added. An existing preset is never replaced: a different one
-    with the same name comes in as "name (2)"."""
+def file_kinds(path):
+    """The parts that a preset file holds presets for."""
+    data = _preset_file(path)
+    return [kind for kind in PRESET_KINDS if data[kind]]
+
+
+def _preset_file(path):
     data = read_json(path)
     if not isinstance(data, dict) or data.get("format") != PRESET_FORMAT:
         raise ValueError("this is not a DeePrinter preset file")
+    return _clean(data)
+
+
+def import_presets(path, presets, kinds=PRESET_KINDS):
+    """Adds the file's presets to `presets` and returns [(kind, name)] of
+    what was added, taking only the parts in `kinds`. An existing preset is
+    never replaced: a different one
+    with the same name comes in as "name (2)"."""
+    data = _preset_file(path)
     added = []
-    for kind, entries in _clean(data).items():
+    for kind in kinds:
+        entries = data[kind]
         for name in sorted(entries):
             settings = entries[name]
             new_name, n = name, 2

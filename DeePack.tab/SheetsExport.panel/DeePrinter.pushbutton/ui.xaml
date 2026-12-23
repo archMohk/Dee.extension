@@ -13,7 +13,7 @@
             <Button x:Name="step3_b" Tag="3" Click="step_click" Content="3  Export" Padding="18,6"/>
             <Button DockPanel.Dock="Right" x:Name="savesettings_b" Content="Save Settings" Padding="12,6" Margin="6,0,0,0"
                     Click="savesettings_click" ToolTip="Remember these settings for this project."/>
-            <Button DockPanel.Dock="Right" x:Name="import_presets_b" Content="Import presets" Padding="12,6" Margin="6,0,0,0"
+            <Button DockPanel.Dock="Right" x:Name="import_presets_b" Tag="all" Content="Import presets" Padding="12,6" Margin="6,0,0,0"
                     Click="import_presets_click"/>
             <Button DockPanel.Dock="Right" Tag="all" Content="Export presets" Padding="12,6"
                     Click="export_presets_click" ToolTip="Save presets to a file you can give to a colleague."/>
@@ -161,6 +161,7 @@
                             <RowDefinition Height="*" MinHeight="90"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Tag="name" Content="Import" Click="import_presets_click" Margin="4,0,0,0"/>
                             <Button DockPanel.Dock="Right" Tag="name" Content="Export" Click="export_presets_click" Margin="4,0,0,0"/>
                             <Button DockPanel.Dock="Right" Tag="name" Content="Delete" Click="preset_delete_click" Margin="4,0,0,0"/>
                             <Button DockPanel.Dock="Right" Tag="name" Content="Save as" Click="preset_save_click" Margin="4,0,0,0"/>
@@ -229,6 +230,7 @@
                             <RowDefinition Height="*" MinHeight="90"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Tag="folder" Content="Import" Click="import_presets_click" Margin="4,0,0,0"/>
                             <Button DockPanel.Dock="Right" Tag="folder" Content="Export" Click="export_presets_click" Margin="4,0,0,0"/>
                             <Button DockPanel.Dock="Right" Tag="folder" Content="Delete" Click="preset_delete_click" Margin="4,0,0,0"/>
                             <Button DockPanel.Dock="Right" Tag="folder" Content="Save as" Click="preset_save_click" Margin="4,0,0,0"/>
@@ -291,6 +293,7 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="6">
                             <DockPanel Margin="0,0,0,10">
+                                <Button DockPanel.Dock="Right" Tag="export" Content="Import" Click="import_presets_click" Margin="4,0,0,0"/>
                                 <Button DockPanel.Dock="Right" Tag="export" Content="Export" Click="export_presets_click" Margin="4,0,0,0"/>
                                 <Button DockPanel.Dock="Right" Tag="export" Content="Delete" Click="preset_delete_click" Margin="4,0,0,0"/>
                                 <Button DockPanel.Dock="Right" Tag="export" Content="Save as" Click="preset_save_click" Margin="4,0,0,0"/>
@@ -413,7 +416,7 @@
                 <Border Background="White" CornerRadius="6" Padding="16" Width="420" MaxHeight="480"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="Export presets to a file" FontWeight="Bold" FontSize="15" Margin="0,0,0,10"/>
+                        <TextBlock DockPanel.Dock="Top" x:Name="preset_title_tb" FontWeight="Bold" FontSize="15" Margin="0,0,0,10"/>
                         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
                             <Button Content="Cancel" Click="preset_panel_cancel" Margin="0,0,8,0" Padding="14,4"/>
                             <Button Content="Export to file" Click="preset_panel_export" Padding="14,4"/>

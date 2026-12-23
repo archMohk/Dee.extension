@@ -1365,31 +1365,59 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
             self._refresh_preset_lists(kind)
 
     def export_presets_click(self, sender, args):
-        kinds = print_core.PRESET_KINDS if sender.Tag == "all" else (sender.Tag,)
-        rows = [_Row(kind=k, name=n, state=True, label=u"{0}: {1}".format(_PRESET_TITLE[k], n))
-                for k in kinds for n in sorted(self._presets[k], key=lambda x: x.lower())]
-        if not rows:
-            forms.alert(u"There are no presets yet. Make one with 'Save as' first.")
-            return
+        """Export of one part (or of all): what is on screen now, and every
+        saved preset of that part."""
+        part = sender.Tag
+        kinds = print_core.PRESET_KINDS if part == "all" else (part,)
+        self._current_setups = {}
+        rows = []
+        for k in kinds:
+            title = _PRESET_TITLE[k]
+            saved = self._presets[k]
+            now = self._preset_from_window(k)
+            selected = self._preset_combo(k).SelectedItem
+            name = u"{0} setup".format(self.doc.Title)
+            while name in saved:
+                name += u" (current)"
+            self._current_setups[k] = (name, now)
+            rows.append(_Row(kind=k, name=name, current=True, state=saved.get(selected) != now,
+                             label=u"{0}: what is on screen now, as '{1}'".format(title, name)))
+            rows += [_Row(kind=k, name=n, current=False, state=True,
+                          label=u"{0}: {1}".format(title, n))
+                     for n in sorted(saved, key=lambda x: x.lower())]
         self._preset_rows = rows
+        self._preset_part = part
         self.preset_rows_ic.ItemsSource = rows
+        self.preset_title_tb.Text = (u"Export all presets to a file" if part == "all" else
+                                     u"Export {0} presets to a file".format(_PRESET_TITLE[part]))
         self.preset_panel.Visibility = Visibility.Visible
+
+    def write_preset_file(self, path):
+        """The ticked rows of the export panel, into `path`."""
+        presets = dict((k, dict(v)) for k, v in self._presets.items())
+        picked = []
+        for r in self._preset_rows:
+            if r.state:
+                if r.current:
+                    presets[r.kind][r.name] = self._current_setups[r.kind][1]
+                picked.append((r.kind, r.name))
+        print_core.export_presets(path, presets, picked)
 
     def preset_panel_cancel(self, sender, args):
         self.preset_panel.Visibility = Visibility.Collapsed
 
     def preset_panel_export(self, sender, args):
-        picked = [(r.kind, r.name) for r in self._preset_rows if r.state]
-        if not picked:
-            forms.alert(u"Tick at least one preset.")
+        if not any(r.state for r in self._preset_rows):
+            forms.alert(u"Tick at least one line.")
             return
         dlg = SaveFileDialog()
         dlg.Filter = "DeePrinter presets (*.json)|*.json"
-        dlg.FileName = "DeePrinter_presets.json"
+        dlg.FileName = ("DeePrinter_presets.json" if self._preset_part == "all" else
+                        "DeePrinter_{0}_presets.json".format(self._preset_part))
         if dlg.ShowDialog() != DialogResult.OK:
             return
         try:
-            print_core.export_presets(dlg.FileName, self._presets, picked)
+            self.write_preset_file(dlg.FileName)
         except Exception as e:
             forms.alert(u"Could not write the file:\n{0}".format(e))
             return
@@ -1400,14 +1428,28 @@ class DeePrinterWindow(dee_branding.DeeBrandedWindow):
         dlg.Filter = "DeePrinter presets (*.json)|*.json"
         if dlg.ShowDialog() != DialogResult.OK:
             return
+        self.read_preset_file(dlg.FileName, sender.Tag)
+
+    def read_preset_file(self, path, part):
+        """Imports a file into one part (or all). From a part's own button
+        the imported preset is applied straight away."""
+        kinds = print_core.PRESET_KINDS if part == "all" else (part,)
         try:
-            added = print_core.import_presets(dlg.FileName, self._presets)
+            found = print_core.file_kinds(path)
+            added = print_core.import_presets(path, self._presets, kinds)
         except Exception as e:
             forms.alert(u"Could not import:\n{0}".format(e))
+            return
+        if not any(k in found for k in kinds):
+            forms.alert(u"That file has no {0} presets. It holds: {1}.".format(
+                _PRESET_TITLE.get(part, u""),
+                u", ".join(_PRESET_TITLE[k] for k in found) or u"nothing"))
             return
         if added and not self._write_presets():
             return
         self._refresh_preset_lists()
+        if part != "all" and added:
+            self._preset_combo(part).SelectedItem = added[0][1]
         forms.alert(
             u"Imported:\n" + u"\n".join(u"{0}: {1}".format(_PRESET_TITLE[k], n) for k, n in added)
             if added else u"You already have every preset in that file.")
